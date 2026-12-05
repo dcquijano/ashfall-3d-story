@@ -17,16 +17,25 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("DCQuijano Studios")]
 [assembly: AssemblyProduct("Ashfall 3D: Dark-Fantasy Story Edition")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 DCQuijano Studios")]
-[assembly: AssemblyVersion("1.6.0.0")]
-[assembly: AssemblyFileVersion("1.6.0.0")]
+[assembly: AssemblyVersion("1.7.0.0")]
+[assembly: AssemblyFileVersion("1.7.0.0")]
 
 public class SetupForm : Form
 {
     const string APP_NAME = "Ashfall 3D";
     const string PUBLISHER = "DCQuijano Studios";
     const string REG_UNINSTALL = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Ashfall3D";
-    const string GITHUB_ZIP = "https://github.com/dcquijano/ashfall-3d-story/archive/refs/heads/main.zip";
-    const string GITHUB_VER = "https://raw.githubusercontent.com/dcquijano/ashfall-3d-story/main/version.txt";
+    const string GITHUB_REPO = "dcquijano/ashfall-3d";
+    static readonly string[] GITHUB_ZIP_URLS = {
+        "https://codeload.github.com/dcquijano/ashfall-3d/zip/refs/heads/main",
+        "https://github.com/dcquijano/ashfall-3d/archive/refs/heads/main.zip",
+        "https://codeload.github.com/dcquijano/ashfall-3d-story/zip/refs/heads/main",
+        "https://github.com/dcquijano/ashfall-3d-story/archive/refs/heads/main.zip",
+    };
+    static readonly string[] GITHUB_VER_URLS = {
+        "https://raw.githubusercontent.com/dcquijano/ashfall-3d/main/version.txt",
+        "https://raw.githubusercontent.com/dcquijano/ashfall-3d-story/main/version.txt",
+    };
 
     static readonly string[] INCLUDE_FILES = {
         "Ashfall.exe", "AshfallSetup.exe", "project.godot", "main.tscn", "version.txt", "CHANGELOG.md", "README.md"
@@ -54,6 +63,7 @@ public class SetupForm : Form
     public SetupForm(string initialAction)
     {
         sourceDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
+        try { string oldSelf = Path.Combine(sourceDir, "AshfallSetup.old.exe"); if (File.Exists(oldSelf)) File.Delete(oldSelf); } catch { }
         Text = "Ashfall 3D — Official Installer, Updater, Repair & Uninstaller";
         Size = new Size(760, 595);
         MinimumSize = new Size(760, 595);
@@ -122,6 +132,7 @@ public class SetupForm : Form
         var lblTitle = new Label
         {
             Text = "ASHFALL 3D  ·  SETUP & MAINTENANCE",
+            UseMnemonic = false,
             Location = new Point(98, 16),
             AutoSize = true,
             Font = new Font("Georgia", 18f, FontStyle.Bold),
@@ -132,6 +143,7 @@ public class SetupForm : Form
         var lblSub = new Label
         {
             Text = "DCQuijano Studios  ·  Official Windows Installer, Updater, Repair & Uninstaller",
+            UseMnemonic = false,
             Location = new Point(100, 48),
             AutoSize = true,
             Font = new Font("Segoe UI", 9.5f),
@@ -142,6 +154,7 @@ public class SetupForm : Form
         lblVer = new Label
         {
             Text = "Version: checking...",
+            UseMnemonic = false,
             Location = new Point(100, 70),
             AutoSize = true,
             Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
@@ -184,9 +197,9 @@ public class SetupForm : Form
         Controls.Add(btnBrowse);
 
         // Options Checkboxes
-        chkDesktop = new CheckBox { Text = "Create Desktop Shortcut", Checked = true, Location = new Point(24, 172), AutoSize = true, ForeColor = Color.FromArgb(220, 214, 204) };
-        chkStartMenu = new CheckBox { Text = "Create Start Menu Shortcuts", Checked = true, Location = new Point(214, 172), AutoSize = true, ForeColor = Color.FromArgb(220, 214, 204) };
-        chkKeepSaves = new CheckBox { Text = "Keep Hero Save Files & Settings on Uninstall", Checked = true, Location = new Point(430, 172), AutoSize = true, ForeColor = Color.FromArgb(148, 238, 176) };
+        chkDesktop = new CheckBox { Text = "Create Desktop Shortcut", UseMnemonic = false, Checked = true, Location = new Point(24, 172), AutoSize = true, ForeColor = Color.FromArgb(220, 214, 204) };
+        chkStartMenu = new CheckBox { Text = "Create Start Menu Shortcuts", UseMnemonic = false, Checked = true, Location = new Point(214, 172), AutoSize = true, ForeColor = Color.FromArgb(220, 214, 204) };
+        chkKeepSaves = new CheckBox { Text = "Keep Hero Save Files & Settings on Uninstall", UseMnemonic = false, Checked = true, Location = new Point(430, 172), AutoSize = true, ForeColor = Color.FromArgb(148, 238, 176) };
         Controls.Add(chkDesktop);
         Controls.Add(chkStartMenu);
         Controls.Add(chkKeepSaves);
@@ -261,6 +274,7 @@ public class SetupForm : Form
         var b = new Button
         {
             Text = text,
+            UseMnemonic = false,
             Location = loc,
             Size = sz,
             BackColor = bg,
@@ -306,7 +320,7 @@ public class SetupForm : Form
             if (File.Exists(vp)) return File.ReadAllText(vp).Trim();
         }
         catch { }
-        return "1.5.1";
+        return "1.7.0";
     }
 
     void InitializeGodotImportCache(string dstRoot)
@@ -368,7 +382,7 @@ public class SetupForm : Form
         string installed = GetInstalledPath();
         string pkgVer = ReadVersion(sourceDir);
         string instVer = !string.IsNullOrEmpty(installed) ? ReadVersion(installed) : "Not Installed";
-        lblVer.Text = "Package v" + pkgVer + "   ·   Installed: " + instVer + "   ·   GitHub: dcquijano/ashfall-3d-story";
+        lblVer.Text = "Package v" + pkgVer + "   ·   Installed: " + instVer + "   ·   GitHub: " + GITHUB_REPO;
     }
 
     static string GetInstalledPath()
@@ -445,10 +459,28 @@ public class SetupForm : Form
                 {
                     File.Copy(src, dst, true);
                 }
-                catch (IOException)
+                catch (Exception ex)
                 {
-                    // Skip overwriting a currently executing copy of AshfallSetup.exe if identical
-                    if (!rel.Equals("AshfallSetup.exe", StringComparison.OrdinalIgnoreCase)) throw;
+                    if ((ex is IOException || ex is UnauthorizedAccessException) && rel.Equals("AshfallSetup.exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // Self-updating running AshfallSetup.exe cleanly via rename-swap (Windows allows renaming running EXEs!)
+                        try
+                        {
+                            string oldBak = Path.Combine(dstRoot, "AshfallSetup.old.exe");
+                            if (File.Exists(oldBak)) File.Delete(oldBak);
+                            File.Move(dst, oldBak);
+                            File.Copy(src, dst, true);
+                            Log("Updated AshfallSetup.exe cleanly (old copy scheduled for cleanup).");
+                        }
+                        catch
+                        {
+                            Log("Note: Kept currently running AshfallSetup.exe (all other game files updated).");
+                        }
+                    }
+                    else
+                    {
+                        throw;
+                    }
                 }
             }
             if (File.Exists(dst))
@@ -514,7 +546,7 @@ public class SetupForm : Form
                 k.SetValue("InstallLocation", dstRoot);
                 k.SetValue("UninstallString", "\"" + setup + "\" /uninstall");
                 k.SetValue("ModifyPath", "\"" + setup + "\" /repair");
-                k.SetValue("URLInfoAbout", "https://github.com/dcquijano/ashfall-3d-story");
+                k.SetValue("URLInfoAbout", "https://github.com/" + GITHUB_REPO);
                 k.SetValue("NoModify", 0, RegistryValueKind.DWord);
                 k.SetValue("NoRepair", 0, RegistryValueKind.DWord);
             }
@@ -526,18 +558,97 @@ public class SetupForm : Form
         }
     }
 
+    string FetchRemoteVersion()
+    {
+        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072;
+        foreach (var url in GITHUB_VER_URLS)
+        {
+            try
+            {
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "GET";
+                req.UserAgent = "Ashfall3D-Updater/1.7";
+                req.AllowAutoRedirect = true;
+                req.Timeout = 15000;
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                {
+                    string v = sr.ReadToEnd().Trim();
+                    if (!string.IsNullOrEmpty(v) && v.Length < 24) return v;
+                }
+            }
+            catch { }
+        }
+        return "latest";
+    }
+
     string DownloadLatestZipFromGitHub(string tempDir)
     {
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072;
+        ServicePointManager.Expect100Continue = false;
         string zipPath = Path.Combine(tempDir, "ashfall_latest.zip");
-        using (var wc = new WebClient())
+        Exception lastErr = null;
+        bool downloaded = false;
+
+        foreach (var url in GITHUB_ZIP_URLS)
         {
-            wc.Headers.Add("User-Agent", "Ashfall3D-Updater/1.2");
-            wc.DownloadFile(GITHUB_ZIP, zipPath);
+            try
+            {
+                Log("Downloading from: " + url);
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.Method = "GET";
+                req.UserAgent = "Ashfall3D-Updater/1.7";
+                req.Accept = "application/zip, application/octet-stream, */*";
+                req.AllowAutoRedirect = true;
+                req.MaximumAutomaticRedirections = 10;
+                req.Timeout = 45000;
+                req.ReadWriteTimeout = 45000;
+
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var rs = resp.GetResponseStream())
+                using (var fs = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None))
+                {
+                    long total = resp.ContentLength;
+                    byte[] buf = new byte[65536];
+                    long got = 0;
+                    int n;
+                    var sw = Stopwatch.StartNew();
+                    while ((n = rs.Read(buf, 0, buf.Length)) > 0)
+                    {
+                        fs.Write(buf, 0, n);
+                        got += n;
+                        if (sw.ElapsedMilliseconds >= 180)
+                        {
+                            sw.Restart();
+                            double mb = got / (1024.0 * 1024.0);
+                            int pct = total > 0 ? 18 + (int)Math.Min(32.0, got * 32.0 / total) : Math.Min(48, 20 + (int)(mb * 1.5));
+                            string totStr = total > 0 ? string.Format(" / {0:F1} MB", total / (1024.0 * 1024.0)) : "";
+                            SetProgress(pct, string.Format("Downloading latest build... {0:F1} MB{1}", mb, totStr));
+                        }
+                    }
+                }
+                if (File.Exists(zipPath) && new FileInfo(zipPath).Length > 100000)
+                {
+                    Log(string.Format("Downloaded {0:F2} MB successfully!", new FileInfo(zipPath).Length / (1024.0 * 1024.0)));
+                    downloaded = true;
+                    break;
+                }
+            }
+            catch (Exception ex)
+            {
+                lastErr = ex;
+                Log("Mirror attempt failed (" + ex.Message + ") — trying next mirror...");
+                try { if (File.Exists(zipPath)) File.Delete(zipPath); } catch { }
+            }
         }
+
+        if (!downloaded)
+            throw new Exception("Could not download Ashfall 3D from GitHub: " + (lastErr != null ? lastErr.Message : "network error"));
+
+        SetProgress(52, "Extracting downloaded Ashfall 3D package...");
         string extDir = Path.Combine(tempDir, "extracted");
+        if (Directory.Exists(extDir)) Directory.Delete(extDir, true);
         ZipFile.ExtractToDirectory(zipPath, extDir);
-        // Locate folder containing project.godot inside extracted archive
         foreach (var pg in Directory.GetFiles(extDir, "project.godot", SearchOption.AllDirectories))
             return Path.GetDirectoryName(pg);
         throw new Exception("Downloaded archive did not contain Ashfall 3D project files.");
@@ -597,8 +708,8 @@ public class SetupForm : Form
 
         SetBusy(true);
         txtLog.Clear();
-        SetProgress(8, "Checking GitHub for Ashfall 3D updates...");
-        Log("Checking remote version at " + GITHUB_VER);
+        SetProgress(8, "Checking GitHub (" + GITHUB_REPO + ") for updates...");
+        Log("Checking remote version at https://github.com/" + GITHUB_REPO);
 
         await Task.Run(() =>
         {
@@ -607,25 +718,37 @@ public class SetupForm : Form
             {
                 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | (SecurityProtocolType)3072;
                 string localVer = ReadVersion(dst);
-                string remoteVer = localVer;
-                using (var wc = new WebClient())
-                {
-                    wc.Headers.Add("User-Agent", "Ashfall3D-Updater/1.2");
-                    try { remoteVer = wc.DownloadString(GITHUB_VER).Trim(); } catch { remoteVer = "latest"; }
-                }
-                Log("Local version: v" + localVer + "  |  Remote version: v" + remoteVer);
-                SetProgress(22, "Downloading latest Ashfall 3D package from GitHub...");
+                string remoteVer = FetchRemoteVersion();
+                Log("Local version: v" + localVer + "  |  GitHub latest: v" + remoteVer);
+                SetProgress(16, "Downloading Ashfall 3D v" + remoteVer + " from GitHub...");
                 Directory.CreateDirectory(tempDir);
-                string src = DownloadLatestZipFromGitHub(tempDir);
+                string src;
+                try
+                {
+                    src = DownloadLatestZipFromGitHub(tempDir);
+                }
+                catch (Exception dlEx)
+                {
+                    // Graceful offline fallback: if running alongside a local project folder, offer local update!
+                    if (File.Exists(Path.Combine(sourceDir, "project.godot")) && !SamePath(sourceDir, dst))
+                    {
+                        Log("GitHub download unavailable (" + dlEx.Message + ") — applying local package v" + ReadVersion(sourceDir) + "...");
+                        src = sourceDir;
+                    }
+                    else
+                    {
+                        throw;
+                    }
+                }
 
                 StopRunningGame();
                 BackupHeroSaveBeforePatch(localVer);
-                SetProgress(48, "Applying update (preserving Hero Save Files & Stats)...");
+                SetProgress(58, "Applying update (preserving Hero Save Files, Story & Stats)...");
                 CopyPackageAndWriteManifest(src, dst);
                 InitializeGodotImportCache(dst);
                 RegisterShortcutsAndUninstall(dst);
                 SetProgress(100, "Ashfall 3D updated to v" + ReadVersion(dst) + "!");
-                Log("Update complete! Your Hero characters, items, gold & stats were safely preserved.");
+                Log("Update complete! Your Hero characters, Story, Mounts, Pets, Crystals & Stats were 100% preserved.");
             }
             catch (Exception ex)
             {
@@ -911,9 +1034,32 @@ public class SetupForm : Form
     [STAThread]
     static void Main(string[] args)
     {
+        string action = args.Length > 0 ? args[0].ToLowerInvariant() : "";
+        if (action == "/verify-download")
+        {
+            string td = Path.Combine(Path.GetTempPath(), "ashfall_vdl_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var f = new SetupForm("");
+                Directory.CreateDirectory(td);
+                string rv = f.FetchRemoteVersion();
+                string ext = f.DownloadLatestZipFromGitHub(td);
+                bool ok = File.Exists(Path.Combine(ext, "project.godot")) && File.Exists(Path.Combine(ext, "version.txt"));
+                File.WriteAllText(Path.Combine(Path.GetTempPath(), "ashfall_verify_dl.txt"),
+                    "OK=" + ok + " REMOTE_VER=" + rv + " EXTRACTED_VER=" + File.ReadAllText(Path.Combine(ext, "version.txt")).Trim());
+            }
+            catch (Exception ex)
+            {
+                File.WriteAllText(Path.Combine(Path.GetTempPath(), "ashfall_verify_dl.txt"), "ERR=" + ex.Message);
+            }
+            finally
+            {
+                try { if (Directory.Exists(td)) Directory.Delete(td, true); } catch { }
+            }
+            return;
+        }
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        string action = args.Length > 0 ? args[0].ToLowerInvariant() : "";
         Application.Run(new SetupForm(action));
     }
 }

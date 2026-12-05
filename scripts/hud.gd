@@ -473,7 +473,7 @@ func _draw_title() -> void:
 			var hname: String = String(sv.get("hero_name", cname))
 			var acts_n: int = (sv.get("completed_acts", []) as Array).size() if sv.get("completed_acts") is Array else 0
 			_text(cr.position + Vector2(12, 18), "[C] Continue: %s" % hname, 13, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
-			_text(cr.position + Vector2(12, 34), "Lv %d %s · Fl %d · %dG · %d/6 Acts" % [int(sv.get("level", 1)), cname, int(sv.get("floor_n", 1)), int(sv.get("gold", 0)), acts_n], 11, Color(0.88, 0.85, 0.78))
+			_text(cr.position + Vector2(12, 34), "Lv %d %s · Fl %d · %dG · %d/10 Acts" % [int(sv.get("level", 1)), cname, int(sv.get("floor_n", 1)), int(sv.get("gold", 0)), acts_n], 11, Color(0.88, 0.85, 0.78))
 	for i in Data.CLASS_ORDER.size():
 		var cid: String = Data.CLASS_ORDER[i]
 		var cls: Dictionary = Data.CLASSES[cid]

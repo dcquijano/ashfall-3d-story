@@ -1,7 +1,8 @@
 class_name Story
 extends RefCounted
-## 6-Act Dark-Fantasy World Campaign: Crypt, Jungle Ruins, Desert Oasis,
-## Blighted Catacombs, Frostpeak Citadel, Hellfire Depths & Randomized Nightmare Expeditions.
+## 10-Act Dark-Fantasy World Campaign: Crypt, Jungle Ruins, Desert Oasis,
+## Blighted Catacombs, Frostpeak Citadel, Hellfire Depths, Abyssal Reef,
+## Astral Void Spire, Crimson Blood Citadel, Golden Sky Sanctum & Endless Randomized Realms.
 
 const ACTS: Array = [
 	{
@@ -112,10 +113,86 @@ const ACTS: Array = [
 		"shrine_color": Color(1.0, 0.42, 0.15),
 		"boss_goal": "Slay Azmodrak, the Cinder Tyrant",
 		"outro_speaker": "Elder Rowan",
-		"outro_text": "The Cinder Tyrant falls! From the Sunken Crypt to the Jungle, Desert, Catacombs, and Frostpeak, Sanctuary is free! Your legend is carved in stone — and randomized Nightmare Expeditions now await those seeking mythic glory.",
+		"outro_text": "The Cinder Tyrant falls! Yet from the molten crater rises an abyssal tide — an ancient sea-rift leading to the Sunken Abyssal Reef where Thalassor the Tide Leviathan stirs!",
 		"lore": [
 			"Chronicle XI: Azmodrak forged the Ashfall from a dying star's ember, swearing to reduce every realm to cinders and bone.",
-			"Chronicle XII: Even should the Tyrant perish, echoes of all six realms collide inside endless Nightmare Expeditions beyond Act VI.",
+			"Chronicle XII: Beneath Hellfire's obsidian floor lies a drowned ocean trench older than Sanctuary itself.",
+		],
+	},
+	{
+		"act": "ACT VII",
+		"title": "Tides of the Drowned Temple",
+		"zone": "Sunken Abyssal Reef",
+		"biome_idx": 6,
+		"intro_speaker": "Elder Rowan",
+		"intro_text": "Bioluminescent coral lights the flooded halls of the Sunken Abyssal Reef. Thalassor, the Tide Leviathan, commands sunken sea-legions from two glowing Tide Beacons. Extinguish both Beacons and slay the Leviathan before the reef swallows Ashfall's coast!",
+		"shrine_name": "Tide Beacon",
+		"shrine_verb": "Extinguished",
+		"shrine_count": 2,
+		"shrine_color": Color(0.24, 0.96, 0.92),
+		"boss_goal": "Slay Thalassor, the Tide Leviathan",
+		"outro_speaker": "Elder Rowan",
+		"outro_text": "The abyssal currents grow calm! Within Thalassor's pearl vault floats a fractured star-compass pointing skyward — into the Astral Void Spire where Xal'korath weaves shattered constellations.",
+		"lore": [
+			"Chronicle XIII: Before Ashfall's walls were raised, the Coral Kingdoms traded starlight pearls until a great tidal rift dragged their temples beneath the waves.",
+			"Chronicle XIV: Arcane Crystals glow brightest inside the Sunken Reef, crystallized from drowned star-shards.",
+		],
+	},
+	{
+		"act": "ACT VIII",
+		"title": "Shattered Constellation",
+		"zone": "Astral Void Spire",
+		"biome_idx": 7,
+		"intro_speaker": "Elder Rowan",
+		"intro_text": "Gravity bends across the obsidian walkways of the Astral Void Spire. Xal'korath, the Void Weaver, tears open rifts between worlds using two pulsing Star Anchors. Unbind both Star Anchors and silence the Void Weaver!",
+		"shrine_name": "Star Anchor",
+		"shrine_verb": "Unbound",
+		"shrine_count": 2,
+		"shrine_color": Color(0.78, 0.44, 1.0),
+		"boss_goal": "Slay Xal'korath, the Void Weaver",
+		"outro_speaker": "Elder Rowan",
+		"outro_text": "The astral rifts collapse! Through the clearing cosmos shines a blood-red lunar eclipse over the Crimson Blood Citadel — fortress of Lord Valerius, the Blood Sovereign.",
+		"lore": [
+			"Chronicle XV: Ancient star-seers built the Void Spire to chart the heavens, never guessing the Black Star would gaze back through their lenses.",
+			"Chronicle XVI: Xal'korath binds echoes of fallen warriors from ten timelines to guard its amethyst obelisks.",
+		],
+	},
+	{
+		"act": "ACT IX",
+		"title": "Court of the Scarlet Moon",
+		"zone": "Crimson Blood Citadel",
+		"biome_idx": 8,
+		"intro_speaker": "Elder Rowan",
+		"intro_text": "Scarlet moonlight spills across the gothic halls of the Crimson Blood Citadel. Lord Valerius, the Blood Sovereign, feasts upon immortal power drawn from two Ruby Blood Chalices. Shatter both Chalices and end his crimson reign!",
+		"shrine_name": "Blood Chalice",
+		"shrine_verb": "Shattered",
+		"shrine_count": 2,
+		"shrine_color": Color(1.0, 0.22, 0.28),
+		"boss_goal": "Slay Lord Valerius, Blood Sovereign",
+		"outro_speaker": "Elder Rowan",
+		"outro_text": "The Scarlet Moon fades! From the cathedral spire opens a blinding golden stairway ascending above the mountain clouds — to the Golden Sky Sanctum and the final reckoning with Aurelion, the Fallen Archon!",
+		"lore": [
+			"Chronicle XVII: Valerius was once Ashfall's grandest protector before trading his humanity for crimson immortality during the First Siege.",
+			"Chronicle XVIII: Blood Marauders and Dread Knights swear eternal fealty beneath the ruby banners of his citadel.",
+		],
+	},
+	{
+		"act": "ACT X",
+		"title": "Throne of the Fallen Archon",
+		"zone": "Golden Sky Sanctum",
+		"biome_idx": 9,
+		"intro_speaker": "Elder Rowan",
+		"intro_text": "At the summit of all ten realms rises the Golden Sky Sanctum. Aurelion, the Fallen Archon who cast the Black Star upon Sanctuary, shields his throne with two Radiant Sun Altars. Reclaim both Altars and defeat the Archon to forge a new age!",
+		"shrine_name": "Sun Altar",
+		"shrine_verb": "Reclaimed",
+		"shrine_count": 2,
+		"shrine_color": Color(1.0, 0.88, 0.38),
+		"boss_goal": "Slay Aurelion, the Fallen Archon",
+		"outro_speaker": "Elder Rowan",
+		"outro_text": "Aurelion's golden helm shatters, and sunlight floods all ten realms of Ashfall! Your name will echo forever across Sanctuary — and Endless Randomized Nightmare Expeditions now await across all 10 biomes!",
+		"lore": [
+			"Chronicle XIX: Aurelion judged Sanctuary unworthy of dawn and shattered the heavens — until a mortal champion climbed all ten realms to answer him.",
+			"Chronicle XX: Victory unlocks endless Randomized Expeditions across all 10 realms with shifting layouts, Treasure Vaults, and dynamic modifiers!",
 		],
 	},
 ]
@@ -155,7 +232,11 @@ const NPC_STORY: Dictionary = {
 		{"title": "Mayor Aldric · Act III (Sunscorch Desert Oasis)", "text": "Caravans from the Sunscorch Desert Oasis stopped arriving months ago. Serek the Sand Pharaoh has raised his sandstone legions around the Solar Obelisks — reopen the desert routes, champion!"},
 		{"title": "Mayor Aldric · Act IV (Bonewood Catacombs)", "text": "Our town wells taste of green rot from the Bonewood Catacombs below. Vorkha's blight threatens every family sheltering behind these walls. Cleanse her altars and bring peace back to our square."},
 		{"title": "Mayor Aldric · Act V (Frostpeak Citadel)", "text": "Frost creeps down from the northern ridge even at noon! Skorvath's glacial storm will freeze our granaries solid unless you shatter the Glacier Shards atop Frostpeak Citadel."},
-		{"title": "Mayor Aldric · Act VI (Hellfire Depths)", "text": "The floorboards of my Town Hall tremble from the molten furnace beneath us. Destroy Azmodrak's Abyssal Anchors and end the Cinder Tyrant — all six realms depend on your blade!"},
+		{"title": "Mayor Aldric · Act VI (Hellfire Depths)", "text": "The floorboards of my Town Hall tremble from the molten furnace beneath us. Destroy Azmodrak's Abyssal Anchors and end the Cinder Tyrant!"},
+		{"title": "Mayor Aldric · Act VII (Sunken Abyssal Reef)", "text": "Saltwater seeps from our eastern aqueducts! Thalassor has awakened the Sunken Abyssal Reef — extinguish his Tide Beacons before our valleys flood."},
+		{"title": "Mayor Aldric · Act VIII (Astral Void Spire)", "text": "Look up past the watchtowers — violet constellations are tearing open above Ashfall! Ascend the Astral Void Spire and unbind Xal'korath's Star Anchors."},
+		{"title": "Mayor Aldric · Act IX (Crimson Blood Citadel)", "text": "A blood-red moon hangs over the mountain peaks! Lord Valerius marches his Dread Knights from the Crimson Citadel — break his Blood Chalices, hero!"},
+		{"title": "Mayor Aldric · Act X (Golden Sky Sanctum)", "text": "The final golden bridge above the clouds has opened! Defeat Aurelion atop the Golden Sky Sanctum and bring everlasting dawn to all ten realms!"},
 	],
 	"varek": [
 		{"title": "Blacksmith Varek · Crypt Steel", "text": "I forged High Warden Malgrath's greatsword twenty winters ago. Normal iron chips against his cursed ribs — check my weapon rack, temper your blade, or spend an Arcane Crystal to reforge its random affixes!"},
@@ -209,14 +290,14 @@ const NPC_STORY: Dictionary = {
 
 
 static func npc_lore(role: String, floor_n: int, biome_idx: int = -1) -> Dictionary:
-	var act_idx: int = clampi((biome_idx if biome_idx >= 0 else (floor_n - 1)) % 6, 0, 5)
+	var act_idx: int = clampi((biome_idx if biome_idx >= 0 else (floor_n - 1)) % ACTS.size(), 0, ACTS.size() - 1)
 	if role == "rowan":
 		var act: Dictionary = get_act(floor_n, biome_idx)
 		return {"speaker": "Elder Rowan", "title": "%s — %s" % [act["act"], act["title"]], "text": act["intro_text"]}
 	var arr: Array = NPC_STORY.get(role, [])
 	if arr.is_empty():
 		return {}
-	var entry: Dictionary = arr[mini(act_idx, arr.size() - 1)]
+	var entry: Dictionary = arr[act_idx % arr.size()]
 	var names: Dictionary = {
 		"mayor": "Mayor Aldric", "varek": "Blacksmith Varek", "lyra": "Mystic Lyra",
 		"seraphina": "Alchemist Seraphina", "torin": "Quartermaster Torin", "isolde": "Sister Isolde",

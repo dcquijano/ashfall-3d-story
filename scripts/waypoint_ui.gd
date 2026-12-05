@@ -11,7 +11,7 @@ var hover_right: int = -1
 var left_entries: Array = []
 var right_entries: Array = []
 
-const PANEL := Vector2(860, 560)
+const PANEL := Vector2(920, 624)
 const IRON_DARK := Color(0.045, 0.042, 0.058, 0.98)
 const GOLD_DIM := Color(0.48, 0.38, 0.22, 0.94)
 const GOLD_HI := Color(0.90, 0.76, 0.44, 0.98)
@@ -104,23 +104,37 @@ func _rebuild_entries() -> void:
 			"kind": "pos",
 			"pos": b_near,
 		})
+	if game.dungeon.treasure_room >= 0 and game.dungeon.rooms.size() > game.dungeon.treasure_room:
+		var tc: Vector3 = game.dungeon.room_center_3d(game.dungeon.treasure_room)
+		left_entries.append({
+			"title": "Hidden Golden Treasure Vault",
+			"sub": "Bonus Golden Chests & Arcane Crystal Cache!",
+			"tag": "VAULT",
+			"col": Color(1.0, 0.86, 0.28),
+			"kind": "pos",
+			"pos": game.dungeon.ray_clip(tc, tc + Vector3(0, 0, 2.4), 0.7),
+		})
 	left_entries.append({
-		"title": "Roll Random Biome Map!",
-		"sub": "Generate a brand-new Jungle, Desert, Frost or Crypt realm",
+		"title": "Roll Random Realm & Dungeon!",
+		"sub": "Randomize from all 10 Biomes + 4 Layouts + Modifiers!",
 		"tag": "RANDOM",
 		"col": Color(0.98, 0.78, 0.28),
 		"kind": "random_biome",
 	})
 
-	# Right Column: All 6 Story Biomes + Nightmare Rift
+	# Right Column: All 10 Campaign Story Realms + Endless Nightmare Rift
 	var act_list: Array = [
-		[1, 0, "Act I · The Sunken Crypt", "Gothic Crypt · Malgrath, the Bone Lord", Color(0.76, 0.84, 1.0)],
-		[2, 1, "Act II · Emerald Ruin Jungle", "Jungle Ruins · Xolthar, the Verdant Maw", Color(0.36, 0.96, 0.56)],
-		[3, 2, "Act III · Sunscorch Desert Oasis", "Desert Ruins · Serek, the Sand Pharaoh", Color(1.0, 0.82, 0.34)],
-		[4, 3, "Act IV · Bonewood Catacombs", "Blighted Vault · Vorkha, the Plaguebringer", Color(0.54, 0.96, 0.44)],
-		[5, 4, "Act V · Frostpeak Citadel", "Glacier Fortress · Skorvath, Glacier King", Color(0.46, 0.90, 1.0)],
-		[6, 5, "Act VI · Hellfire Depths", "Volcanic Rift · Azmodrak, Cinder Tyrant", Color(1.0, 0.46, 0.24)],
-		[7, -1, "Nightmare Expedition · Random", "Endless High-Loot Random Biome Rift", Color(0.88, 0.46, 1.0)],
+		[1, 0, "Act I · The Sunken Crypt", "Malgrath, the Bone Lord", Color(0.76, 0.84, 1.0)],
+		[2, 1, "Act II · Emerald Ruin Jungle", "Xolthar, the Verdant Maw", Color(0.36, 0.96, 0.56)],
+		[3, 2, "Act III · Sunscorch Desert Oasis", "Serek, the Sand Pharaoh", Color(1.0, 0.82, 0.34)],
+		[4, 3, "Act IV · Bonewood Catacombs", "Vorkha, the Plaguebringer", Color(0.54, 0.96, 0.44)],
+		[5, 4, "Act V · Frostpeak Citadel", "Skorvath, Glacier King", Color(0.46, 0.90, 1.0)],
+		[6, 5, "Act VI · Hellfire Depths", "Azmodrak, Cinder Tyrant", Color(1.0, 0.46, 0.24)],
+		[7, 6, "Act VII · Sunken Abyssal Reef", "Thalassor, Tide Leviathan", Color(0.24, 0.96, 0.92)],
+		[8, 7, "Act VIII · Astral Void Spire", "Xal'korath, Void Weaver", Color(0.78, 0.44, 1.0)],
+		[9, 8, "Act IX · Crimson Blood Citadel", "Lord Valerius, Blood Sovereign", Color(1.0, 0.28, 0.32)],
+		[10, 9, "Act X · Golden Sky Sanctum", "Aurelion, Fallen Archon", Color(1.0, 0.88, 0.38)],
+		[11, -1, "Endless Nightmare Rift · Random", "High-Loot Randomized 10-Biome Rift", Color(0.88, 0.52, 1.0)],
 	]
 	for a in act_list:
 		var fn: int = int(a[0])
@@ -129,7 +143,7 @@ func _rebuild_entries() -> void:
 		right_entries.append({
 			"title": a[2],
 			"sub": a[3],
-			"tag": "HERE" if is_cur else ("ACT %d" % fn if fn <= 6 else "RIFT"),
+			"tag": "HERE" if is_cur else ("ACT %d" % fn if fn <= 10 else "RIFT"),
 			"col": a[4],
 			"kind": "floor",
 			"floor_n": fn,
@@ -138,11 +152,11 @@ func _rebuild_entries() -> void:
 
 
 func _left_rect(i: int) -> Rect2:
-	return Rect2(24.0, 134.0 + i * 52.0, 394.0, 44.0)
+	return Rect2(24.0, 128.0 + i * 54.0, 420.0, 46.0)
 
 
 func _right_rect(i: int) -> Rect2:
-	return Rect2(442.0, 134.0 + i * 52.0, 394.0, 44.0)
+	return Rect2(464.0, 126.0 + i * 39.5, 432.0, 35.0)
 
 
 func _close_rect() -> Rect2:
@@ -161,10 +175,10 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		hover_left = -1
 		hover_right = -1
-		for i in mini(7, left_entries.size()):
+		for i in mini(8, left_entries.size()):
 			if _left_rect(i).has_point(event.position):
 				hover_left = i
-		for i in mini(7, right_entries.size()):
+		for i in mini(11, right_entries.size()):
 			if _right_rect(i).has_point(event.position):
 				hover_right = i
 		queue_redraw()
@@ -173,7 +187,7 @@ func _gui_input(event: InputEvent) -> void:
 			close()
 			accept_event()
 			return
-		for i in mini(7, left_entries.size()):
+		for i in mini(8, left_entries.size()):
 			if _left_rect(i).has_point(event.position):
 				var e: Dictionary = left_entries[i]
 				close()
@@ -183,7 +197,7 @@ func _gui_input(event: InputEvent) -> void:
 					game.warp_random_biome()
 				accept_event()
 				return
-		for i in mini(7, right_entries.size()):
+		for i in mini(11, right_entries.size()):
 			if _right_rect(i).has_point(event.position):
 				var e2: Dictionary = right_entries[i]
 				close()
@@ -200,17 +214,18 @@ func _t(pos: Vector2, s: String, sz: int, col: Color, align: int = HORIZONTAL_AL
 	draw_string(f, pos, s, align, w, sz, col)
 
 
-func _draw_row(r: Rect2, e: Dictionary, hov: bool) -> void:
+func _draw_row(r: Rect2, e: Dictionary, hov: bool, compact: bool = false) -> void:
 	var col: Color = e["col"]
 	draw_rect(r, Color(0.14, 0.17, 0.22, 0.96) if hov else Color(0.07, 0.072, 0.098, 0.94))
 	draw_rect(Rect2(r.position, Vector2(5.0, r.size.y)), col)
 	draw_rect(r, col if hov else Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, 0.65), false, 1.8 if hov else 1.2)
-	_t(r.position + Vector2(14, 18), e["title"], 13, Color(1, 0.98, 0.92) if hov else col.lightened(0.18), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 86, true)
-	_t(r.position + Vector2(14, 34), e["sub"], 10, Color(0.76, 0.78, 0.82), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 86)
-	var tr := Rect2(r.end.x - 70.0, r.position.y + 11.0, 62.0, 22.0)
+	_t(r.position + Vector2(12, 14 if compact else 18), e["title"], 11 if compact else 13, Color(1, 0.98, 0.92) if hov else col.lightened(0.18), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 82, true)
+	_t(r.position + Vector2(12, 28 if compact else 35), e["sub"], 9 if compact else 10, Color(0.76, 0.78, 0.82), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 82)
+	var th_b: float = 20.0 if compact else 22.0
+	var tr := Rect2(r.end.x - 66.0, r.position.y + (r.size.y - th_b) * 0.5, 58.0, th_b)
 	draw_rect(tr, Color(0.04, 0.05, 0.07, 0.94))
 	draw_rect(tr, col, false, 1.1)
-	_t(tr.position + Vector2(0, 15), e["tag"], 10, col, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, true)
+	_t(tr.position + Vector2(0, 14 if compact else 15), e["tag"], 9 if compact else 10, col, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, true)
 
 
 func _draw() -> void:
@@ -224,17 +239,18 @@ func _draw() -> void:
 	draw_rect(Rect2(6, 6, PANEL.x - 12, PANEL.y - 12), Color(CYAN_WP.r, CYAN_WP.g, CYAN_WP.b, 0.24), false, 1.0)
 	draw_line(Vector2(18, 96), Vector2(PANEL.x - 18, 96), GOLD_DIM, 1.4)
 
-	_t(Vector2(0, 38), "ASHFALL WORLD WAYPOINT & REALM MAP", 26, CYAN_WP, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, false, true)
-	_t(Vector2(0, 62), "Warp across Jungle Ruins, Desert Oasis, Frostpeak Citadel, Crypt, Catacombs & Hellfire — or roll a Random Map!", 12, Color(0.84, 0.86, 0.9), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x)
-	_t(Vector2(0, 82), "Current Realm: Floor %d · %s (%s)" % [game.floor_n, game.cur_act.get("zone", "Sanctuary"), game.dungeon.theme.get("biome", "Dungeon")], 12, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, true)
+	_t(Vector2(0, 36), "ASHFALL 10-REALM WAYPOINT & EXPEDITION MAP", 24, CYAN_WP, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, false, true)
+	_t(Vector2(0, 59), "Warp across all 10 Story Realms (Crypt, Jungle, Desert, Frost, Hellfire, Abyssal Reef, Void Spire, Blood Citadel & Sky Sanctum)!", 11, Color(0.84, 0.86, 0.9), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x)
+	var mod_lbl: String = String(game.cur_mod.get("name", "")) if game != null else ""
+	_t(Vector2(0, 80), "Floor %d · %s · Layout: %s · Modifier: %s" % [game.floor_n, game.cur_act.get("zone", "Sanctuary"), game.dungeon.layout_name, mod_lbl], 11, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, true)
 
-	_t(Vector2(26, 122), "LOCAL FAST-TRAVEL & RANDOMIZER", 12, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
-	_t(Vector2(444, 122), "6 CAMPAIGN BIOMES & NIGHTMARE RIFTS", 12, CYAN_WP, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+	_t(Vector2(26, 118), "LOCAL FAST-TRAVEL, VAULT & RANDOMIZER", 11, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+	_t(Vector2(466, 118), "10 CAMPAIGN STORY REALMS & ENDLESS RIFTS", 11, CYAN_WP, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
 
-	for i in mini(7, left_entries.size()):
-		_draw_row(_left_rect(i), left_entries[i], hover_left == i)
-	for i in mini(7, right_entries.size()):
-		_draw_row(_right_rect(i), right_entries[i], hover_right == i)
+	for i in mini(8, left_entries.size()):
+		_draw_row(_left_rect(i), left_entries[i], hover_left == i, false)
+	for i in mini(11, right_entries.size()):
+		_draw_row(_right_rect(i), right_entries[i], hover_right == i, true)
 
 	var cr: Rect2 = _close_rect()
 	var ch: bool = cr.has_point(mp)

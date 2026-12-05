@@ -13,6 +13,8 @@ var grid: PackedByteArray = PackedByteArray()
 var rooms: Array = [] # Rect2i
 var start_room: int = 0
 var boss_room: int = 1
+var treasure_room: int = -1
+var layout_name: String = "Grand Labyrinth"
 var shrine_rooms: Array = []
 var astar: AStarGrid2D
 var explored: PackedByteArray = PackedByteArray()
@@ -235,13 +237,36 @@ func generate(floor_n: int, biome_override: int = -1) -> void:
 	grid.fill(0)
 	rooms.clear()
 	shrine_rooms.clear()
+	treasure_room = -1
 	_braziers.clear()
 	town_gates.clear()
 	_last_reveal_tile = Vector2i(-999, -999)
 	minimap_rev += 1
+	# Roll 1 of 4 distinct procedural dungeon floor layouts every floor/expedition!
+	var layout_roll: int = randi() % 4
+	var layout_names: Array = ["Grand Labyrinth", "Crossroads Fortress", "Twin-Wing Cathedral", "Catacomb Spiral"]
+	layout_name = layout_names[layout_roll]
+	if layout_roll == 1:
+		var c0 := Rect2i(W / 2 - 9, H / 2 - 7, 18, 14)
+		rooms.append(c0); _carve_rect(c0)
+		for sr in [
+			Rect2i(W / 2 - 5, 3, 10, 8),
+			Rect2i(W / 2 - 5, H - 11, 10, 8),
+			Rect2i(3, H / 2 - 4, 9, 8),
+			Rect2i(W - 12, H / 2 - 4, 9, 8),
+		]:
+			if sr.position.x >= 2 and sr.position.y >= 2 and sr.end.x < W - 2 and sr.end.y < H - 2:
+				var ok_c: bool = true
+				for o in rooms:
+					if sr.grow(2).intersects(o): ok_c = false; break
+				if ok_c:
+					rooms.append(sr); _carve_rect(sr)
+	elif layout_roll == 2:
+		var c0 := Rect2i(3, H / 2 - 7, 18, 14)
+		rooms.append(c0); _carve_rect(c0)
 	var attempts: int = 0
-	var target: int = 9 + mini(floor_n, 3)
-	while rooms.size() < target and attempts < 800:
+	var target: int = 10 + mini(floor_n, 4)
+	while rooms.size() < target and attempts < 900:
 		attempts += 1
 		var is_camp: bool = rooms.is_empty()
 		var rw: int = 18 if is_camp else randi_range(7, 12)
@@ -293,7 +318,7 @@ func generate(floor_n: int, biome_override: int = -1) -> void:
 		if d2 > far:
 			far = d2
 			boss_room = i
-	# Pick 2 distinct shrine rooms for the Act story objectives
+	# Pick 2 distinct shrine rooms + 1 hidden Golden Treasure Vault room!
 	var cands: Array = []
 	for i in range(1, rooms.size()):
 		if i != boss_room:
@@ -301,6 +326,8 @@ func generate(floor_n: int, biome_override: int = -1) -> void:
 	cands.shuffle()
 	for i in mini(2, cands.size()):
 		shrine_rooms.append(cands[i])
+	if cands.size() >= 3:
+		treasure_room = cands[2]
 	_build_astar()
 	_build_3d_geometry()
 	explored.resize(W * H)
@@ -478,6 +505,26 @@ func _build_mountain_horizon() -> void:
 			c_mid = Color(0.18, 0.23, 0.19)
 			c_hi = Color(0.30, 0.35, 0.30)
 			c_cap = Color(0.48, 0.54, 0.48)
+		"reef":
+			c_low = Color(0.05, 0.16, 0.22)
+			c_mid = Color(0.10, 0.30, 0.38)
+			c_hi = Color(0.18, 0.52, 0.58)
+			c_cap = Color(0.42, 0.88, 0.90) # bioluminescent abyssal coral ridges
+		"void":
+			c_low = Color(0.08, 0.04, 0.14)
+			c_mid = Color(0.18, 0.10, 0.30)
+			c_hi = Color(0.42, 0.22, 0.68)
+			c_cap = Color(0.76, 0.52, 1.0) # cosmic astral crystal spires
+		"crimson":
+			c_low = Color(0.14, 0.05, 0.07)
+			c_mid = Color(0.28, 0.08, 0.11)
+			c_hi = Color(0.54, 0.14, 0.18)
+			c_cap = Color(0.86, 0.26, 0.28) # blood-moon jagged gothic peaks
+		"celestial":
+			c_low = Color(0.38, 0.34, 0.28)
+			c_mid = Color(0.58, 0.52, 0.42)
+			c_hi = Color(0.84, 0.78, 0.62)
+			c_cap = Color(1.0, 0.96, 0.80) # golden sunlit sky-sanctum alpine peaks
 		_:
 			c_low = Color(0.13, 0.14, 0.18)
 			c_mid = Color(0.24, 0.25, 0.31)
@@ -678,6 +725,52 @@ func _build_biome_scenery() -> void:
 					ls.material_override = lava_m
 					ls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					prop.add_child(ls)
+				"reef":
+					# Bioluminescent Abyssal Coral Spire + Pearl Temple Column!
+					var coral_m := _tmat(Color(0.18, 0.86, 0.84), 0.14, 0.28, Color(0.16, 0.78, 0.82), 1.3)
+					var pearl_m := _tmat(Color(0.68, 0.82, 0.86), 0.25, 0.36)
+					var rcol := MeshInstance3D.new()
+					rcol.mesh = _cyl_s.call(0.28, 0.36, 2.8, 8)
+					rcol.position.y = 1.4; rcol.material_override = pearl_m; rcol.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(rcol)
+					for ci in [[Vector3(0.38, 1.0, 0.16), 0.14, 1.9, Vector3(0.18, 0, -0.25)], [Vector3(-0.34, 0.85, -0.18), 0.12, 1.6, Vector3(-0.2, 0, 0.26)]]:
+						var co := MeshInstance3D.new()
+						co.mesh = _cyl_s.call(0.03, float(ci[1]), float(ci[2]), 6)
+						co.position = ci[0]; co.rotation = ci[3]; co.material_override = coral_m; co.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(co)
+				"void":
+					# Floating Obsidian Astral Monolith + Glowing Amethyst Star Ring!
+					var obs_m := _tmat(Color(0.12, 0.08, 0.18), 0.65, 0.26)
+					var amet_m := _tmat(Color(0.76, 0.38, 1.0), 0.2, 0.14, Color(0.74, 0.34, 1.0), 2.1)
+					var mon := MeshInstance3D.new()
+					mon.mesh = _cyl_s.call(0.18, 0.42, 3.2, 4)
+					mon.position.y = 1.9; mon.material_override = obs_m; mon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(mon)
+					var vr := MeshInstance3D.new()
+					var vt := TorusMesh.new(); vt.inner_radius = 0.56; vt.outer_radius = 0.68
+					vr.mesh = vt; vr.position.y = 2.4; vr.rotation = Vector3(0.45, 0.3, 0.2); vr.material_override = amet_m; vr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(vr)
+				"crimson":
+					# Gothic Crimson Blood-Marble Pillar + Scarlet Banner + Glowing Ruby Chalice!
+					var cm_st := _tmat(Color(0.24, 0.12, 0.14), 0.14, 0.72)
+					var rub_m := _tmat(Color(0.95, 0.14, 0.18), 0.22, 0.16, Color(0.95, 0.12, 0.16), 2.0)
+					_tbox(prop, Vector3(0.92, 2.8, 0.92), cm_st, Vector3(0, 1.4, 0))
+					_tbox(prop, Vector3(0.54, 1.65, 0.08), _tmat(Color(0.68, 0.08, 0.10), 0.06, 0.8), Vector3(0, 1.55, 0.50))
+					var ch := MeshInstance3D.new()
+					ch.mesh = _sph_s.call(0.28); ch.position.y = 3.05; ch.material_override = rub_m; ch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(ch)
+				"celestial":
+					# Gilded Heavenly Marble Colonnade + Radiant Floating Golden Sun-Ring!
+					var marb_m := _tmat(Color(0.84, 0.80, 0.72), 0.12, 0.42)
+					var sun_m := _tmat(Color(1.0, 0.88, 0.42), 0.5, 0.18, Color(1.0, 0.84, 0.34), 1.9)
+					_tbox(prop, Vector3(1.02, 0.26, 1.02), gold_m, Vector3(0, 0.13, 0))
+					var cc := MeshInstance3D.new()
+					cc.mesh = _cyl_s.call(0.32, 0.36, 3.2, 10); cc.position.y = 1.72; cc.material_override = marb_m; cc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(cc)
+					var sr_m := MeshInstance3D.new()
+					var st_t := TorusMesh.new(); st_t.inner_radius = 0.48; st_t.outer_radius = 0.60
+					sr_m.mesh = st_t; sr_m.position.y = 3.72; sr_m.rotation = Vector3(PI * 0.5, 0, 0); sr_m.material_override = sun_m; sr_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(sr_m)
 				_:
 					# Gothic Broken Ruin Column + Ancient Stone Warrior Statue / Fallen War Banner!
 					if k == 0 and i % 2 == 0:

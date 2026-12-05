@@ -68,6 +68,7 @@ var shrines_done: int = 0
 var shrines_total: int = 2
 var boss_slain: bool = false
 var cur_act: Dictionary = {}
+var cur_mod: Dictionary = {}
 var dialogue: Dictionary = {} # {speaker, title, text, portrait} when open
 
 var shake_amt: float = 0.0
@@ -905,6 +906,7 @@ func build_floor(restoring_save: bool = false) -> void:
 	area_level = 1 + (floor_n - 1) * 2
 	dungeon.generate(floor_n, biome_override)
 	cur_act = Story.get_act(floor_n, biome_override if biome_override >= 0 else (dungeon.theme_idx if floor_n > Story.ACTS.size() else -1))
+	cur_mod = Data.DUNGEON_MODS[randi() % Data.DUNGEON_MODS.size()]
 	shrines_total = int(cur_act["shrine_count"])
 	Settings.apply_to_engine(self)
 	var th: Dictionary = dungeon.theme
@@ -1008,7 +1010,7 @@ func build_floor(restoring_save: bool = false) -> void:
 				portal = WorldObjs3D.Portal3D.new()
 				portal.setup(self, bpos)
 				entities.add_child(portal)
-	hud.show_banner("%s  ·  %s" % [cur_act["act"], cur_act["title"]], "%s  (%s)" % [cur_act["zone"], player.build["name"]], true)
+	hud.show_banner("%s  ·  %s" % [cur_act["act"], cur_act["title"]], "%s · %s · %s" % [cur_act["zone"], dungeon.layout_name, cur_mod.get("name", "")], true)
 	if not restoring_save or not story_seen_floors.has(floor_n):
 		if not story_seen_floors.has(floor_n):
 			story_seen_floors.append(floor_n)
@@ -1047,7 +1049,14 @@ func _populate() -> void:
 			sh.setup(self, dungeon.room_center_3d(i), s_idx, cur_act["shrine_name"], cur_act["shrine_color"])
 			entities.add_child(sh)
 			shrines.append(sh)
-		var n: int = randi_range(3, 5) + int(floor_n / 2.0)
+		if i == dungeon.treasure_room:
+			# Hidden Golden Treasure Vault Room: 2 Golden Chests + 1 Guaranteed Arcane Crystal!
+			var tc: Vector3 = dungeon.room_center_3d(i)
+			spawn_enemy("chest", tc + Vector3(-1.4, 0.0, 0.0), false)
+			spawn_enemy("chest", tc + Vector3(1.4, 0.0, 0.0), false)
+			_spawn_crystal(tc + Vector3(0.0, 0.0, 1.2), 1)
+		var extra_m: int = int(cur_mod.get("extra_mobs", 0))
+		var n: int = randi_range(3, 5) + int(floor_n / 2.0) + extra_m
 		for _k in n:
 			spawn_enemy(_pick_kind(), dungeon.random_pos_in_room(i, 1, 0.75), false)
 		if randf() < 0.5 + 0.05 * floor_n:
@@ -1061,6 +1070,13 @@ func _populate() -> void:
 			spawn_enemy("barrel", dungeon.random_pos_in_room(i, 1, 0.7), false)
 		if randf() < 0.45:
 			spawn_enemy("chest", dungeon.random_pos_in_room(i, 1, 0.8), false)
+	# Apply extra modifier chests across random dungeon rooms
+	var ec: int = int(cur_mod.get("extra_chests", 0))
+	for _ci in ec:
+		if dungeon.rooms.size() > 2:
+			var ri: int = randi_range(1, dungeon.rooms.size() - 1)
+			if ri != dungeon.boss_room:
+				spawn_enemy("chest", dungeon.random_pos_in_room(ri, 1, 0.8), false)
 
 
 func spawn_enemy(kind: String, pos: Vector3, elite: bool, minion_flag: bool = false) -> Enemy3D:
@@ -1304,7 +1320,8 @@ func _drop_loot(e) -> void:
 		_spawn_item(pos, Items.generate(al, 0.5, 2))
 	elif r_loot < Items.MONSTER_LEGENDARY_RATE + Items.MONSTER_RARE_RATE + Items.MONSTER_UNCOMMON_RATE:
 		_spawn_item(pos, Items.generate(al, 0.0, 1))
-	if randf() < Items.MONSTER_CRYSTAL_RATE:
+	var cry_mult: float = float(cur_mod.get("crystal_mult", 1.0))
+	if randf() < Items.MONSTER_CRYSTAL_RATE * cry_mult:
 		_spawn_crystal(pos, 1)
 	if randf() < 0.09:
 		_spawn_potion(pos)
@@ -1330,7 +1347,8 @@ func _spawn_item(pos: Vector3, item: Dictionary) -> void:
 
 func _spawn_gold(pos: Vector3, amount: int) -> void:
 	var p := WorldObjs3D.Pickup3D.new()
-	var gmult: float = (1.25 if (player != null and player.buffs.has("town_decree")) else 1.0) * (player.gold_xp_mult() if player != null else 1.0)
+	var mod_g: float = float(cur_mod.get("gold_mult", 1.0))
+	var gmult: float = (1.25 if (player != null and player.buffs.has("town_decree")) else 1.0) * (player.gold_xp_mult() if player != null else 1.0) * mod_g
 	p.setup(self, pos, "gold", maxi(1, int(roundf(float(amount) * gmult))))
 	entities.add_child(p)
 
@@ -1821,6 +1839,14 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	cam_zoom_mult = 0.85
 	await get_tree().create_timer(0.25).timeout
 	_shot(shots.path_join("biome_desert.png"))
+	warp_to_floor(7, 6) # Act VII Sunken Abyssal Reef!
+	await get_tree().create_timer(0.25).timeout
+	close_dialogue()
+	_shot(shots.path_join("biome_reef.png"))
+	warp_to_floor(10, 9) # Act X Golden Sky Sanctum!
+	await get_tree().create_timer(0.25).timeout
+	close_dialogue()
+	_shot(shots.path_join("biome_celestial.png"))
 	reset_camera()
 	warp_random_biome()
 	await get_tree().create_timer(0.2).timeout

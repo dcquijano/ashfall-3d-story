@@ -18,12 +18,16 @@ const GOLD_HI := Color(0.92, 0.78, 0.46, 0.98)
 const CYAN_WP := Color(0.38, 0.90, 1.0, 0.98)
 
 const REALM_NODES: Array = [
-	{"act": 1, "b": 0, "nx": 0.16, "ny": 0.34, "name": "The Sunken Crypt", "sub": "Act I · Ashes of the Abbey", "boss": "Malgrath, the Bone Lord", "col": Color(0.76, 0.84, 1.0)},
-	{"act": 2, "b": 1, "nx": 0.34, "ny": 0.68, "name": "Emerald Ruin Jungle", "sub": "Act II · Canopy of the Forgotten", "boss": "Xolthar, the Verdant Maw", "col": Color(0.35, 0.95, 0.54)},
-	{"act": 3, "b": 2, "nx": 0.56, "ny": 0.72, "name": "Sunscorch Desert Oasis", "sub": "Act III · Sunken Dynasty", "boss": "Serek, the Sand Pharaoh", "col": Color(1.0, 0.80, 0.32)},
-	{"act": 4, "b": 3, "nx": 0.48, "ny": 0.36, "name": "Bonewood Catacombs", "sub": "Act IV · The Blighted Choir", "boss": "Vorkha, the Plaguebringer", "col": Color(0.52, 0.96, 0.42)},
-	{"act": 5, "b": 4, "nx": 0.74, "ny": 0.26, "name": "Frostpeak Mountains", "sub": "Act V · Eternal Winter", "boss": "Skorvath, Glacier King", "col": Color(0.48, 0.90, 1.0)},
-	{"act": 6, "b": 5, "nx": 0.84, "ny": 0.62, "name": "Hellfire Caldera", "sub": "Act VI · Heart of Ashfall", "boss": "Azmodrak, Cinder Tyrant", "col": Color(1.0, 0.44, 0.22)},
+	{"act": 1, "b": 0, "nx": 0.11, "ny": 0.25, "name": "Sunken Crypt", "sub": "Act I · Abbey", "boss": "Malgrath", "col": Color(0.76, 0.84, 1.0)},
+	{"act": 2, "b": 1, "nx": 0.25, "ny": 0.62, "name": "Emerald Jungle", "sub": "Act II · Canopy", "boss": "Xolthar", "col": Color(0.35, 0.95, 0.54)},
+	{"act": 3, "b": 2, "nx": 0.42, "ny": 0.78, "name": "Sunscorch Desert", "sub": "Act III · Oasis", "boss": "Serek", "col": Color(1.0, 0.80, 0.32)},
+	{"act": 4, "b": 3, "nx": 0.32, "ny": 0.30, "name": "Bonewood Vaults", "sub": "Act IV · Blight", "boss": "Vorkha", "col": Color(0.52, 0.96, 0.42)},
+	{"act": 5, "b": 4, "nx": 0.52, "ny": 0.22, "name": "Frostpeak Peaks", "sub": "Act V · Glacier", "boss": "Skorvath", "col": Color(0.48, 0.90, 1.0)},
+	{"act": 6, "b": 5, "nx": 0.60, "ny": 0.58, "name": "Hellfire Depths", "sub": "Act VI · Caldera", "boss": "Azmodrak", "col": Color(1.0, 0.44, 0.22)},
+	{"act": 7, "b": 6, "nx": 0.76, "ny": 0.78, "name": "Abyssal Reef", "sub": "Act VII · Tides", "boss": "Thalassor", "col": Color(0.24, 0.96, 0.92)},
+	{"act": 8, "b": 7, "nx": 0.73, "ny": 0.26, "name": "Astral Void Spire", "sub": "Act VIII · Cosmos", "boss": "Xal'korath", "col": Color(0.78, 0.44, 1.0)},
+	{"act": 9, "b": 8, "nx": 0.88, "ny": 0.56, "name": "Blood Citadel", "sub": "Act IX · Crimson", "boss": "Valerius", "col": Color(1.0, 0.28, 0.32)},
+	{"act": 10, "b": 9, "nx": 0.89, "ny": 0.20, "name": "Golden Sky Sanctum", "sub": "Act X · Heavens", "boss": "Aurelion", "col": Color(1.0, 0.88, 0.38)},
 ]
 
 
@@ -114,6 +118,10 @@ func _rebuild_pins() -> void:
 			var st: String = "Done" if sh.activated else "Objective"
 			var dest: Vector3 = game.dungeon.ray_clip(sh.position, sh.position + Vector3(0, 0, 2.2), 0.7)
 			_pins.append({"label": "%s #%d (%s)" % [sh.shrine_name, i + 1, st], "col": sh.color, "pos": dest, "ui": _world_to_ui(sh.position), "r": 9.0})
+	if game.dungeon.treasure_room >= 0 and game.dungeon.rooms.size() > game.dungeon.treasure_room:
+		var tc: Vector3 = game.dungeon.room_center_3d(game.dungeon.treasure_room)
+		var t_near: Vector3 = game.dungeon.ray_clip(tc, tc + Vector3(0, 0, 2.2), 0.7)
+		_pins.append({"label": "Treasure Vault", "col": Color(1.0, 0.86, 0.28), "pos": t_near, "ui": _world_to_ui(tc), "r": 9.5})
 	if game.dungeon.rooms.size() > game.dungeon.boss_room:
 		var bc: Vector3 = game.dungeon.room_center_3d(game.dungeon.boss_room)
 		var b_near: Vector3 = game.dungeon.ray_clip(bc, bc + Vector3(0, 0, 4.2), 0.7)
@@ -222,11 +230,13 @@ func _draw() -> void:
 	draw_rect(Rect2(6, 6, PANEL.x - 12, PANEL.y - 12), Color(GOLD_HI.r, GOLD_HI.g, GOLD_HI.b, 0.22), false, 1.0)
 
 	var th: Dictionary = game.dungeon.theme if game.dungeon != null else {}
-	_t(Vector2(0, 34), "ASHFALL STORY ATLAS  &  FULL WORLD MAP", 24, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, false, true)
-	_t(Vector2(0, 56), "Current Region: %s (%s)  ·  Click any Shrine, Town, Boss, or Realm pin to Fast-Travel!" % [th.get("name", "Sanctuary"), th.get("biome", "Realm")], 12, Color(0.86, 0.84, 0.8), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x)
+	var lay_s: String = game.dungeon.layout_name if game.dungeon != null else "Labyrinth"
+	var mod_s: String = String(game.cur_mod.get("name", "")) if game != null else ""
+	_t(Vector2(0, 34), "ASHFALL 10-REALM STORY ATLAS  &  FULL WORLD MAP", 23, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, false, true)
+	_t(Vector2(0, 56), "%s (%s)  ·  Layout: %s  ·  Modifier: %s  ·  Click any pin to Warp!" % [th.get("name", "Sanctuary"), th.get("biome", "Realm"), lay_s, mod_s], 11, Color(0.86, 0.84, 0.8), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x)
 
 	# Tabs + Reveal All button
-	var t_names: Array = ["1. Full Floor Map (See All)", "2. Story World Atlas (6 Realms)"]
+	var t_names: Array = ["1. Full Floor Map (See All)", "2. Story World Atlas (10 Realms)"]
 	for ti in 2:
 		var tr: Rect2 = _tab_rect(ti)
 		var active: bool = tab == ti
@@ -344,19 +354,18 @@ func _draw_world_atlas(mr: Rect2) -> void:
 			var dp: Vector2 = pa.lerp(pb, float(step) / 5.0)
 			draw_circle(dp, 2.2, GOLD_HI)
 
-	# 6 Interactive Realm Nodes
+	# 10 Interactive Realm Nodes
 	for i in REALM_NODES.size():
 		var rn: Dictionary = REALM_NODES[i]
 		var rp := Vector2(mr.position.x + mr.size.x * float(rn["nx"]), mr.position.y + mr.size.y * float(rn["ny"]))
 		var col: Color = rn["col"]
 		var is_cur: bool = (game.dungeon != null and game.dungeon.theme_idx == int(rn["b"]))
 		var hov: bool = hover_realm == i
-		draw_circle(rp, 24.0 if (hov or is_cur) else 19.0, Color(col.r, col.g, col.b, 0.28 if (hov or is_cur) else 0.14))
-		draw_circle(rp, 14.0, Color(0.06, 0.05, 0.07, 0.96))
-		draw_arc(rp, 15.0, 0, TAU, 28, Color.WHITE if hov else col, 2.6 if (hov or is_cur) else 1.8)
-		_t(rp + Vector2(-14, 5), "%d" % int(rn["act"]), 13, GOLD_HI if is_cur else col, HORIZONTAL_ALIGNMENT_CENTER, 28.0, true)
-		_t(rp + Vector2(-105, -24), rn["name"], 13, Color.WHITE if (hov or is_cur) else col.lightened(0.2), HORIZONTAL_ALIGNMENT_CENTER, 210.0, true)
-		_t(rp + Vector2(-105, 30), rn["sub"], 10, Color(0.88, 0.84, 0.76), HORIZONTAL_ALIGNMENT_CENTER, 210.0)
-		_t(rp + Vector2(-105, 44), "Boss: " + rn["boss"], 10, Color(1.0, 0.68, 0.44), HORIZONTAL_ALIGNMENT_CENTER, 210.0, true)
+		draw_circle(rp, 20.0 if (hov or is_cur) else 15.0, Color(col.r, col.g, col.b, 0.30 if (hov or is_cur) else 0.14))
+		draw_circle(rp, 12.0, Color(0.06, 0.05, 0.07, 0.96))
+		draw_arc(rp, 13.0, 0, TAU, 24, Color.WHITE if hov else col, 2.4 if (hov or is_cur) else 1.7)
+		_t(rp + Vector2(-12, 4), "%d" % int(rn["act"]), 11, GOLD_HI if is_cur else col, HORIZONTAL_ALIGNMENT_CENTER, 24.0, true)
+		_t(rp + Vector2(-80, -18), rn["name"], 11, Color.WHITE if (hov or is_cur) else col.lightened(0.2), HORIZONTAL_ALIGNMENT_CENTER, 160.0, true)
+		_t(rp + Vector2(-80, 24), "%s · %s" % [rn["sub"], rn["boss"]], 9, Color(0.92, 0.84, 0.72), HORIZONTAL_ALIGNMENT_CENTER, 160.0)
 		if is_cur:
-			_t(rp + Vector2(-60, -40), "★ YOU ARE HERE", 10, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, 120.0, true)
+			_t(rp + Vector2(-56, -32), "★ HERE", 9, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, 112.0, true)

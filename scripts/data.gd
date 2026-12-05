@@ -605,6 +605,43 @@ const THEMES: Array = [
 		"ambient": Color(0.32, 0.19, 0.18), "dir_col": Color(1.0, 0.58, 0.42), "dir_e": 0.52,
 		"torch": Color(1.0, 0.35, 0.12),
 		"boss": "Azmodrak, the Cinder Tyrant", "boss_col": Color(0.9, 0.35, 0.2), "eye": Color(1.0, 0.9, 0.2)},
+	{"id": "reef", "biome": "Abyssal Reef", "name": "Sunken Abyssal Reef",
+		"floor1": Color(0.14, 0.34, 0.40), "floor2": Color(0.20, 0.46, 0.54),
+		"edge": Color(0.06, 0.16, 0.22), "wall": Color(0.08, 0.20, 0.28), "face": Color(0.18, 0.42, 0.48),
+		"face2": Color(0.12, 0.30, 0.36), "wall_tint": Color(0.52, 0.84, 0.88),
+		"ambient": Color(0.16, 0.34, 0.42), "dir_col": Color(0.48, 0.92, 0.98), "dir_e": 0.56,
+		"torch": Color(0.24, 0.96, 0.92),
+		"boss": "Thalassor, the Tide Leviathan", "boss_col": Color(0.22, 0.82, 0.86), "eye": Color(0.42, 1.0, 0.88)},
+	{"id": "void", "biome": "Astral Void Spire", "name": "Astral Void Spire",
+		"floor1": Color(0.18, 0.12, 0.28), "floor2": Color(0.28, 0.18, 0.42),
+		"edge": Color(0.08, 0.05, 0.14), "wall": Color(0.10, 0.06, 0.18), "face": Color(0.26, 0.16, 0.38),
+		"face2": Color(0.18, 0.10, 0.28), "wall_tint": Color(0.72, 0.56, 0.96),
+		"ambient": Color(0.22, 0.16, 0.34), "dir_col": Color(0.78, 0.62, 1.0), "dir_e": 0.54,
+		"torch": Color(0.76, 0.42, 1.0),
+		"boss": "Xal'korath, the Void Weaver", "boss_col": Color(0.68, 0.36, 0.96), "eye": Color(0.95, 0.48, 1.0)},
+	{"id": "crimson", "biome": "Blood Citadel", "name": "Crimson Blood Citadel",
+		"floor1": Color(0.32, 0.12, 0.15), "floor2": Color(0.44, 0.18, 0.20),
+		"edge": Color(0.14, 0.04, 0.06), "wall": Color(0.16, 0.05, 0.08), "face": Color(0.40, 0.14, 0.18),
+		"face2": Color(0.26, 0.08, 0.12), "wall_tint": Color(0.94, 0.54, 0.58),
+		"ambient": Color(0.30, 0.14, 0.16), "dir_col": Color(1.0, 0.52, 0.54), "dir_e": 0.50,
+		"torch": Color(1.0, 0.22, 0.26),
+		"boss": "Lord Valerius, Blood Sovereign", "boss_col": Color(0.86, 0.14, 0.20), "eye": Color(1.0, 0.24, 0.24)},
+	{"id": "celestial", "biome": "Sky Sanctum", "name": "Golden Sky Sanctum",
+		"floor1": Color(0.62, 0.58, 0.48), "floor2": Color(0.78, 0.72, 0.56),
+		"edge": Color(0.32, 0.26, 0.16), "wall": Color(0.44, 0.38, 0.28), "face": Color(0.72, 0.64, 0.46),
+		"face2": Color(0.54, 0.46, 0.32), "wall_tint": Color(1.0, 0.94, 0.78),
+		"ambient": Color(0.34, 0.30, 0.24), "dir_col": Color(1.0, 0.92, 0.68), "dir_e": 0.64,
+		"torch": Color(1.0, 0.86, 0.38),
+		"boss": "Aurelion, the Fallen Archon", "boss_col": Color(0.98, 0.84, 0.36), "eye": Color(1.0, 0.96, 0.62)},
+]
+
+# Dynamic Randomized Dungeon Modifiers (rolled automatically on every floor & random expedition!)
+const DUNGEON_MODS: Array = [
+	{"id": "blood_moon", "name": "Blood Moon", "desc": "+25% Gold & XP from all kills", "col": Color(1.0, 0.36, 0.32), "gold_mult": 1.25, "crystal_mult": 1.0, "extra_chests": 0, "extra_mobs": 0},
+	{"id": "crystal_surge", "name": "Crystal Surge", "desc": "2x Arcane Crystal drop rate", "col": Color(0.45, 0.90, 1.0), "gold_mult": 1.0, "crystal_mult": 2.0, "extra_chests": 0, "extra_mobs": 0},
+	{"id": "treasure_vault", "name": "Gilded Vaults", "desc": "+2 Extra Golden Treasure Chests", "col": Color(1.0, 0.84, 0.28), "gold_mult": 1.15, "crystal_mult": 1.0, "extra_chests": 2, "extra_mobs": 0},
+	{"id": "horde_ambush", "name": "Warband Ambush", "desc": "+30% Monsters & Extra Uncommon/Rare Loot", "col": Color(0.36, 0.96, 0.54), "gold_mult": 1.20, "crystal_mult": 1.25, "extra_chests": 1, "extra_mobs": 2},
+	{"id": "arcane_winds", "name": "Arcane Tailwind", "desc": "Hidden Crystal Cache & +15% Gold", "col": Color(0.84, 0.54, 1.0), "gold_mult": 1.15, "crystal_mult": 1.5, "extra_chests": 1, "extra_mobs": 0},
 ]
 
 static var _light_tex: GradientTexture2D = null

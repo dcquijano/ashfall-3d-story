@@ -12,7 +12,7 @@ const BUILD_CHANNEL: String = "Release"
 
 static var test_mode: bool = false
 static var _applied_window_mode: int = -1
-static var game_version: String = "1.6.0"
+static var game_version: String = "1.7.0"
 
 
 static func _cfg_path() -> String:

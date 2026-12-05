@@ -1,7 +1,29 @@
 # Ashfall 3D — Release History & Changelog
 
 **Studio:** DCQuijano Studios  
-**Repository:** https://github.com/dcquijano/ashfall-3d-story  
+**Repository:** https://github.com/dcquijano/ashfall-3d  
+
+---
+
+## v1.7.0 — 10-Act Story & 10 Realms Expansion, Random Dungeon Layouts/Modifiers & Fixed Auto-Updater (2026-12-05)
+### Fixed AshfallSetup.exe Update Download & UI
+- Fixed **UPDATE — Download Latest Build** in `AshfallSetup.exe`:
+  - Updated GitHub repository endpoints to canonical **`dcquijano/ashfall-3d`** (with automatic multi-mirror fallback across `codeload.github.com`, `github.com/archive`, and `ashfall-3d-story`, plus local-package fallback when offline).
+  - Upgraded to live streaming `HttpWebRequest` download showing real MB transfer progress and automatic retries.
+  - Added **self-updating executable rename-swap** (`AshfallSetup.exe` → `AshfallSetup.old.exe`) fixing the `UnauthorizedAccessException` error when running Update from an installed copy!
+  - Disabled WinForms `&` mnemonic stripping (`UseMnemonic = false`) so every label (`SETUP & MAINTENANCE`, `Fresh Install & Shortcuts`, `Verify & Restore Files`, `Keep Hero Save Files & Settings on Uninstall`) renders cleanly.
+
+### 4 Brand-New 3D Realms & Story Acts (10 Realms / 10 Acts Total!)
+- **Act VII — Sunken Abyssal Reef** (*Tides of the Drowned Temple*): Bioluminescent turquoise coral spires, pearl temple columns, drowned reef mountains, Boss **Thalassor, the Tide Leviathan**.
+- **Act VIII — Astral Void Spire** (*Shattered Constellation*): Cosmic obsidian star-monoliths, floating amethyst rings, nebula crags, Boss **Xal'korath, the Void Weaver**.
+- **Act IX — Crimson Blood Citadel** (*Court of the Scarlet Moon*): Gothic crimson marble pillars, ruby chalices, scarlet banners, blood-moon peaks, Boss **Lord Valerius, Blood Sovereign**.
+- **Act X — Golden Sky Sanctum** (*Throne of the Fallen Archon*): Sunlit white-and-gold marble colonnades, floating golden sun-rings, cloud-alpine peaks, Boss **Aurelion, the Fallen Archon**.
+- Added **4 seamless 512x512 PBR diffuse + normal map floor textures** (`floor_reef`, `floor_void`, `floor_crimson`, `floor_celestial`) and upgraded both the **Waypoint Map (`[E]`/`[H]`)** and **Full Story Atlas (`[M]`)** to showcase all **10 Realms**.
+
+### Enhanced Random Dungeons, Treasure Vaults & Dynamic Realm Modifiers
+- Added **4 distinct procedural dungeon floor layouts** rolled automatically on every floor & random expedition (*Grand Labyrinth*, *Crossroads Fortress*, *Twin-Wing Cathedral*, *Catacomb Spiral*).
+- Added a **Hidden Golden Treasure Vault Room** on every floor with 2 Golden Chests + 1 guaranteed **Arcane Crystal**, fast-travelable from the Full Map & Waypoint menu.
+- Added **5 Dynamic Random Realm Modifiers** (*Blood Moon*, *Crystal Surge*, *Gilded Vaults*, *Warband Ambush*, *Arcane Tailwind*) boosting Gold, Crystals, Chests, or Monster density!
 
 ---
 

@@ -197,6 +197,10 @@ static func save_hero(game) -> bool:
 	var p = game.player
 	var payload: Dictionary = {
 		"cls_id": p.cls_id,
+		"hero_name": p.hero_name,
+		"appearance": p.appearance,
+		"custom_stats": p.custom_stats,
+		"stat_points": p.stat_points,
 		"build_idx": p.build_idx,
 		"level": p.level,
 		"xp": p.xp,
@@ -226,6 +230,16 @@ static func load_hero_into(game, p) -> Dictionary:
 	p.xp_next = float(s.get("xp_next", 60.0))
 	p.gold = int(s.get("gold", 0))
 	p.potions = int(s.get("potions", 3))
+	p.custom_stats = HeroCustom.sanitize_stats(s.get("custom_stats", {}))
+	var expected_pts: int = HeroCustom.STARTING_STAT_POINTS + maxi(0, p.level - 1) * HeroCustom.LEVEL_STAT_POINTS
+	p.stat_points = maxi(0, int(s.get("stat_points", maxi(0, expected_pts - HeroCustom.total_spent(p.custom_stats)))))
+	var app_s = s.get("appearance", {})
+	if app_s is Dictionary and not app_s.is_empty():
+		p.apply_appearance(app_s)
+	elif s.has("hero_name"):
+		var a0: Dictionary = HeroCustom.default_for(p.cls_id)
+		a0["hero_name"] = String(s["hero_name"])
+		p.apply_appearance(a0)
 	var eq = s.get("equipment", {})
 	if eq is Dictionary:
 		for slot in Items.SLOTS:

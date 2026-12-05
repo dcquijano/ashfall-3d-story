@@ -8,6 +8,8 @@ const S: float = 1.0 / 24.0
 
 var game
 var cls_id: String = "sorcerer"
+var hero_name: String = "Hero"
+var appearance: Dictionary = {}
 var cls: Dictionary = {}
 var build_idx: int = 0
 var build: Dictionary = {}
@@ -26,6 +28,8 @@ var dodge_cd: float = 0.0
 var equipment: Dictionary = {}
 var bag: Array = []
 var stats: Dictionary = {}
+var custom_stats: Dictionary = {}
+var stat_points: int = HeroCustom.STARTING_STAT_POINTS
 var max_hp: float = 100.0
 var max_res: float = 100.0
 
@@ -75,10 +79,14 @@ var buff_aura: Vfx3D.Aura3D
 var _buff_aura_key: String = ""
 
 
-func setup(g, id: String, b_idx: int = 0) -> void:
+func setup(g, id: String, b_idx: int = 0, app_override: Dictionary = {}, stats_override: Dictionary = {}) -> void:
 	game = g
 	cls_id = id
 	cls = Data.CLASSES[id]
+	appearance = HeroCustom.sanitize(app_override, id)
+	hero_name = appearance["hero_name"]
+	custom_stats = HeroCustom.sanitize_stats(stats_override)
+	stat_points = maxi(0, HeroCustom.STARTING_STAT_POINTS - HeroCustom.total_spent(custom_stats))
 	level = 1
 	xp = 0.0
 	xp_next = 60.0
@@ -101,7 +109,7 @@ func setup(g, id: String, b_idx: int = 0) -> void:
 	res = 0.0 if id == "barbarian" else max_res * 0.6
 
 	rig = Rig3D.new()
-	rig.build_hero(id)
+	rig.build_hero(id, appearance)
 	add_child(rig)
 
 	base_aura = Vfx3D.Aura3D.new()
@@ -137,17 +145,77 @@ func swap_build() -> void:
 	apply_build(build_idx + 1, true)
 
 
+func apply_appearance(new_app: Dictionary) -> void:
+	appearance = HeroCustom.sanitize(new_app, cls_id)
+	hero_name = appearance["hero_name"]
+	if rig != null:
+		rig.build_hero(cls_id, appearance)
+	if base_aura != null:
+		var cost: Dictionary = HeroCustom.COSTUMES[int(appearance["costume"])]
+		var acol: Color = cls["res_color"] if (cost["glow"] as Color).a < 0.05 else cost["glow"]
+		base_aura.queue_free()
+		base_aura = Vfx3D.Aura3D.new()
+		base_aura.setup(0.95, acol, 0.85, 0.28)
+		add_child(base_aura)
+
+
 func _b(key: String) -> float:
 	var b: Dictionary = build.get("bonus", {})
 	return float(b.get(key, 0.0))
+
+
+func _cs(key: String) -> float:
+	return float(custom_stats.get(key, 0))
+
+
+func spend_stat(key: String, amt: int = 1) -> bool:
+	if not HeroCustom.STAT_DEFS.has(key) or stat_points <= 0:
+		return false
+	var take: int = mini(amt, stat_points)
+	custom_stats[key] = int(custom_stats.get(key, 0)) + take
+	stat_points -= take
+	recalc()
+	return true
+
+
+func refund_stat(key: String, amt: int = 1) -> bool:
+	var cur: int = int(custom_stats.get(key, 0))
+	if cur <= 0:
+		return false
+	var back: int = mini(amt, cur)
+	custom_stats[key] = cur - back
+	stat_points += back
+	recalc()
+	return true
+
+
+func respec_stats() -> void:
+	stat_points += HeroCustom.total_spent(custom_stats)
+	custom_stats = HeroCustom.default_stats()
+	recalc()
+
+
+func apply_stat_preset(idx: int) -> void:
+	var total_budget: int = stat_points + HeroCustom.total_spent(custom_stats)
+	custom_stats = HeroCustom.preset_stats(idx, total_budget)
+	stat_points = maxi(0, total_budget - HeroCustom.total_spent(custom_stats))
+	recalc()
+
+
+func gold_xp_mult() -> float:
+	return 1.0 + _cs("fort") * 0.02
+
+
+func life_on_kill_total() -> float:
+	return float(stats["lifekill"]) + _b("lifekill") + _cs("vit") * 0.6
 
 
 func recalc() -> void:
 	stats = Items.totals(equipment)
 	var ratio: float = hp / max_hp if max_hp > 0.0 else 1.0
 	var town_hp: float = 1.0 + float(maxi(0, game.town_rank - 1)) * 0.05 if game != null else 1.0
-	max_hp = (float(cls["hp"]) + (level - 1) * 16.0 + float(stats["life"]) + _b("life")) * town_hp
-	max_res = float(cls["res"]) + float(stats["res"])
+	max_hp = (float(cls["hp"]) + (level - 1) * 16.0 + float(stats["life"]) + _b("life") + _cs("vit") * 18.0) * town_hp
+	max_res = float(cls["res"]) + float(stats["res"]) + _cs("int") * 3.0
 	if hp > 0.0:
 		hp = minf(max_hp, maxf(1.0, max_hp * ratio))
 	res = minf(res, max_res)
@@ -164,7 +232,7 @@ func avg_damage() -> float:
 
 
 func dmg_mult() -> float:
-	var m: float = 1.0 + (float(stats["dmg"]) + _b("dmg")) / 100.0
+	var m: float = 1.0 + (float(stats["dmg"]) + _b("dmg") + _cs("str") * 3.0 + _cs("int") * 2.5) / 100.0
 	if has_aspect("gravitational"):
 		m *= 1.2
 	if buffs.has("warcry"):
@@ -179,7 +247,7 @@ func dmg_mult() -> float:
 
 
 func minion_dmg_mult() -> float:
-	var m: float = 1.0 + (float(stats["minion"]) + _b("minion")) / 100.0
+	var m: float = 1.0 + (float(stats["minion"]) + _b("minion") + _cs("int") * 3.5) / 100.0
 	if has_aspect("mortacrux"):
 		m *= 1.5
 	return m
@@ -190,18 +258,18 @@ func max_minion_bonus() -> int:
 
 
 func crit_chance() -> float:
-	return 5.0 + float(stats["crit"]) + _b("crit")
+	return minf(85.0, 5.0 + float(stats["crit"]) + _b("crit") + _cs("dex") * 1.2)
 
 
 func crit_mult() -> float:
-	var cm: float = 1.5 + (float(stats["critdmg"]) + _b("critdmg")) / 100.0
+	var cm: float = 1.5 + (float(stats["critdmg"]) + _b("critdmg") + _cs("will") * 4.0) / 100.0
 	if has_aspect("trampled"):
 		cm += 0.3
 	return cm
 
 
 func armor() -> float:
-	var a: float = float(stats["armor"]) + _b("armor") + level * 2.0
+	var a: float = float(stats["armor"]) + _b("armor") + level * 2.0 + _cs("str") * 4.0 + _cs("fort") * 8.0
 	if buffs.has("warcry"):
 		a += 40.0
 	if buffs.has("bulwark"):
@@ -212,11 +280,13 @@ func armor() -> float:
 		a += 70.0
 	if buffs.has("elixir_iron"):
 		a += 55.0
+	if buffs.has("town_watch"):
+		a += 40.0
 	return a
 
 
 func thorns() -> float:
-	var t: float = float(stats["thorns"]) + _b("thorns") + level * 2.0
+	var t: float = float(stats["thorns"]) + _b("thorns") + level * 2.0 + _cs("fort") * 12.0
 	if has_aspect("retribution"):
 		t += 120.0
 	if buffs.has("retribution"):
@@ -227,11 +297,12 @@ func thorns() -> float:
 
 
 func cd_mult() -> float:
-	return 0.82 if has_aspect("gravitational") else 1.0
+	var base: float = 0.82 if has_aspect("gravitational") else 1.0
+	return maxf(0.55, base * (1.0 - _cs("will") * 0.012))
 
 
 func aspd_mult() -> float:
-	var m: float = 1.0 + (float(stats["aspd"]) + _b("aspd")) / 100.0
+	var m: float = 1.0 + (float(stats["aspd"]) + _b("aspd") + _cs("dex") * 2.0) / 100.0
 	if buffs.has("haste"):
 		m *= 1.4
 	if buffs.has("elixir_fury"):
@@ -240,7 +311,7 @@ func aspd_mult() -> float:
 
 
 func move_speed() -> float:
-	var m: float = float(cls["speed"]) * S * 1.08 * (1.0 + (float(stats["mspd"]) + _b("mspd")) / 100.0)
+	var m: float = float(cls["speed"]) * S * 1.08 * (1.0 + (float(stats["mspd"]) + _b("mspd") + _cs("dex") * 1.2) / 100.0)
 	if has_aspect("trampled"):
 		m *= 1.18
 	if buffs.has("haste"):
@@ -251,6 +322,8 @@ func move_speed() -> float:
 		m *= 1.25
 	if buffs.has("town_decree"):
 		m *= 1.15
+	if buffs.has("town_watch"):
+		m *= 1.2
 	return m
 
 
@@ -285,9 +358,23 @@ func _unhandled_input(event: InputEvent) -> void:
 			lmb = true
 			if not game.ui_hover():
 				var mp: Vector3 = game.mouse_ground_pos()
+				if game.waypoint != null and is_instance_valid(game.waypoint) and Vector2(game.waypoint.position.x - mp.x, game.waypoint.position.z - mp.z).length() < 1.85:
+					game.waypoint_ui.open()
+					lmb = false
+					return
+				for tp in [game.town_portal, game.dungeon_portal]:
+					if tp != null and is_instance_valid(tp) and Vector2(tp.position.x - mp.x, tp.position.z - mp.z).length() < 1.65:
+						game.toggle_town_portal()
+						lmb = false
+						return
 				var npc = game.npc_near(mp, 1.8)
 				if npc != null:
 					game.interact_npc(npc)
+					lmb = false
+					return
+				var gd = game.guard_near(mp, 1.55)
+				if gd != null:
+					gd.toggle_stance()
 					lmb = false
 					return
 				if game.enemy_near(mp, 1.55) == null and not Input.is_key_pressed(KEY_SHIFT):
@@ -310,8 +397,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				var inter: Dictionary = game.nearest_interactable()
 				if not inter.is_empty():
 					match inter["kind"]:
+						"waypoint":
+							game.waypoint_ui.open()
+						"town_portal":
+							game.toggle_town_portal()
 						"npc":
 							game.interact_npc(inter["obj"])
+						"guard":
+							inter["obj"].toggle_stance()
 						"shrine":
 							inter["obj"].activate()
 						"portal":
@@ -403,7 +496,7 @@ func _tick(delta: float) -> void:
 		if buffs[k] <= 0.0:
 			buffs.erase(k)
 	_tick_auras(delta)
-	res = minf(max_res, res + (float(cls["regen"]) + float(stats["rregen"]) + _b("rregen")) * delta)
+	res = minf(max_res, res + (float(cls["regen"]) + float(stats["rregen"]) + _b("rregen") + _cs("int") * 0.35) * delta)
 	if hp < max_hp:
 		var hreg: float = 0.022 if buffs.has("blessing_light") else 0.004
 		hp = minf(max_hp, hp + max_hp * hreg * delta)
@@ -1040,11 +1133,12 @@ func revive(pos: Vector3) -> void:
 
 
 func add_xp(amount: float) -> void:
-	var xp_mult: float = 1.35 if buffs.has("blessing_light") else 1.0
+	var xp_mult: float = (1.35 if buffs.has("blessing_light") else 1.0) * gold_xp_mult()
 	xp += amount * xp_mult
 	while xp >= xp_next:
 		xp -= xp_next
 		level += 1
+		stat_points += HeroCustom.LEVEL_STAT_POINTS
 		xp_next = 60.0 * pow(level, 1.4)
 		recalc()
 		hp = max_hp
@@ -1053,7 +1147,7 @@ func add_xp(amount: float) -> void:
 		game.vfx.ring(position, 0.4, 6.2, 0.8, Color(1.0, 0.88, 0.35))
 		game.vfx.burst(position, Color(1.0, 0.9, 0.4), 24, 9.0, 1.1, 0.85)
 		game.float_text(position + Vector3(0, 2.8, 0), "LEVEL %d!" % level, Color(1.0, 0.9, 0.4), 30)
-		game.hud.show_banner("Level %d" % level, "Your power grows.")
+		game.hud.show_banner("Level %d" % level, "+%d Custom Stat Points!  Press [U] to customize" % HeroCustom.LEVEL_STAT_POINTS)
 		game.save_all(false)
 
 

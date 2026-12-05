@@ -9,7 +9,8 @@ var decals_node: Node3D
 var decals_list: Array = []
 var corpses: Array = [] # Array of {pos: Vector3, node: Node3D}
 var drops: Array = []   # 3D arcing blood droplets
-var sparks: Array = []  # 3D glowing sparks / dust
+var gibs: Array = []    # 3D tumbling gore & shattered bone fragments
+var sparks: Array = []  # 3D glowing sparks / dust / blood mist
 var rings: Array = []
 var slashes: Array = []
 var bolts: Array = []
@@ -18,6 +19,7 @@ var pings: Array = []
 
 var _sph_mesh: SphereMesh
 var _drop_mesh: CapsuleMesh
+var _gib_mesh: CapsuleMesh
 var _cyl_mesh: CylinderMesh
 var _disc_mesh: CylinderMesh
 var _torus_mesh: TorusMesh
@@ -109,6 +111,11 @@ func _ready() -> void:
 	_drop_mesh.height = 0.22
 	_drop_mesh.radial_segments = 6
 	_drop_mesh.rings = 2
+	_gib_mesh = CapsuleMesh.new()
+	_gib_mesh.radius = 0.042
+	_gib_mesh.height = 0.22
+	_gib_mesh.radial_segments = 6
+	_gib_mesh.rings = 2
 	_cyl_mesh = CylinderMesh.new()
 	_cyl_mesh.top_radius = 0.045
 	_cyl_mesh.bottom_radius = 0.045
@@ -139,7 +146,7 @@ func clear_all() -> void:
 		c.queue_free()
 	decals_list.clear()
 	corpses.clear()
-	for arr in [drops, sparks, rings, slashes, bolts, flashes, pings]:
+	for arr in [drops, gibs, sparks, rings, slashes, bolts, flashes, pings]:
 		for item in arr:
 			if item.has("n") and is_instance_valid(item["n"]):
 				item["n"].queue_free()
@@ -176,8 +183,11 @@ func _wet_blood_mat(col: Color) -> StandardMaterial3D:
 		return _blood_mats[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
-	m.roughness = 0.14 # wet glossy arterial sheen!
-	m.metallic = 0.08
+	m.roughness = 0.06 # glistening wet arterial sheen!
+	m.metallic = 0.14
+	m.clearcoat_enabled = true
+	m.clearcoat = 1.0
+	m.clearcoat_roughness = 0.08
 	m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_blood_mats[key] = m
@@ -222,23 +232,75 @@ func blood_spray(pos: Vector3, dir: Vector3, n: int = 12, spd: float = 7.0, col:
 		})
 
 
-func add_blood_pool(pos: Vector3, dir: Vector3, sc: float = 1.0, col: Color = Color(0.28, 0.012, 0.016, 0.88)) -> void:
-	var root := Node3D.new()
-	root.position = Vector3(pos.x, 0.018 + randf() * 0.012, pos.z)
-	var mat: StandardMaterial3D = _wet_blood_mat(col)
-	var ang: float = atan2(dir.z, dir.x) if Vector2(dir.x, dir.z).length_squared() > 0.001 else randf() * TAU
-	# main puddle + satellite spray droplets
-	for i in 5:
+func blood_mist(pos: Vector3, col: Color = Color(0.55, 0.02, 0.025, 0.55), n: int = 6) -> void:
+	## Expanding 3D arterial crimson mist cloud on brutal hits & executions
+	var bm: float = Settings.blood_mult()
+	if sparks.size() > 110 or bm <= 0.1:
+		return
+	var mat := _wet_blood_mat(Color(col.r, col.g, col.b, 0.44))
+	var cnt: int = maxi(2, int(roundf(float(n) * bm)))
+	for _i in cnt:
+		var a: float = randf() * TAU
+		var s: float = randf_range(0.8, 2.8)
 		var mi := MeshInstance3D.new()
-		mi.mesh = _disc_mesh
+		mi.mesh = _sph_mesh
 		mi.material_override = mat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var r: float = (randf_range(0.65, 1.15) if i == 0 else randf_range(0.18, 0.52)) * sc
-		var dist: float = 0.0 if i == 0 else randf_range(0.35, 1.45) * sc
-		var da: float = ang + randf_range(-0.65, 0.65)
-		mi.position = Vector3(cos(da) * dist, 0.0, sin(da) * dist)
-		mi.scale = Vector3(r * randf_range(0.85, 1.35), 1.0, r * randf_range(0.75, 1.25))
-		mi.rotation.y = randf() * TAU
+		mi.position = pos + Vector3(randf_range(-0.3, 0.3), randf_range(0.55, 1.3), randf_range(-0.3, 0.3))
+		mi.scale = Vector3.ONE * randf_range(1.6, 3.0)
+		add_child(mi)
+		sparks.append({"n": mi, "v": Vector3(cos(a) * s, randf_range(0.6, 1.8), sin(a) * s), "t": 0.0, "life": randf_range(0.35, 0.58), "s0": mi.scale.x})
+
+
+func gore_gibs(pos: Vector3, dir: Vector3, col: Color = Color(0.38, 0.02, 0.025, 1.0), n: int = 6, bone_mix: bool = false) -> void:
+	## Tumbling 3D bone & gore shards that bounce off stone floors and leave trailing blood smears!
+	var bm: float = Settings.blood_mult()
+	if gibs.size() > 36 or bm <= 0.1:
+		return
+	var cnt: int = maxi(2, int(roundf(float(n) * bm)))
+	var flesh_m := _wet_blood_mat(Color(col.r * 0.85, col.g * 0.7, col.b * 0.7, 1.0))
+	var bone_m := _wet_blood_mat(Color(0.76, 0.72, 0.62, 1.0))
+	var base_a: float = atan2(dir.z, dir.x) if Vector2(dir.x, dir.z).length_squared() > 0.001 else randf() * TAU
+	for i in cnt:
+		var a: float = base_a + randf_range(-1.3, 1.3)
+		var s: float = randf_range(2.5, 7.2)
+		var mi := MeshInstance3D.new()
+		var is_b: bool = bone_mix and i % 2 == 0
+		mi.mesh = _gib_mesh if is_b else _sph_mesh
+		mi.material_override = bone_m if is_b else flesh_m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = pos + Vector3(randf_range(-0.25, 0.25), randf_range(0.5, 1.35), randf_range(-0.25, 0.25))
+		mi.scale = Vector3(randf_range(0.8, 1.3), randf_range(0.8, 1.3), randf_range(0.8, 1.4)) if is_b else Vector3(randf_range(0.55, 1.05), randf_range(0.35, 0.72), randf_range(0.65, 1.15))
+		add_child(mi)
+		gibs.append({
+			"n": mi,
+			"v": Vector3(cos(a) * s, randf_range(3.6, 7.8), sin(a) * s),
+			"rot": Vector3(randf_range(-10.0, 10.0), randf_range(-10.0, 10.0), randf_range(-10.0, 10.0)),
+			"c": col,
+			"bounces": 0,
+			"t": 0.0,
+			"life": randf_range(3.0, 5.2),
+		})
+
+
+func add_blood_pool(pos: Vector3, dir: Vector3, sc: float = 1.0, col: Color = Color(0.28, 0.012, 0.016, 0.90)) -> void:
+	var root := Node3D.new()
+	root.position = Vector3(pos.x, 0.018 + randf() * 0.012, pos.z)
+	var mat_core: StandardMaterial3D = _wet_blood_mat(col.darkened(0.32))
+	var mat_wet: StandardMaterial3D = _wet_blood_mat(Color(minf(1.0, col.r * 1.45), col.g, col.b, 0.92))
+	var ang: float = atan2(dir.z, dir.x) if Vector2(dir.x, dir.z).length_squared() > 0.001 else randf() * TAU
+	# Coagulated deep center + glistening wet arterial outer puddle + directional splatter droplets!
+	for i in 8:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _disc_mesh
+		mi.material_override = mat_core if i == 0 else mat_wet
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var r: float = (randf_range(0.72, 1.18) if i == 0 else (randf_range(0.50, 0.86) if i == 1 else randf_range(0.14, 0.44))) * sc
+		var dist: float = 0.0 if i == 0 else (randf_range(0.18, 0.45) * sc if i == 1 else randf_range(0.42, 1.75) * sc)
+		var da: float = ang + randf_range(-0.62, 0.62)
+		mi.position = Vector3(cos(da) * dist, 0.002 if i == 0 else 0.0, sin(da) * dist)
+		mi.scale = Vector3(r * randf_range(0.85, 1.48), 1.0, r * randf_range(0.65, 1.18))
+		mi.rotation.y = da if i > 1 else randf() * TAU
 		root.add_child(mi)
 	decals_node.add_child(root)
 	decals_list.append(root)
@@ -453,6 +515,34 @@ func _process(delta: float) -> void:
 				add_blood_pool(n.position, v, randf_range(0.45, 0.85), d["c"])
 			n.queue_free()
 			drops.remove_at(i)
+	# 3D tumbling gore & shattered bone fragments bouncing across flagstones!
+	for i in range(gibs.size() - 1, -1, -1):
+		var g: Dictionary = gibs[i]
+		g["t"] += delta
+		var n: MeshInstance3D = g["n"]
+		if g["t"] >= g["life"] or not is_instance_valid(n):
+			if is_instance_valid(n):
+				n.queue_free()
+			gibs.remove_at(i)
+			continue
+		var v: Vector3 = g["v"]
+		if n.position.y > 0.06 or v.y > 0.0:
+			v.y -= 24.0 * delta
+			n.position += v * delta
+			var rvel: Vector3 = g["rot"]
+			n.rotation += rvel * delta
+			if n.position.y <= 0.06:
+				n.position.y = 0.06
+				if int(g["bounces"]) < 2 and absf(v.y) > 1.4:
+					v.y = -v.y * 0.38
+					v.x *= 0.62
+					v.z *= 0.62
+					g["bounces"] = int(g["bounces"]) + 1
+					add_blood_pool(n.position, v, 0.48, g["c"])
+				else:
+					v = Vector3.ZERO
+					g["rot"] = Vector3.ZERO
+			g["v"] = v
 	for i in range(sparks.size() - 1, -1, -1):
 		var s: Dictionary = sparks[i]
 		s["t"] += delta

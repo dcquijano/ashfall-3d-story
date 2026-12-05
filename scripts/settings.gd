@@ -10,7 +10,7 @@ const SAVE_TMP_PATH: String = "user://savegame.tmp.json"
 const SAVE_SCHEMA: int = 3
 const BUILD_CHANNEL: String = "Release"
 
-static var game_version: String = "1.4.0"
+static var game_version: String = "1.5.0"
 static var loaded: bool = false
 static var gpu_name: String = "Unknown GPU"
 static var gpu_vendor: String = "Unknown"

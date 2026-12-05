@@ -1655,13 +1655,20 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	warp_random_biome()
 	await get_tree().create_timer(0.2).timeout
 	close_dialogue()
-	# Verify combat VFX & projectiles (rings, slashes, bolts, vertical blood spray, axe orbit) run with 0 errors!
+	# Verify realistic close-up PBR hero + curved Archangel wings + ornate staff + visceral 3D blood & gore!
+	cam_zoom_mult = 0.56
+	cam_yaw = 0.35
 	vfx.ring(player.position, 0.4, 4.0, 0.25, Color(1.0, 0.5, 0.2))
 	vfx.slash(player.position, 0.0, 1.8, 2.5, 0.2, Color(1.0, 0.5, 0.2))
 	vfx.bolt(player.position + Vector3(0, 1.0, 0), player.position + Vector3(4.0, 1.0, 0), Color(0.5, 0.9, 1.0), 0.2)
-	vfx.blood_spray(player.position, Vector3.ZERO, 14, 0.2)
+	vfx.blood_spray(player.position + Vector3(1.5, 0, 0.6), Vector3(1, 0, 0.4), 18, 6.2)
+	vfx.blood_mist(player.position + Vector3(1.5, 0, 0.6), Color(0.55, 0.02, 0.025, 0.6), 6)
+	vfx.gore_gibs(player.position + Vector3(1.5, 0, 0.6), Vector3(1, 0, 0.4), Color(0.42, 0.018, 0.022, 1.0), 6, true)
+	vfx.add_blood_pool(player.position + Vector3(1.5, 0, 0.6), Vector3(1, 0, 0.4), 1.35)
 	spawn_proj({"pos": player.position + Vector3(0, 1.0, 0), "dir": Vector3.FORWARD, "speed": 14.0, "dmg": 12.0, "friendly": true, "color": Color(1.0, 0.6, 0.2), "kind": "axe", "life": 0.25, "pierce": 2})
 	await get_tree().create_timer(0.35).timeout
+	_shot(shots.path_join("hero_realistic_blood.png"))
+	reset_camera()
 	var win_title: String = get_window().title if get_window() != null else ""
 	print("AUTOTEST_UI DONE cls=%s ver=%s title=%s save_preserved=%s cam_mode=%s gpu=%s tier=%s npcs=%d guards=%d loot1000=%s" % [cls_id, Settings.game_version, win_title, str(save_preserved), Settings.cam_mode_label(), Settings.gpu_name, Settings.detected_tier, npcs.size(), guards.size(), str(r_cnt)])
 	get_tree().quit()

@@ -5,6 +5,18 @@
 
 ---
 
+## v1.5.0 — Realistic PBR 3D Heroes, Curved Feathered Wings, Ornate Weapons & Visceral 3D Blood/Gore (2026-12-05)
+### Realistic 3D PBR Characters, Armor, Wings & Weapons
+- Generated procedural triplanar **PBR Albedo + Normal Map textures** for hammered steel armor, woven medieval cloth & leather, aged oak wood grain, and organic human skin — matching the detail level of the normal-mapped stone floors.
+- Replaced flat wing primitives with **sculpted curved 2-tier feathered 3D Archangel wings** (`SurfaceTool` tapered flight feathers + gilded coverts + gentle live wing-beat animation) and a delicate twin-ring halo.
+- Upgraded Hero & NPC silhouettes with **layered riveted medieval pauldrons**, chestplate center ridge & leather baldric cross-strap, fuller cranial hair with sideburns, and **ornate fantasy weapons** (banded oak staves with forged 3-prong faceted crystal crowns & rune rings, crossguarded tapered daggers).
+
+### Visceral 3D Blood, Arterial Mist & Tumbling Gore Gibs
+- Upgraded floor blood splatters to **clearcoat-glistening wet arterial puddles** (`roughness = 0.06`, `clearcoat = 1.0`) with coagulated deep centers and 8 directional arterial splatter droplets.
+- Added **3D arterial blood mist clouds** on critical hits & kills and **3D tumbling gore & shattered bone gibs** that fly outward, bounce off stone flagstones with realistic physics, and smear trailing blood puddles.
+
+---
+
 ## v1.4.0 — Mountains Horizon, Full Story Map, Jewelry/Weapon Shops & Black-Screen Fix (2026-12-05)
 ### Installed Copy Black-Screen Fix (100% Resolved!)
 - **AshfallSetup.exe** now automatically initializes Godot's `.godot/global_script_class_cache.cfg` and imported asset cache (`--headless --import --quit`) during Install, Update, and Repair.

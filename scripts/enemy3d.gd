@@ -243,9 +243,10 @@ func take_damage(amount: float, crit: bool, from: Vector3, kb_force: float) -> v
 		game.vfx.burst(position, Color(0.55, 0.38, 0.2), 7, 5.5, 0.8, 0.4)
 	else:
 		var bc: Color = _blood_color()
-		game.vfx.blood_spray(position, away, 14 if crit else 7, 7.5 if crit else 5.5, bc, 0.36 if crit else 0.22)
-		game.vfx.add_blood_pool(position + away * 0.45, away, 0.95 if crit else 0.65, bc.darkened(0.24))
+		game.vfx.blood_spray(position, away, 16 if crit else 8, 7.8 if crit else 5.8, bc, 0.42 if crit else 0.26)
+		game.vfx.add_blood_pool(position + away * 0.45, away, 1.05 if crit else 0.72, bc.darkened(0.24))
 		if crit:
+			game.vfx.blood_mist(position, bc, 5)
 			game.vfx.burst(position + Vector3(0, 0.4, 0), Color(1.0, 0.85, 0.35), 6, 7.0, 0.7, 0.3)
 			game.hitstop(0.028)
 	game.sfx.play("crit" if crit else "hit", -5.0)
@@ -280,9 +281,11 @@ func die(kill_dir: Vector3 = Vector3.ZERO) -> void:
 	else:
 		game.sfx.play("die", -3.0)
 		var bc: Color = _blood_color()
-		var n_drop: int = 28 if is_boss else (18 if is_elite else 13)
-		game.vfx.blood_spray(position, kdir, n_drop, 8.5 if is_boss else 6.8, bc, 0.42)
-		game.vfx.add_blood_pool(position, kdir, 1.8 if is_boss else (1.3 if is_elite else 1.0), bc.darkened(0.25))
+		var n_drop: int = 30 if is_boss else (20 if is_elite else 15)
+		game.vfx.blood_spray(position, kdir, n_drop, 8.8 if is_boss else 7.2, bc, 0.48)
+		game.vfx.blood_mist(position, bc, 9 if is_boss else 6)
+		game.vfx.gore_gibs(position, kdir, bc, 9 if is_boss else (7 if is_elite else 5), kind in ["skeleton", "archer", "boss"])
+		game.vfx.add_blood_pool(position, kdir, 2.0 if is_boss else (1.45 if is_elite else 1.15), bc.darkened(0.22))
 		if is_elite or is_boss:
 			game.hitstop(0.055 if is_boss else 0.032)
 		game.add_corpse(position)

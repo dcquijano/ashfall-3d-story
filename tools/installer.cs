@@ -17,8 +17,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("DCQuijano Studios")]
 [assembly: AssemblyProduct("Ashfall 3D: Dark-Fantasy Story Edition")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 DCQuijano Studios")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyFileVersion("1.5.0.0")]
 
 public class SetupForm : Form
 {
@@ -306,7 +306,7 @@ public class SetupForm : Form
             if (File.Exists(vp)) return File.ReadAllText(vp).Trim();
         }
         catch { }
-        return "1.4.0";
+        return "1.5.0";
     }
 
     void InitializeGodotImportCache(string dstRoot)

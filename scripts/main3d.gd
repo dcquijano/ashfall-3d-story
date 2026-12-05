@@ -2,8 +2,10 @@ extends Node3D
 ## Ashfall 3D Game Controller: manages the 3D PBR world, isometric Camera3D,
 ## WorldEnvironment (ACES bloom + fog), 3-Act Story Campaign, combat, and UI.
 
-var state: String = "title" # title | build_select | playing | transition | dead
+var state: String = "splash" # splash | title | build_select | hero_create | playing | transition | dead
 var selected_cls: String = "sorcerer"
+var splash_t: float = 0.0
+var credits_open: bool = false
 
 var world: Node3D
 var env_node: WorldEnvironment
@@ -20,6 +22,9 @@ var hud: Hud
 var inv: InventoryUI
 var settings_ui: SettingsUI
 var shop: ShopUI
+var creator_ui: CreatorUI
+var waypoint_ui: WaypointUI
+var stats_ui: StatsUI
 var sfx: Sfx
 
 var player: Player3D = null
@@ -27,6 +32,10 @@ var enemies: Array = []
 var minions: Array = []
 var shrines: Array = []
 var npcs: Array = []
+var guards: Array = []
+var waypoint = null
+var town_portal = null
+var dungeon_portal = null
 var boss = null
 var portal = null
 var last_target = null
@@ -49,6 +58,7 @@ var cur_act: Dictionary = {}
 var dialogue: Dictionary = {} # {speaker, title, text, portrait} when open
 
 var shake_amt: float = 0.0
+var _cam_look: Vector3 = Vector3.ZERO
 var hitstop_t: float = 0.0
 var fade: float = 1.0
 var fade_target: float = 0.0
@@ -117,6 +127,17 @@ class Overlay3D extends Control:
 					var sub_f: Font = Art.font_ui if Art.font_ui != null else f
 					draw_string_outline(sub_f, Vector2(rsp.x - 110, rsp.y + 15), "<%s>" % npc.subtitle, HORIZONTAL_ALIGNMENT_CENTER, 220, 11, 3, Color(0, 0, 0, 0.9))
 					draw_string(sub_f, Vector2(rsp.x - 110, rsp.y + 15), "<%s>" % npc.subtitle, HORIZONTAL_ALIGNMENT_CENTER, 220, 11, Color(0.84, 0.82, 0.78))
+		# Town Guards (Gate Standby Sentinels & Roving Patrols)
+		for g in game.guards:
+			if is_instance_valid(g):
+				var gp: Vector3 = g.position + Vector3(0, 2.3, 0)
+				if not cam.is_position_behind(gp):
+					var gsp: Vector2 = cam.unproject_position(gp)
+					draw_string_outline(f, Vector2(gsp.x - 90, gsp.y), g.display_name, HORIZONTAL_ALIGNMENT_CENTER, 180, 12, 3, Color(0, 0, 0, 0.9))
+					draw_string(f, Vector2(gsp.x - 90, gsp.y), g.display_name, HORIZONTAL_ALIGNMENT_CENTER, 180, 12, g.accent)
+					var sf_g: Font = Art.font_ui if Art.font_ui != null else f
+					draw_string_outline(sf_g, Vector2(gsp.x - 90, gsp.y + 13), "<%s>" % g.subtitle, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, 3, Color(0, 0, 0, 0.88))
+					draw_string(sf_g, Vector2(gsp.x - 90, gsp.y + 13), "<%s>" % g.subtitle, HORIZONTAL_ALIGNMENT_CENTER, 180, 10, Color(0.8, 0.84, 0.9))
 		for sh in game.shrines:
 			if is_instance_valid(sh) and not sh.activated:
 				var shp: Vector3 = sh.position + Vector3(0, 2.5, 0)
@@ -138,6 +159,23 @@ class Overlay3D extends Control:
 				draw_rect(pr, Color(0.03, 0.025, 0.04, 0.86))
 				draw_rect(pr, Color(col.r, col.g, col.b, 0.78), false, 1.2)
 				draw_string(f, Vector2(pr.position.x, pr.position.y + 13), nm, HORIZONTAL_ALIGNMENT_CENTER, tw, 13, col)
+		# Waypoint & Town Portal world labels
+		if game.waypoint != null and is_instance_valid(game.waypoint):
+			var wpp: Vector3 = game.waypoint.position + Vector3(0, 2.35, 0)
+			if not cam.is_position_behind(wpp):
+				var wsp: Vector2 = cam.unproject_position(wpp)
+				draw_string_outline(f, Vector2(wsp.x - 110, wsp.y), "Ashfall Waypoint", HORIZONTAL_ALIGNMENT_CENTER, 220, 14, 4, Color(0, 0, 0, 0.92))
+				draw_string(f, Vector2(wsp.x - 110, wsp.y), "Ashfall Waypoint", HORIZONTAL_ALIGNMENT_CENTER, 220, 14, Color(0.38, 0.9, 1.0))
+				var sf2: Font = Art.font_ui if Art.font_ui != null else f
+				draw_string_outline(sf2, Vector2(wsp.x - 110, wsp.y + 15), "<Fast-Travel · Click or [E]>", HORIZONTAL_ALIGNMENT_CENTER, 220, 11, 3, Color(0, 0, 0, 0.9))
+				draw_string(sf2, Vector2(wsp.x - 110, wsp.y + 15), "<Fast-Travel · Click or [E]>", HORIZONTAL_ALIGNMENT_CENTER, 220, 11, Color(0.84, 0.92, 0.96))
+		for tp in [game.town_portal, game.dungeon_portal]:
+			if tp != null and is_instance_valid(tp):
+				var tpp: Vector3 = tp.position + Vector3(0, 2.65, 0)
+				if not cam.is_position_behind(tpp):
+					var tsp: Vector2 = cam.unproject_position(tpp)
+					draw_string_outline(f, Vector2(tsp.x - 110, tsp.y), tp.label, HORIZONTAL_ALIGNMENT_CENTER, 220, 14, 4, Color(0, 0, 0, 0.92))
+					draw_string(f, Vector2(tsp.x - 110, tsp.y), tp.label, HORIZONTAL_ALIGNMENT_CENTER, 220, 14, Color(0.42, 0.94, 1.0))
 		# Portal label
 		if game.portal != null and is_instance_valid(game.portal):
 			var pp: Vector3 = game.portal.position + Vector3(0, 3.2, 0)
@@ -246,8 +284,23 @@ func _ready() -> void:
 	shop.game = self
 	ui_layer.add_child(shop)
 
+	creator_ui = CreatorUI.new()
+	creator_ui.game = self
+	ui_layer.add_child(creator_ui)
+
+	waypoint_ui = WaypointUI.new()
+	waypoint_ui.game = self
+	ui_layer.add_child(waypoint_ui)
+
+	stats_ui = StatsUI.new()
+	stats_ui.game = self
+	ui_layer.add_child(stats_ui)
+
 	Settings.apply_to_engine(self)
 	_start_title()
+	state = "splash"
+	splash_t = 0.0
+	fade = 0.0
 	var args: PackedStringArray = OS.get_cmdline_user_args()
 	if args.has("--autotest"):
 		var idx: int = args.find("--autotest")
@@ -290,7 +343,7 @@ func close_dialogue() -> void:
 
 
 func modal_open() -> bool:
-	return (inv != null and inv.visible) or (settings_ui != null and settings_ui.visible) or (shop != null and shop.visible)
+	return (inv != null and inv.visible) or (settings_ui != null and settings_ui.visible) or (shop != null and shop.visible) or (creator_ui != null and creator_ui.visible) or (waypoint_ui != null and waypoint_ui.visible) or (stats_ui != null and stats_ui.visible)
 
 
 func save_all(notify: bool = true) -> bool:
@@ -319,17 +372,96 @@ func save_and_quit() -> void:
 	get_tree().quit()
 
 
+func town_waypoint_pos() -> Vector3:
+	if dungeon == null or dungeon.rooms.is_empty():
+		return Vector3.ZERO
+	return dungeon.room_center_3d(dungeon.start_room) + Vector3(0.0, 0.0, 3.2)
+
+
+func teleport_player_to(dest: Vector3, label: String = "") -> void:
+	if player == null or player.dead:
+		return
+	vfx.ring(player.position, 0.35, 3.8, 0.45, Color(0.35, 0.88, 1.0))
+	vfx.burst(player.position, Color(0.38, 0.9, 1.0), 18, 7.0, 0.9, 0.5)
+	player.position = Vector3(dest.x, 0.0, dest.z)
+	player.path.clear()
+	player.target = null
+	player.lmb = false
+	for m in minions:
+		if is_instance_valid(m) and not m.dead:
+			var a: float = randf() * TAU
+			m.position = dungeon.ray_clip(player.position, player.position + Vector3(cos(a) * 2.0, 0.0, sin(a) * 2.0), m.radius)
+	vfx.ring(player.position, 0.4, 4.4, 0.55, Color(0.38, 0.9, 1.0))
+	vfx.burst(player.position, Color(0.45, 0.95, 1.0), 22, 8.0, 1.0, 0.6)
+	sfx.play("portal", -4.0)
+	dungeon.reveal(player.position, 6)
+	if label != "":
+		hud.log_msg("Teleported to %s" % label, Color(0.42, 0.92, 1.0))
+
+
+func warp_to_floor(target_floor: int) -> void:
+	if target_floor == floor_n:
+		teleport_player_to(town_waypoint_pos() + Vector3(0, 0, -1.6), "Ashfall Town")
+		return
+	floor_n = maxi(1, target_floor)
+	sfx.play("portal")
+	build_floor()
+
+
+func toggle_town_portal() -> void:
+	if player == null or player.dead or state != "playing":
+		return
+	var wp: Vector3 = town_waypoint_pos()
+	var in_town: bool = Vector2(player.position.x - wp.x, player.position.z - wp.z).length() < 12.5
+	if not in_town:
+		# Open bi-directional Town Portal from dungeon -> Ashfall Town!
+		if dungeon_portal != null and is_instance_valid(dungeon_portal):
+			dungeon_portal.queue_free()
+		if town_portal != null and is_instance_valid(town_portal):
+			town_portal.queue_free()
+		dungeon_portal = WorldObjs3D.TownPortal3D.new()
+		dungeon_portal.setup(self, player.position, "town")
+		entities.add_child(dungeon_portal)
+		town_portal = WorldObjs3D.TownPortal3D.new()
+		town_portal.setup(self, wp + Vector3(2.3, 0.0, 0.0), "dungeon")
+		entities.add_child(town_portal)
+		teleport_player_to(wp + Vector3(0.0, 0.0, -1.5), "Ashfall Walled Town")
+	else:
+		if dungeon_portal != null and is_instance_valid(dungeon_portal):
+			var back_pos: Vector3 = dungeon_portal.position
+			teleport_player_to(back_pos, "Dungeon Return Portal")
+		else:
+			waypoint_ui.open()
+
+
 func nearest_interactable() -> Dictionary:
 	if player == null or state != "playing" or player.dead:
 		return {}
 	var best_d: float = 3.4
 	var out: Dictionary = {}
+	if waypoint != null and is_instance_valid(waypoint):
+		var dw: float = Vector2(waypoint.position.x - player.position.x, waypoint.position.z - player.position.z).length()
+		if dw < best_d:
+			best_d = dw
+			out = {"kind": "waypoint", "obj": waypoint, "label": "Ashfall Waypoint", "sub": "Fast-Travel Teleportation Map", "color": Color(0.38, 0.9, 1.0)}
+	for tp in [town_portal, dungeon_portal]:
+		if tp != null and is_instance_valid(tp):
+			var dt: float = Vector2(tp.position.x - player.position.x, tp.position.z - player.position.z).length()
+			if dt < best_d:
+				best_d = dt
+				out = {"kind": "town_portal", "obj": tp, "label": tp.label, "sub": "Teleport instantly", "color": Color(0.42, 0.94, 1.0)}
 	for n in npcs:
 		if is_instance_valid(n):
 			var d: float = Vector2(n.position.x - player.position.x, n.position.z - player.position.z).length()
 			if d < best_d:
 				best_d = d
 				out = {"kind": "npc", "obj": n, "label": n.display_name, "sub": n.subtitle, "color": n.accent}
+	for g in guards:
+		if is_instance_valid(g):
+			var dg: float = Vector2(g.position.x - player.position.x, g.position.z - player.position.z).length()
+			if dg < best_d:
+				best_d = dg
+				out = {"kind": "guard", "obj": g, "label": g.display_name, "sub": "Toggle Roving / Standby", "color": g.accent}
 	for sh in shrines:
 		if is_instance_valid(sh) and not sh.activated:
 			var d2: float = Vector2(sh.position.x - player.position.x, sh.position.z - player.position.z).length()
@@ -344,14 +476,19 @@ func nearest_interactable() -> Dictionary:
 
 
 func handle_hud_click(pos: Vector2) -> bool:
-	for i in 5:
+	if hud.hud_tp_rect().has_point(pos):
+		toggle_town_portal()
+		return true
+	for i in 7:
 		if hud.hud_btn_rect(i).has_point(pos):
 			match i:
 				0: inv.toggle()
-				1: player.swap_build()
-				2: save_all(true)
-				3: settings_ui.toggle()
-				4:
+				1: stats_ui.toggle()
+				2: player.swap_build()
+				3: creator_ui.open_wardrobe()
+				4: save_all(true)
+				5: settings_ui.toggle()
+				6:
 					get_tree().paused = true
 					sfx.play("click")
 			return true
@@ -374,6 +511,13 @@ func npc_near(pos: Vector3, r: float):
 	for n in npcs:
 		if is_instance_valid(n) and Vector2(n.position.x - pos.x, n.position.z - pos.z).length() < r:
 			return n
+	return null
+
+
+func guard_near(pos: Vector3, r: float):
+	for g in guards:
+		if is_instance_valid(g) and Vector2(g.position.x - pos.x, g.position.z - pos.z).length() < r:
+			return g
 	return null
 
 
@@ -414,6 +558,12 @@ func _start_title() -> void:
 		settings_ui.visible = false
 	if shop != null:
 		shop.visible = false
+	if creator_ui != null:
+		creator_ui.visible = false
+	if waypoint_ui != null:
+		waypoint_ui.visible = false
+	if stats_ui != null:
+		stats_ui.visible = false
 	dialogue.clear()
 	for e in enemies.duplicate():
 		if is_instance_valid(e):
@@ -425,6 +575,7 @@ func _start_title() -> void:
 	minions.clear()
 	shrines.clear()
 	npcs.clear()
+	guards.clear()
 	for c in entities.get_children():
 		c.queue_free()
 	player = null
@@ -450,7 +601,7 @@ func select_class(cls_id: String) -> void:
 	sfx.play("click")
 
 
-func start_game(cls_id: String, build_idx: int = 0) -> void:
+func start_game(cls_id: String, build_idx: int = 0, app_override: Dictionary = {}, stats_override: Dictionary = {}) -> void:
 	if player != null:
 		player.queue_free()
 	for m in minions.duplicate():
@@ -458,7 +609,7 @@ func start_game(cls_id: String, build_idx: int = 0) -> void:
 			m.queue_free()
 	minions.clear()
 	player = Player3D.new()
-	player.setup(self, cls_id, build_idx)
+	player.setup(self, cls_id, build_idx, app_override, stats_override)
 	entities.add_child(player)
 	kills = 0
 	bounty_claimed_kills = 0
@@ -504,6 +655,7 @@ func build_floor() -> void:
 	enemies.clear()
 	shrines.clear()
 	npcs.clear()
+	guards.clear()
 	var keep_minions: Array = []
 	for m in minions:
 		if is_instance_valid(m) and not m.dead:
@@ -514,6 +666,9 @@ func build_floor() -> void:
 	minions = keep_minions
 	vfx.clear_all()
 	portal = null
+	waypoint = null
+	town_portal = null
+	dungeon_portal = null
 	boss = null
 	last_target = null
 	shrines_done = 0
@@ -539,19 +694,24 @@ func build_floor() -> void:
 		m.position = dungeon.ray_clip(player.position, player.position + Vector3(cos(a) * 2.2, 0.0, sin(a) * 2.2), m.radius)
 		m.heal_full()
 	var coff: Vector3 = Settings.cam_offset()
+	_cam_look = player.position + Vector3(0, 0.85, 0)
 	camera.position = player.position + coff
-	camera.look_at(player.position + Vector3(0, 0.85, 0), Vector3.UP)
+	camera.look_at(_cam_look, Vector3.UP)
 
-	# 7 Story-Linked Sanctuary Town NPCs with custom 3D medieval houses framing the Town Square
+	# 3D Ashfall Town Waypoint Pedestal & 8 Fortified Town NPCs (Houses + Watchtower & Walls!)
 	var camp_c: Vector3 = dungeon.room_center_3d(dungeon.start_room)
+	waypoint = WorldObjs3D.Waypoint3D.new()
+	waypoint.setup(self, town_waypoint_pos())
+	entities.add_child(waypoint)
 	var npc_specs: Array = [
-		["mayor", Vector3(0.0, 0.0, -4.6), 0.0],
-		["varek", Vector3(-5.6, 0.0, -3.6), 0.35],
-		["rowan", Vector3(5.6, 0.0, -3.6), -0.35],
-		["torin", Vector3(-7.6, 0.0, 1.4), PI * 0.5],
+		["mayor", Vector3(0.0, 0.0, -5.8), 0.0],
+		["garrick", Vector3(-6.2, 0.0, -4.4), 0.45],
+		["rowan", Vector3(6.0, 0.0, -4.4), -0.45],
+		["varek", Vector3(-8.0, 0.0, 0.8), PI * 0.5],
 		["isolde", Vector3(7.6, 0.0, 1.4), -PI * 0.5],
-		["seraphina", Vector3(-4.2, 0.0, 4.4), PI - 0.3],
-		["lyra", Vector3(4.2, 0.0, 4.4), -PI + 0.3],
+		["seraphina", Vector3(-5.2, 0.0, 4.8), PI - 0.35],
+		["lyra", Vector3(5.2, 0.0, 4.8), -PI + 0.35],
+		["torin", Vector3(0.0, 0.0, 7.6), PI],
 	]
 	for sp in npc_specs:
 		var n := WorldObjs3D.SanctuaryNpc3D.new()
@@ -559,6 +719,39 @@ func build_floor() -> void:
 		n.setup(self, np, sp[0], float(sp[2]))
 		entities.add_child(n)
 		npcs.append(n)
+
+	# Standby Gate Sentinels flanking EVERY City Gate + 4 Roving Town Patrol Guards!
+	var patrol_loop: Array = [
+		camp_c + Vector3(-11.5, 0.0, -8.5),
+		camp_c + Vector3(11.5, 0.0, -8.5),
+		camp_c + Vector3(11.5, 0.0, 8.5),
+		camp_c + Vector3(-11.5, 0.0, 8.5),
+	]
+	for pi in 4:
+		var rg := WorldObjs3D.TownGuard3D.new()
+		var start_p: Vector3 = dungeon.ray_clip(camp_c, patrol_loop[pi], 0.65)
+		var rot_route: Array = []
+		for k in 4:
+			rot_route.append(dungeon.ray_clip(camp_c, patrol_loop[(pi + k) % 4], 0.65))
+		rg.setup(self, start_p, "roving", 0.0, rot_route)
+		entities.add_child(rg)
+		guards.append(rg)
+	for gt in dungeon.town_gates:
+		var gpos: Vector3 = gt["pos"]
+		var gyaw: float = float(gt["yaw"])
+		var gspan: float = float(gt["span"])
+		var right_v := Vector3(cos(gyaw), 0.0, -sin(gyaw))
+		var inward: Vector3 = (camp_c - gpos)
+		inward.y = 0.0
+		inward = inward.normalized() if inward.length_squared() > 0.01 else Vector3.FORWARD
+		var out_yaw: float = atan2(-inward.x, -inward.z)
+		for side in [-1.0, 1.0]:
+			var post: Vector3 = gpos + inward * 1.65 + right_v * (side * minf(gspan * 0.42, 2.2))
+			var safe_post: Vector3 = dungeon.ray_clip(camp_c, post, 0.65)
+			var sg := WorldObjs3D.TownGuard3D.new()
+			sg.setup(self, safe_post, "standby", out_yaw, patrol_loop)
+			entities.add_child(sg)
+			guards.append(sg)
 
 	_populate()
 	hud.show_banner("%s  ·  %s" % [cur_act["act"], cur_act["title"]], "%s  (%s)" % [cur_act["zone"], player.build["name"]])
@@ -774,7 +967,7 @@ func on_enemy_killed(e) -> void:
 			player.add_xp(bonus_xp)
 			hud.log_msg("MASSACRE x%d!  +%d Bonus XP" % [kill_streak, int(bonus_xp)], Color(1.0, 0.72, 0.28))
 		player.add_xp(e.xp_value)
-		var lk: float = float(player.stats["lifekill"]) + player._b("lifekill")
+		var lk: float = player.life_on_kill_total()
 		if lk > 0.0:
 			player.hp = minf(player.max_hp, player.hp + lk)
 		if player.has_aspect("mortacrux") and not _guard and randf() < 0.25:
@@ -853,7 +1046,7 @@ func _spawn_item(pos: Vector3, item: Dictionary) -> void:
 
 func _spawn_gold(pos: Vector3, amount: int) -> void:
 	var p := WorldObjs3D.Pickup3D.new()
-	var gmult: float = 1.25 if (player != null and player.buffs.has("town_decree")) else 1.0
+	var gmult: float = (1.25 if (player != null and player.buffs.has("town_decree")) else 1.0) * (player.gold_xp_mult() if player != null else 1.0)
 	p.setup(self, pos, "gold", maxi(1, int(roundf(float(amount) * gmult))))
 	entities.add_child(p)
 
@@ -888,7 +1081,14 @@ func _process(delta: float) -> void:
 
 	shake_amt = move_toward(shake_amt, 0.0, delta * 2.4)
 	var shk := Vector3(randf_range(-1.0, 1.0), randf_range(-0.6, 0.6), randf_range(-1.0, 1.0)) * shake_amt
-	if state == "title" or state == "build_select":
+	if state == "splash":
+		splash_t += delta
+		if splash_t >= 4.2:
+			state = "title"
+			fade = 0.65
+			fade_target = 0.0
+		return
+	if state == "title" or state == "build_select" or state == "hero_create":
 		title_t += delta
 		if title_t > 7.0:
 			title_t = 0.0
@@ -897,10 +1097,13 @@ func _process(delta: float) -> void:
 		camera.position = camera.position.lerp(goal + Vector3(0, 14.5, 11.5), 1.0 - exp(-0.8 * delta))
 		camera.look_at(camera.position - Vector3(0, 13.7, 11.5), Vector3.UP)
 	elif player != null:
+		var dt_c: float = minf(delta, 0.05) # clamp frame spikes for silky-smooth camera motion
 		var coff: Vector3 = Settings.cam_offset()
 		var target_cam: Vector3 = player.position + coff
-		camera.position = camera.position.lerp(target_cam, 1.0 - exp(-9.5 * delta)) + shk
-		camera.look_at(player.position + Vector3(0, 0.85, 0), Vector3.UP)
+		var desired_look: Vector3 = player.position + Vector3(0, 0.85, 0)
+		_cam_look = _cam_look.lerp(desired_look, 1.0 - exp(-12.0 * dt_c))
+		camera.position = camera.position.lerp(target_cam, 1.0 - exp(-10.5 * dt_c)) + shk
+		camera.look_at(_cam_look, Vector3.UP)
 		cull_t -= delta
 		if cull_t <= 0.0:
 			cull_t = 0.2
@@ -913,6 +1116,25 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if state == "splash":
+		if (event is InputEventKey and event.pressed) or (event is InputEventMouseButton and event.pressed):
+			state = "title"
+			fade = 0.45
+			fade_target = 0.0
+			sfx.play("click")
+		return
+	if credits_open:
+		if (event is InputEventKey and event.pressed and (event.keycode == KEY_ESCAPE or event.keycode == KEY_SPACE or event.keycode == KEY_ENTER)) or (event is InputEventMouseButton and event.pressed):
+			credits_open = false
+			sfx.play("click")
+		return
+	if creator_ui != null and creator_ui.visible:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+			var was_w: bool = creator_ui.mode == "wardrobe"
+			creator_ui.close_wardrobe()
+			if not was_w:
+				state = "build_select"
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_O:
 		settings_ui.toggle()
 		return
@@ -924,12 +1146,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 			shop.close()
 		return
+	if waypoint_ui != null and waypoint_ui.visible:
+		if event is InputEventKey and event.pressed and (event.keycode == KEY_ESCAPE or event.keycode == KEY_H):
+			waypoint_ui.close()
+		return
+	if stats_ui != null and stats_ui.visible:
+		if event is InputEventKey and event.pressed and (event.keycode == KEY_ESCAPE or event.keycode == KEY_U):
+			stats_ui.close()
+		return
 	if dialogue_active():
 		if (event is InputEventKey and event.pressed and (event.keycode == KEY_SPACE or event.keycode == KEY_ENTER or event.keycode == KEY_ESCAPE)) or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 			close_dialogue()
 			return
 	if state == "title":
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			if hud.title_credits_rect().has_point(event.position):
+				credits_open = true
+				sfx.play("click")
+				return
 			if hud.title_exit_rect().has_point(event.position):
 				save_and_quit()
 				return
@@ -967,14 +1201,17 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 				for i in 2:
 					if hud.build_card_rect(i).has_point(event.position):
-						start_game(selected_cls, i)
+						state = "hero_create"
+						creator_ui.open_creator(selected_cls, i)
 						return
 		elif event is InputEventKey and event.pressed and not event.echo:
 			if event.keycode == KEY_1:
-				start_game(selected_cls, 0)
+				state = "hero_create"
+				creator_ui.open_creator(selected_cls, 0)
 				return
 			elif event.keycode == KEY_2:
-				start_game(selected_cls, 1)
+				state = "hero_create"
+				creator_ui.open_creator(selected_cls, 1)
 				return
 			elif event.keycode == KEY_ESCAPE or event.keycode == KEY_BACKSPACE:
 				state = "title"
@@ -1029,6 +1266,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			match event.keycode:
 				KEY_I, KEY_B:
 					inv.toggle()
+				KEY_U:
+					stats_ui.toggle()
+				KEY_K:
+					creator_ui.open_wardrobe()
+				KEY_H:
+					toggle_town_portal()
 				KEY_ESCAPE, KEY_P:
 					if inv.visible and event.keycode == KEY_ESCAPE:
 						inv.toggle()
@@ -1046,14 +1289,63 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # ------------------------------------------------------------------ automated smoke test
 func _autotest(cls_id: String, b_idx: int) -> void:
-	await get_tree().create_timer(0.4).timeout
 	var shots: String = ProjectSettings.globalize_path("res://").path_join("shots")
 	DirAccess.make_dir_recursive_absolute(shots)
-	start_game(cls_id, b_idx)
+	# Capture official DCQuijano Studios & Ashfall 3D Logo Intro + Credits Modal
+	state = "splash"
+	splash_t = 0.9
+	await get_tree().create_timer(0.15).timeout
+	_shot(shots.path_join("splash_studio.png"))
+	splash_t = 2.9
+	await get_tree().create_timer(0.15).timeout
+	_shot(shots.path_join("splash_game.png"))
+	state = "title"
+	fade = 0.0
+	credits_open = true
+	await get_tree().create_timer(0.15).timeout
+	_shot(shots.path_join("credits.png"))
+	credits_open = false
+	await get_tree().create_timer(0.15).timeout
+	_shot(shots.path_join("title_official.png"))
+	# Verify Hero Creator & Live 3D Costume Preview (Body/Hair tab + Costumes tab with Archangel Wings!)
+	state = "hero_create"
+	creator_ui.open_creator(cls_id, b_idx)
+	creator_ui.app["hero_name"] = "Torvald"
+	creator_ui.name_edit.text = "Torvald"
+	creator_ui.app["muscle"] = 3
+	creator_ui.app["hair_style"] = 3
+	creator_ui.app["hair_color"] = 1
+	creator_ui.app["beard"] = 2
+	creator_ui._rebuild_preview()
+	await get_tree().create_timer(0.35).timeout
+	_shot(shots.path_join("creator_body.png"))
+	creator_ui.tab = 1
+	creator_ui.app["costume"] = 2 # Celestial Archangel with 3D Wings!
+	creator_ui._rebuild_preview()
+	await get_tree().create_timer(0.35).timeout
+	_shot(shots.path_join("creator_costumes.png"))
+	var test_app: Dictionary = creator_ui.app.duplicate(true)
+	creator_ui.visible = false
+
+	start_game(cls_id, b_idx, test_app)
 	await get_tree().create_timer(0.35).timeout
 	close_dialogue()
 	await get_tree().create_timer(0.25).timeout
 	_shot(shots.path_join("camp_%s.png" % cls_id))
+	stats_ui.toggle()
+	await get_tree().create_timer(0.2).timeout
+	_shot(shots.path_join("stats.png"))
+	stats_ui.close()
+	waypoint_ui.open()
+	await get_tree().create_timer(0.2).timeout
+	_shot(shots.path_join("waypoints.png"))
+	waypoint_ui.close()
+	# Verify teleportation to boss threshold + [H] Town Portal back to Ashfall Walled Town!
+	var b_room_c: Vector3 = dungeon.room_center_3d(dungeon.boss_room)
+	teleport_player_to(b_room_c, "Boss Test")
+	toggle_town_portal()
+	await get_tree().create_timer(0.2).timeout
+	_shot(shots.path_join("town_portal.png"))
 	save_all(true)
 	get_tree().paused = true
 	await get_tree().create_timer(0.2).timeout
@@ -1082,7 +1374,7 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	continue_saved_hero()
 	await get_tree().create_timer(0.25).timeout
 	close_dialogue()
-	print("AUTOTEST_UI DONE cls=%s gpu=%s tier=%s save_ok=%s npcs=%d loot1000=%s" % [cls_id, Settings.gpu_name, Settings.detected_tier, str(Settings.has_save()), npcs.size(), str(r_cnt)])
+	print("AUTOTEST_UI DONE cls=%s gpu=%s tier=%s save_ok=%s npcs=%d guards=%d loot1000=%s" % [cls_id, Settings.gpu_name, Settings.detected_tier, str(Settings.has_save()), npcs.size(), guards.size(), str(r_cnt)])
 	get_tree().quit()
 
 

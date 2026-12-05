@@ -22,6 +22,7 @@ var _cyl_mesh: CylinderMesh
 var _disc_mesh: CylinderMesh
 var _torus_mesh: TorusMesh
 var _blood_mats: Dictionary = {}
+var _add_mats: Dictionary = {}
 
 
 class Aura3D extends Node3D:
@@ -53,6 +54,7 @@ class Aura3D extends Node3D:
 		outer_ring.material_override = mat
 		outer_ring.scale = Vector3(1.0, 0.25, 1.0)
 		outer_ring.position.y = 0.05
+		outer_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(outer_ring)
 
 		inner_ring = MeshInstance3D.new()
@@ -65,17 +67,19 @@ class Aura3D extends Node3D:
 		inner_ring.material_override = mat
 		inner_ring.scale = Vector3(1.0, 0.25, 1.0)
 		inner_ring.position.y = 0.06
+		inner_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(inner_ring)
 
 		var sm := SphereMesh.new()
 		sm.radius = 0.07
 		sm.height = 0.14
-		for i in 5:
+		for i in 4:
 			var m := MeshInstance3D.new()
 			m.mesh = sm
 			m.material_override = mat
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(m)
-			motes.append({"node": m, "ph": float(i) * 0.2})
+			motes.append({"node": m, "ph": float(i) * 0.25})
 
 	func _process(delta: float) -> void:
 		t += delta
@@ -133,6 +137,9 @@ func clear_all() -> void:
 
 
 func _add_mat(col: Color, emit_e: float = 3.0) -> StandardMaterial3D:
+	var key: String = "%d_%d_%d_%d" % [int(col.r * 16), int(col.g * 16), int(col.b * 16), int(emit_e * 4)]
+	if _add_mats.has(key):
+		return _add_mats[key]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
 	m.emission_enabled = true
@@ -142,6 +149,7 @@ func _add_mat(col: Color, emit_e: float = 3.0) -> StandardMaterial3D:
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_add_mats[key] = m
 	return m
 
 

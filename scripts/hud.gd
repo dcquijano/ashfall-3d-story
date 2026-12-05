@@ -21,6 +21,8 @@ var res_mat: ShaderMaterial
 var mm_rect: TextureRect
 var mm_mat: ShaderMaterial
 var mm_view_tex: ImageTexture = null
+var _mm_last_tile := Vector2i(-999, -999)
+var _mm_last_rev: int = -1
 
 const IRON_DARK := Color(0.055, 0.05, 0.058, 0.96)
 const IRON_MID := Color(0.14, 0.125, 0.135, 0.98)
@@ -116,8 +118,16 @@ func title_continue_rect() -> Rect2:
 	return Rect2(18.0, 18.0, 310.0, 44.0)
 
 
+func title_credits_rect() -> Rect2:
+	return Rect2(size.x - 248.0, size.y - 34.0, 234.0, 28.0)
+
+
+func hud_tp_rect() -> Rect2:
+	return Rect2(size.x - 256.0, 324.0, 242.0, 28.0)
+
+
 func hud_btn_rect(i: int) -> Rect2:
-	return Rect2(14.0 + i * 67.0, 104.0, 63.0, 26.0)
+	return Rect2(14.0 + i * 50.0, 104.0, 48.0, 26.0)
 
 
 func bottom_console_rect() -> Rect2:
@@ -203,7 +213,7 @@ func _process(delta: float) -> void:
 
 
 func _sync_shader_widgets() -> void:
-	var in_game: bool = game != null and game.player != null and game.state != "title" and game.state != "build_select"
+	var in_game: bool = game != null and game.player != null and game.state != "splash" and game.state != "title" and game.state != "build_select" and game.state != "hero_create"
 	hp_orb.visible = in_game
 	res_orb.visible = in_game
 	mm_rect.visible = in_game
@@ -228,7 +238,7 @@ func _sync_shader_widgets() -> void:
 		res_mat.set_shader_parameter("liquid_dark", rc.darkened(0.68))
 		res_mat.set_shader_parameter("liquid_bright", rc)
 		res_mat.set_shader_parameter("liquid_glow", rc.lightened(0.45))
-	# Circular minimap 40x40 cropped ImageTexture (exact 0..1 UVs for circular shader mask)
+	# Circular minimap 40x40 cropped ImageTexture — ONLY upload to GPU when tile or fog changes!
 	var dg = game.dungeon
 	if dg != null and dg.minimap_img != null:
 		var mc: Vector2 = _mm_center()
@@ -237,13 +247,16 @@ func _sync_shader_widgets() -> void:
 		mm_rect.size = Vector2(mr * 2.0, mr * 2.0)
 		var win: int = 40
 		var tile := Vector2i(floori(p.position.x / Dungeon3D.TILE), floori(p.position.z / Dungeon3D.TILE))
-		var reg := Rect2i(tile.x + Dungeon3D.MM_PAD - win / 2, tile.y + Dungeon3D.MM_PAD - win / 2, win, win)
-		var sub: Image = dg.minimap_img.get_region(reg)
-		if mm_view_tex == null:
-			mm_view_tex = ImageTexture.create_from_image(sub)
-			mm_rect.texture = mm_view_tex
-		else:
-			mm_view_tex.update(sub)
+		if mm_view_tex == null or tile != _mm_last_tile or dg.minimap_rev != _mm_last_rev:
+			_mm_last_tile = tile
+			_mm_last_rev = dg.minimap_rev
+			var reg := Rect2i(tile.x + Dungeon3D.MM_PAD - win / 2, tile.y + Dungeon3D.MM_PAD - win / 2, win, win)
+			var sub: Image = dg.minimap_img.get_region(reg)
+			if mm_view_tex == null:
+				mm_view_tex = ImageTexture.create_from_image(sub)
+				mm_rect.texture = mm_view_tex
+			else:
+				mm_view_tex.update(sub)
 
 
 # ------------------------------------------------------------------ drawing helpers
@@ -319,14 +332,79 @@ func _tier_pill(pos: Vector2, tier: String, w: float = 70.0, h: float = 21.0) ->
 func _draw() -> void:
 	if game == null:
 		return
-	if game.state == "title":
+	if game.state == "splash":
+		_draw_splash()
+	elif game.state == "title":
 		_draw_title()
+		if game.credits_open:
+			_draw_credits_modal()
 	elif game.state == "build_select":
 		_draw_build_select()
+	elif game.state == "hero_create":
+		pass
 	else:
 		_draw_game()
 	if game.fade > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, game.fade))
+
+
+func _draw_splash() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.015, 0.028, 1.0))
+	var t: float = game.splash_t
+	var cx: float = size.x * 0.5
+	var cy: float = size.y * 0.5
+	if t < 2.0:
+		# Phase 1: Official DCQuijano Studios Phoenix-Crown Crest
+		var a: float = clampf(minf(t * 1.9, (2.0 - t) * 2.2), 0.0, 1.0)
+		var lsz: float = 250.0 + t * 8.0
+		if Art.studio_logo != null:
+			draw_texture_rect(Art.studio_logo, Rect2(cx - lsz * 0.5, cy - lsz * 0.5 - 56.0, lsz, lsz), false, Color(1, 1, 1, a))
+		draw_line(Vector2(cx - 190, cy + 106), Vector2(cx + 190, cy + 106), Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, a * 0.8), 1.6)
+		draw_circle(Vector2(cx, cy + 106), 3.6, Color(GOLD_HI.r, GOLD_HI.g, GOLD_HI.b, a))
+		_text(Vector2(0, cy + 148), "DCQUIJANO STUDIOS", 36, Color(0.98, 0.88, 0.62, a), HORIZONTAL_ALIGNMENT_CENTER, size.x, false, true)
+		_text(Vector2(0, cy + 178), "P R E S E N T S", 14, Color(0.84, 0.78, 0.66, a * 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
+	else:
+		# Phase 2: Official Ashfall 3D Shield Emblem & Game Title
+		var t2: float = t - 2.0
+		var a2: float = clampf(minf(t2 * 2.0, (2.2 - t2) * 2.2), 0.0, 1.0)
+		var esz: float = 264.0 + t2 * 10.0
+		if Art.game_logo != null:
+			draw_texture_rect(Art.game_logo, Rect2(cx - esz * 0.5, cy - esz * 0.5 - 64.0, esz, esz), false, Color(1, 1, 1, a2))
+		_text(Vector2(0, cy + 132), "ASHFALL", 64, Color(0.95, 0.24, 0.14, a2), HORIZONTAL_ALIGNMENT_CENTER, size.x, false, true)
+		draw_line(Vector2(cx - 220, cy + 146), Vector2(cx + 220, cy + 146), Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, a2 * 0.85), 1.6)
+		_text(Vector2(0, cy + 174), "3D DARK-FANTASY STORY EDITION  ·  CREATED BY DCQUIJANO", 15, Color(0.94, 0.86, 0.66, a2), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
+	_text(Vector2(0, size.y - 22), "Click or press SPACE to skip", 12, Color(0.62, 0.6, 0.62, 0.75), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
+func _draw_credits_modal() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.008, 0.015, 0.78))
+	var w: float = 680.0
+	var h: float = 474.0
+	var r := Rect2(size.x * 0.5 - w * 0.5, size.y * 0.5 - h * 0.5, w, h)
+	_bevel_panel(r, Color(0.05, 0.042, 0.06, 0.98), GOLD_HI, GOLD_HI)
+	# Twin Official Emblems flanking header
+	if Art.studio_logo != null:
+		draw_texture_rect(Art.studio_logo, Rect2(r.position.x + 28, r.position.y + 22, 92, 92), false)
+	if Art.game_logo != null:
+		draw_texture_rect(Art.game_logo, Rect2(r.end.x - 120, r.position.y + 22, 92, 92), false)
+	_text(Vector2(r.position.x, r.position.y + 56), "ASHFALL 3D", 36, Color(0.95, 0.26, 0.16), HORIZONTAL_ALIGNMENT_CENTER, w, false, true)
+	_text(Vector2(r.position.x, r.position.y + 84), "OFFICIAL CREDITS  ·  DCQUIJANO STUDIOS", 14, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, w, true)
+	draw_line(Vector2(r.position.x + 34, r.position.y + 124), Vector2(r.end.x - 34, r.position.y + 124), GOLD_DIM, 1.5)
+	var rows: Array = [
+		["Creator & Lead Developer", "DCQuijano  (Darius Cumpio Quijano)"],
+		["Studio & Publisher", "DCQuijano Studios"],
+		["Edition", "Ashfall 3D: Dark-Fantasy Story Edition  (v1.0)"],
+		["Engine & 3D Graphics", "Godot 4.7  ·  PBR Normal Maps  ·  ACES Bloom & Shaders"],
+		["Hardware Optimization", "Auto-Adaptive NVIDIA RTX, GTX & Dell / Laptop Profiles"],
+		["Campaign & Systems", "3-Act Story  ·  7-NPC Medieval Town  ·  8 Hero Classes  ·  8 Costumes"],
+		["Official Repository", "github.com/dcquijano/ashfall-3d-story"],
+	]
+	for i in rows.size():
+		var ry: float = r.position.y + 154.0 + i * 38.0
+		draw_rect(Rect2(r.position.x + 30, ry - 18, w - 60, 30), Color(0.08, 0.07, 0.1, 0.72))
+		_text(Vector2(r.position.x + 42, ry + 2), rows[i][0], 13, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+		_text(Vector2(r.position.x, ry + 2), rows[i][1], 13, Color(0.93, 0.91, 0.87), HORIZONTAL_ALIGNMENT_RIGHT, w - 42, true)
+	_text(Vector2(r.position.x, r.end.y - 20), "Click anywhere or press [ESC] to close", 13, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, w, true)
 
 
 # ------------------------------------------------------------------ title (8 painted portraits)
@@ -334,12 +412,16 @@ func _draw_title() -> void:
 	if Art.title_bg != null:
 		draw_texture_rect(Art.title_bg, Rect2(Vector2.ZERO, size), false, Color(0.68, 0.64, 0.62, 1.0))
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.015, 0.025, 0.58))
-	# top ornate title banner
+	# Top ornate title banner flanked by Official Ashfall Shield & Studio Emblems
+	if Art.game_logo != null:
+		draw_texture_rect(Art.game_logo, Rect2(size.x * 0.5 - 236.0, 10.0, 74.0, 74.0), false)
+	if Art.studio_logo != null:
+		draw_texture_rect(Art.studio_logo, Rect2(size.x * 0.5 + 164.0, 14.0, 68.0, 68.0), false)
 	_text(Vector2(0, 68), "ASHFALL", 64, Color(0.92, 0.22, 0.14), HORIZONTAL_ALIGNMENT_CENTER, size.x, false, true)
-	draw_line(Vector2(size.x * 0.5 - 230, 80), Vector2(size.x * 0.5 + 230, 80), GOLD_DIM, 1.5)
-	draw_circle(Vector2(size.x * 0.5, 80), 4.0, GOLD_HI)
-	_text(Vector2(0, 104), "3D DARK-FANTASY EDITION  ·  SEASON 16 CLASSES & 3-ACT STORY", 17, Color(0.93, 0.85, 0.66), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
-	_text(Vector2(0, 128), "Click any class or press [1]–[8] to inspect its Season 16 Meta Builds", 13, Color(0.76, 0.74, 0.72), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	draw_line(Vector2(size.x * 0.5 - 230, 82), Vector2(size.x * 0.5 + 230, 82), GOLD_DIM, 1.5)
+	draw_circle(Vector2(size.x * 0.5, 82), 4.0, GOLD_HI)
+	_text(Vector2(0, 105), "3D DARK-FANTASY EDITION  ·  DCQUIJANO STUDIOS", 16, Color(0.93, 0.85, 0.66), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
+	_text(Vector2(0, 128), "Click any class or press [1]–[8] to customize your Hero, Costumes & Meta Build", 13, Color(0.76, 0.74, 0.72), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	var mp: Vector2 = get_local_mouse_position()
 	# Top-right Settings & Exit Game buttons on Title Screen
 	var sr: Rect2 = title_settings_rect()
@@ -356,7 +438,8 @@ func _draw_title() -> void:
 			var cr: Rect2 = title_continue_rect()
 			_bevel_panel(cr, Color(0.16, 0.12, 0.08, 0.96) if cr.has_point(mp) else Color(0.09, 0.07, 0.05, 0.94), GOLD_HI, GOLD_HI)
 			var cname: String = Data.CLASSES.get(sv.get("cls_id", "sorcerer"), {}).get("name", "Hero")
-			_text(cr.position + Vector2(12, 18), "[C] Continue Saved Hero", 13, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+			var hname: String = String(sv.get("hero_name", cname))
+			_text(cr.position + Vector2(12, 18), "[C] Continue: %s" % hname, 13, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
 			_text(cr.position + Vector2(12, 34), "Lv %d %s  ·  Floor %d  ·  %d Gold" % [int(sv.get("level", 1)), cname, int(sv.get("floor_n", 1)), int(sv.get("gold", 0))], 11, Color(0.88, 0.85, 0.78))
 	for i in Data.CLASS_ORDER.size():
 		var cid: String = Data.CLASS_ORDER[i]
@@ -394,9 +477,17 @@ func _draw_title() -> void:
 			_text(Vector2(r.position.x + 30, by + bi * 22 + 7), bd["name"], 13, Color(0.95, 0.92, 0.86), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
 			_text(Vector2(r.position.x, by + bi * 22 + 7), "[%s]" % bd["tier"], 12, btc, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 14, true)
 
-	draw_rect(Rect2(0, size.y - 38, size.x, 38), Color(0.03, 0.025, 0.035, 0.82))
+	draw_rect(Rect2(0, size.y - 38, size.x, 38), Color(0.03, 0.025, 0.035, 0.86))
 	draw_line(Vector2(0, size.y - 38), Vector2(size.x, size.y - 38), Color(0.55, 0.44, 0.28, 0.35), 1.0)
-	_text(Vector2(0, size.y - 14), "LMB Move / Attack   ·   RMB / 1 / 2 Skills   ·   SPACE Dodge   ·   Q Potion   ·   T Swap Build   ·   I Inventory   ·   ESC Pause   ·   M Mute", 13, Color(0.78, 0.75, 0.70), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_text(Vector2(18, size.y - 14), "LMB Move/Attack  ·  RMB/1/2 Skills  ·  SPACE Dodge  ·  Q Flask  ·  E Talk  ·  K Wardrobe  ·  F5 Save  ·  ESC Menu", 12, Color(0.78, 0.75, 0.70), HORIZONTAL_ALIGNMENT_LEFT)
+	# Official Creator Credits Button (bottom-right)
+	var crr: Rect2 = title_credits_rect()
+	var crh: bool = crr.has_point(mp)
+	draw_rect(crr, Color(0.18, 0.14, 0.1, 0.96) if crh else Color(0.08, 0.068, 0.09, 0.92))
+	draw_rect(crr, GOLD_HI if crh else GOLD_DIM, false, 1.4)
+	if Art.studio_logo != null:
+		draw_texture_rect(Art.studio_logo, Rect2(crr.position.x + 6, crr.position.y + 3, 22, 22), false)
+	_text(crr.position + Vector2(34, 19), "Created by DCQuijano · Credits", 11, GOLD_HI if crh else Color(0.92, 0.86, 0.72), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
 
 
 # ------------------------------------------------------------------ build picker
@@ -445,7 +536,7 @@ func _draw_build_select() -> void:
 			_text(r.position + Vector2(68, sy + 14), "%s  (%s)" % [sk["name"], KEY_LABELS[si]], 15, Color(0.97, 0.94, 0.88), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
 			draw_multiline_string(Art.font_ui, r.position + Vector2(68, sy + 30), sk["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 88, 12, 2, Color(0.76, 0.76, 0.78))
 			sy += 50.0
-		_text(r.position + Vector2(0, r.size.y - 16), "[ %d ]  Enter the Dungeon" % (i + 1), 16, tc, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, true)
+		_text(r.position + Vector2(0, r.size.y - 16), "[ %d ]  Customize Hero & Costume" % (i + 1), 16, tc, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, true)
 
 	var br: Rect2 = back_button_rect()
 	var bhov: bool = br.has_point(mp)
@@ -594,7 +685,7 @@ func _draw_game() -> void:
 	# Character level, build tier & gold header inside console
 	var btier: String = p.build["tier"]
 	var btc: Color = Data.TIER_COLORS.get(btier, GOLD_HI)
-	_text(Vector2(x0, y0 - 8), "Lv %d %s  ·  %s [%s]" % [p.level, p.cls["name"], p.build["name"], btier], 13, btc, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+	_text(Vector2(x0, y0 - 8), "%s  ·  Lv %d %s [%s]" % [p.hero_name, p.level, p.cls["name"], btier], 13, btc, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
 	# Gold coin emblem + readout
 	var gc := Vector2(x0 + bar_w - 64.0, y0 - 13.0)
 	draw_circle(gc, 5.0, Color(0.95, 0.78, 0.25))
@@ -683,7 +774,7 @@ func _draw_game() -> void:
 
 	# Top-left Ornate Hero Unit Crest + Live Mini HP/Res Bars + 5 Quick Action Buttons
 	var th: Dictionary = game.dungeon.theme
-	var tl_r := Rect2(14, 14, 336, 84)
+	var tl_r := Rect2(14, 14, 348, 84)
 	_bevel_panel(tl_r, Color(0.045, 0.038, 0.052, 0.9), GOLD_DIM, GOLD_HI)
 	var hpr := Rect2(tl_r.position + Vector2(10, 10), Vector2(64, 64))
 	var hport: Texture2D = Art.portraits.get(p.cls_id, null)
@@ -696,35 +787,49 @@ func _draw_game() -> void:
 	draw_circle(lv_c, 12.0, Color(0.06, 0.04, 0.05, 0.98))
 	draw_arc(lv_c, 12.0, 0, TAU, 18, GOLD_HI, 1.8)
 	_text(lv_c + Vector2(-12, 4), "%d" % p.level, 12, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, 24.0, true)
-	_text(tl_r.position + Vector2(84, 27), "Floor %d · %s" % [game.floor_n, th["name"]], 15, Color(0.98, 0.89, 0.66), HORIZONTAL_ALIGNMENT_LEFT, -1.0, false, true)
+	_text(tl_r.position + Vector2(84, 27), "%s  ·  Floor %d" % [p.hero_name, game.floor_n], 15, Color(0.98, 0.89, 0.66), HORIZONTAL_ALIGNMENT_LEFT, -1.0, false, true)
 	_text(tl_r.position + Vector2(84, 44), "%s  (%s)" % [p.cls["name"], p.build["name"]], 12, Data.TIER_COLORS.get(p.build["tier"], GOLD_HI), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
 	# Live mini Life & Resource gauges inside the Hero Unit Frame
-	var mh_r := Rect2(tl_r.position + Vector2(84, 52), Vector2(238, 7))
+	var mh_r := Rect2(tl_r.position + Vector2(84, 52), Vector2(250, 7))
 	draw_rect(mh_r, Color(0.08, 0.02, 0.02, 0.95))
 	draw_rect(Rect2(mh_r.position, Vector2(mh_r.size.x * clampf(p.hp / maxf(p.max_hp, 1.0), 0.0, 1.0), mh_r.size.y)), Color(0.84, 0.14, 0.12))
 	draw_rect(mh_r, Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, 0.7), false, 1.0)
-	var mr_r := Rect2(tl_r.position + Vector2(84, 62), Vector2(238, 5))
+	var mr_r := Rect2(tl_r.position + Vector2(84, 62), Vector2(250, 5))
 	var res_c: Color = p.cls["res_color"]
 	draw_rect(mr_r, Color(0.03, 0.04, 0.06, 0.95))
 	draw_rect(Rect2(mr_r.position, Vector2(mr_r.size.x * clampf(p.res / maxf(p.max_res, 1.0), 0.0, 1.0), mr_r.size.y)), res_c)
-	_text(tl_r.position + Vector2(84, 79), "Area Lv %d  ·  Kills %d  ·  %d Gold" % [game.area_level, game.kills, p.gold], 11, Color(0.82, 0.8, 0.76))
-	# 5 High-Contrast Clickable Gothic HUD Quick Buttons (including [ESC] Menu)
-	var qbtns: Array = ["[I] Bag", "[T] Build", "[F5] Save", "[O] Opts", "[ESC] Menu"]
-	for bi in 5:
+	_text(tl_r.position + Vector2(84, 79), "%s  ·  Kills %d  ·  %d Gold" % [th["name"], game.kills, p.gold], 11, Color(0.82, 0.8, 0.76))
+	# 7 High-Contrast Clickable Gothic HUD Quick Buttons (including [U] Stat with live unspent points glow!)
+	var qbtns: Array = ["[I] Bag", "[U] Stat", "[T] Bld", "[K] Look", "[F5] Sv", "[O] Opt", "[ESC]"]
+	for bi in 7:
 		var br: Rect2 = hud_btn_rect(bi)
 		var bh: bool = br.has_point(mp) and not get_tree().paused
-		var is_menu: bool = (bi == 4)
-		var qbg: Color = Color(0.22, 0.14, 0.14, 0.95) if (is_menu and bh) else (Color(0.18, 0.15, 0.21, 0.95) if bh else Color(0.07, 0.06, 0.085, 0.9))
+		var is_stat_hl: bool = (bi == 1 and p.stat_points > 0)
+		var is_look: bool = (bi == 3)
+		var is_menu: bool = (bi == 6)
+		var qbg: Color = Color(0.1, 0.22, 0.12, 0.95) if is_stat_hl else (Color(0.22, 0.14, 0.14, 0.95) if (is_menu and bh) else (Color(0.18, 0.15, 0.21, 0.95) if bh else Color(0.07, 0.06, 0.085, 0.9)))
 		draw_rect(br, qbg)
 		draw_rect(Rect2(br.position, Vector2(br.size.x, br.size.y * 0.4)), Color(1, 0.95, 0.85, 0.07 if bh else 0.03))
-		draw_rect(br, GOLD_HI if bh else (Color(0.75, 0.42, 0.32, 0.85) if is_menu else GOLD_DIM), false, 1.5)
-		_text(br.position + Vector2(0, 17), qbtns[bi], 10, GOLD_HI if bh else Color(0.92, 0.89, 0.83), HORIZONTAL_ALIGNMENT_CENTER, br.size.x, true)
+		var bcol_q: Color = Color(0.45, 1.0, 0.58) if is_stat_hl else (GOLD_HI if bh else (Color(0.75, 0.42, 0.32, 0.85) if is_menu else (Color(0.72, 0.56, 0.92, 0.85) if is_look else GOLD_DIM)))
+		draw_rect(br, bcol_q, false, 1.6 if (bh or is_stat_hl) else 1.4)
+		var qlbl: String = "+%d St" % p.stat_points if is_stat_hl else qbtns[bi]
+		_text(br.position + Vector2(0, 17), qlbl, 9, Color(0.55, 1.0, 0.65) if is_stat_hl else (GOLD_HI if bh else Color(0.92, 0.89, 0.83)), HORIZONTAL_ALIGNMENT_CENTER, br.size.x, true)
 
-	# Kill Streak / Massacre Counter Plaque (right side below quest tracker)
+	# Clickable Cyan [H] Town Portal / Waypoint Button docked neatly under Quest Tracker
+	var tpr: Rect2 = hud_tp_rect()
+	var tph: bool = tpr.has_point(mp) and not get_tree().paused
+	var has_ret: bool = game.dungeon_portal != null and is_instance_valid(game.dungeon_portal)
+	var tp_lbl: String = "[H] Return to Dungeon" if (has_ret and Vector2(p.position.x - game.town_waypoint_pos().x, p.position.z - game.town_waypoint_pos().z).length() < 12.5) else "[H] Town Portal · Waypoint"
+	draw_rect(tpr, Color(0.1, 0.2, 0.28, 0.94) if tph else Color(0.045, 0.07, 0.1, 0.88))
+	draw_rect(Rect2(tpr.position, Vector2(4.0, tpr.size.y)), Color(0.35, 0.9, 1.0))
+	draw_rect(tpr, Color(0.42, 0.94, 1.0) if tph else Color(0.28, 0.64, 0.78, 0.8), false, 1.5)
+	_text(tpr.position + Vector2(0, 19), tp_lbl, 11, Color(0.75, 0.98, 1.0) if tph else Color(0.55, 0.9, 1.0), HORIZONTAL_ALIGNMENT_CENTER, tpr.size.x, true)
+
+	# Kill Streak / Massacre Counter Plaque (right side below Town Portal button)
 	if game.kill_streak >= 3 and game.kill_streak_t > 0.0:
 		var kw: float = 212.0
 		var kh: float = 48.0
-		var kr_m := Rect2(size.x - kw - 14.0, 326.0, kw, kh)
+		var kr_m := Rect2(size.x - kw - 14.0, 360.0, kw, kh)
 		var ka: float = clampf(game.kill_streak_t / 4.6, 0.0, 1.0)
 		_bevel_panel(kr_m, Color(0.14, 0.03, 0.025, 0.9), Color(1.0, 0.45, 0.15, 0.9), Color(1.0, 0.82, 0.35))
 		var tier_lbl: String = "CARNAGE!" if game.kill_streak >= 20 else ("SLAUGHTER!" if game.kill_streak >= 10 else "MASSACRE!")
@@ -801,7 +906,7 @@ func _draw_game() -> void:
 		draw_line(Vector2(pr_p.position.x + 36, div_y), Vector2(pr_p.end.x - 36, div_y), GOLD_DIM, 1.5)
 		draw_circle(Vector2(cx, div_y), 3.6, GOLD_HI)
 		# Hero summary & save status badge
-		_text(Vector2(pr_p.position.x, pr_p.position.y + 84), "Lv %d %s  ·  Floor %d  ·  %d Gold" % [p.level, p.cls["name"], game.floor_n, p.gold], 13, Color(0.88, 0.85, 0.78), HORIZONTAL_ALIGNMENT_CENTER, pr_p.size.x, true)
+		_text(Vector2(pr_p.position.x, pr_p.position.y + 84), "%s  ·  Lv %d %s  ·  Floor %d  ·  %d Gold" % [p.hero_name, p.level, p.cls["name"], game.floor_n, p.gold], 13, Color(0.88, 0.85, 0.78), HORIZONTAL_ALIGNMENT_CENTER, pr_p.size.x, true)
 		var sv_txt: String = "✓ Saved at %s  (user://savegame.json)" % game.last_saved_time if game.last_saved_time != "" else "Auto-saves on floor entry, level up & exit"
 		var sv_col: Color = Color(0.48, 0.96, 0.58) if game.last_saved_time != "" else Color(0.7, 0.68, 0.66)
 		_text(Vector2(pr_p.position.x, pr_p.position.y + 106), sv_txt, 11, sv_col, HORIZONTAL_ALIGNMENT_CENTER, pr_p.size.x)
@@ -885,7 +990,7 @@ func _draw_quest_tracker() -> void:
 	if game.boss_slain:
 		_text(qr.position + Vector2(12, 100), "» Enter the Descent Portal", 12, Color(0.86, 0.7, 1.0), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
 	else:
-		_text(qr.position + Vector2(12, 100), "Visit Mayor & 6 Town NPCs [E]", 11, Color(0.7, 0.69, 0.71))
+		_text(qr.position + Vector2(12, 100), "[H] Town Portal · Waypoint [E]", 11, Color(0.45, 0.9, 1.0))
 
 
 func _draw_story_dialogue() -> void:
@@ -949,13 +1054,27 @@ func _draw_compass_minimap() -> void:
 	var f2 := Vector2(p.facing.x, p.facing.z)
 	f2 = f2.normalized() if f2.length_squared() > 0.001 else Vector2.UP
 	draw_colored_polygon(PackedVector2Array([mc + f2 * 5.5, mc - f2 * 3.5 + f2.orthogonal() * 3.5, mc - f2 * 3.5 - f2.orthogonal() * 3.5]), Color(0.98, 0.94, 0.72))
-	# Subtle inner compass radar ring & Sanctuary NPC markers
+	# Subtle inner compass radar ring, Waypoint diamond & Sanctuary NPC markers
 	draw_arc(mc, mr * 0.52, 0, TAU, 40, Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, 0.16), 1.0)
+	if game.waypoint != null and is_instance_valid(game.waypoint):
+		var wm: Vector2 = to_map.call(game.waypoint.position)
+		if wm.distance_to(mc) < mr - 5.0:
+			draw_colored_polygon(PackedVector2Array([wm + Vector2(0, -5), wm + Vector2(5, 0), wm + Vector2(0, 5), wm + Vector2(-5, 0)]), Color(0.35, 0.9, 1.0))
+	for tp in [game.town_portal, game.dungeon_portal]:
+		if tp != null and is_instance_valid(tp):
+			var tm: Vector2 = to_map.call(tp.position)
+			if tm.distance_to(mc) < mr - 5.0:
+				draw_circle(tm, 3.6, Color(0.4, 0.95, 1.0))
 	for npc in game.npcs:
 		if is_instance_valid(npc):
 			var nm: Vector2 = to_map.call(npc.position)
 			if nm.distance_to(mc) < mr - 5.0:
 				draw_circle(nm, 3.0, npc.accent)
+	for g in game.guards:
+		if is_instance_valid(g):
+			var gm: Vector2 = to_map.call(g.position)
+			if gm.distance_to(mc) < mr - 5.0:
+				draw_circle(gm, 2.3, Color(0.5, 0.85, 1.0))
 	# Ornate beveled iron/bronze compass bezel
 	draw_arc(mc, mr + 5.0, 0, TAU, 64, Color(0.03, 0.025, 0.03, 0.96), 8.0)
 	draw_arc(mc, mr + 3.5, 0, TAU, 64, GOLD_DIM, 3.0)

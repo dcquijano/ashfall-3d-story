@@ -313,6 +313,21 @@ func _pick_unit(p):
 func _process(delta: float) -> void:
 	if dead:
 		return
+	if is_prop:
+		if flash > 0.0:
+			flash = maxf(0.0, flash - delta)
+		if target_ring != null:
+			target_ring.visible = (game.player != null and game.player.target == self)
+		return
+	var p = game.player
+	if p == null or game.state != "playing":
+		return
+	var d_p: float = _dist(position, p.position)
+	# Distance-sleep & frustum cull distant non-aggro monsters for locked smooth frame rates!
+	if not aggro and d_p > 22.0:
+		visible = d_p < 34.0
+		return
+	visible = true
 	flash = maxf(0.0, flash - delta)
 	swing_anim = maxf(0.0, swing_anim - delta)
 	if slow_t > 0.0:
@@ -323,20 +338,12 @@ func _process(delta: float) -> void:
 	if rig != null:
 		rig.set_flash(flash > 0.0)
 	if target_ring != null:
-		target_ring.visible = (game.player != null and game.player.target == self)
+		target_ring.visible = (p.target == self)
 		if target_ring.visible:
 			target_ring.rotation.y += delta * 2.4
 	if kb.length_squared() > 0.04:
 		position = game.dungeon.move_entity(position, kb * delta, radius)
 		kb = kb.move_toward(Vector3.ZERO, 28.0 * delta)
-	if is_prop:
-		return
-	var p = game.player
-	if p == null or game.state != "playing":
-		if rig != null:
-			rig.animate(delta, "idle")
-		return
-	var d_p: float = _dist(position, p.position)
 	if not aggro:
 		if d_p < 14.5 and (d_p < 7.5 or game.dungeon.has_los(position, p.position, 0.2)):
 			_wake()

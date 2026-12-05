@@ -57,6 +57,7 @@ var bounty_claimed_kills: int = 0
 var town_rank: int = 1
 var mayor_grant_claimed: int = 0
 var _window_focused: bool = true
+var _focus_guard_t: float = 0.0
 var _autosave_dirty: bool = false
 var _autosave_cd: float = 0.0
 var kill_streak: int = 0
@@ -247,6 +248,7 @@ func _notification(what: int) -> void:
 				save_all(false)
 		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
 			_window_focused = true
+			_focus_guard_t = 0.25
 			_cam_dragging = false
 			_clean_window_title()
 
@@ -1286,6 +1288,8 @@ func _process(delta: float) -> void:
 	if not _title_cleaned:
 		_title_cleaned = true
 		_clean_window_title()
+	if _focus_guard_t > 0.0:
+		_focus_guard_t = maxf(0.0, _focus_guard_t - delta)
 	if _autosave_dirty and state == "playing" and player != null:
 		_autosave_cd -= delta
 		if _autosave_cd <= 0.0:
@@ -1430,7 +1434,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				credits_open = true
 				sfx.play("click")
 				return
-			if hud.title_exit_rect().has_point(event.position):
+			if _focus_guard_t <= 0.0 and hud.title_exit_rect().has_point(event.position):
 				save_and_quit()
 				return
 			if hud.title_settings_rect().has_point(event.position):
@@ -1495,7 +1499,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					3:
 						save_and_title()
 					4:
-						save_and_quit()
+						if _focus_guard_t <= 0.0:
+							save_and_quit()
 				return
 	if state == "dead" and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		for di in 3:

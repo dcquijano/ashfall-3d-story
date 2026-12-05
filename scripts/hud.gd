@@ -458,7 +458,7 @@ func _draw_title() -> void:
 	var er: Rect2 = title_exit_rect()
 	var ehov: bool = er.has_point(mp)
 	_bevel_panel(er, Color(0.24, 0.06, 0.06, 0.96) if ehov else Color(0.11, 0.035, 0.04, 0.94), Color(0.95, 0.35, 0.28) if ehov else Color(0.65, 0.24, 0.2), Color(1.0, 0.55, 0.45))
-	_text(er.position + Vector2(0, 24), "[ESC] Exit Game", 13, Color(1.0, 0.82, 0.78) if ehov else Color(0.92, 0.65, 0.6), HORIZONTAL_ALIGNMENT_CENTER, er.size.x, true)
+	_text(er.position + Vector2(0, 24), "Exit Game", 13, Color(1.0, 0.82, 0.78) if ehov else Color(0.92, 0.65, 0.6), HORIZONTAL_ALIGNMENT_CENTER, er.size.x, true)
 	# Top-left Continue Saved Hero button if a save exists
 	if Settings.has_save():
 		var sv: Dictionary = Settings.peek_save()

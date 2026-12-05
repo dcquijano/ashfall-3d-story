@@ -465,6 +465,11 @@ static func load_hero_into(game, p) -> Dictionary:
 			var ai: int = int(a_id)
 			if not game.completed_acts.has(ai):
 				game.completed_acts.append(ai)
+	elif game.floor_n > 1:
+		# Backfill cleared acts for saves created before v1.5.1 so higher-floor heroes keep their story progress
+		for prev_f in range(1, mini(game.floor_n, Story.ACTS.size() + 1)):
+			if not game.completed_acts.has(prev_f):
+				game.completed_acts.append(prev_f)
 	game.story_seen_floors = []
 	if s.get("story_seen_floors") is Array:
 		for f_id in s["story_seen_floors"]:

@@ -211,11 +211,13 @@ class Pickup3D extends Node3D:
 				p.gold += amount
 				game.sfx.play("coin", -6.0)
 				game.float_text(position + Vector3(0, 1.0, 0), "+%d gold" % amount, Color(1.0, 0.88, 0.3), 15)
+				game.request_autosave()
 				queue_free()
 			"potion":
 				p.potions = mini(p.potions + 1, 9)
 				game.sfx.play("pickup", -4.0)
 				game.float_text(position + Vector3(0, 1.0, 0), "+1 Potion", Color(1.0, 0.35, 0.35), 16)
+				game.request_autosave()
 				queue_free()
 			"item":
 				if int(item["rarity"]) == 0:
@@ -224,11 +226,13 @@ class Pickup3D extends Node3D:
 					game.sfx.play("coin", -6.0)
 					game.float_text(position + Vector3(0, 1.0, 0), "+%d gold (salvaged)" % v, Color(0.8, 0.8, 0.8), 14)
 					game.item_pickups.erase(self)
+					game.request_autosave()
 					queue_free()
 				elif p.add_item(item):
 					game.sfx.play("pickup")
 					game.hud.log_msg("Picked up: %s" % item["name"], Items.RARITY_COLORS[item["rarity"]])
 					game.item_pickups.erase(self)
+					game.request_autosave()
 					queue_free()
 				elif full_msg_t <= 0.0:
 					full_msg_t = 2.0

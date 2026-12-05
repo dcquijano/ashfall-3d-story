@@ -48,11 +48,17 @@ var last_target_t: float = 0.0
 var cull_t: float = 0.0
 
 var floor_n: int = 1
+var highest_floor: int = 1
+var completed_acts: Array = []
+var story_seen_floors: Array = []
 var area_level: int = 1
 var kills: int = 0
 var bounty_claimed_kills: int = 0
 var town_rank: int = 1
 var mayor_grant_claimed: int = 0
+var _window_focused: bool = true
+var _autosave_dirty: bool = false
+var _autosave_cd: float = 0.0
 var kill_streak: int = 0
 var kill_streak_t: float = 0.0
 var last_saved_time: String = ""
@@ -225,8 +231,32 @@ func _clean_window_title() -> void:
 	DisplayServer.window_set_title("Ashfall 3D")
 
 
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			# Always save Hero, Story, Level, Gold & Stats cleanly when closing via [X] or Alt+F4!
+			save_all(false)
+			get_tree().quit()
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			# Clicking Chrome or any app outside Ashfall 3D keeps the game open & stable, pauses camera/movement, and auto-saves!
+			_window_focused = false
+			_cam_dragging = false
+			stop_player_move()
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			if state == "playing" and player != null:
+				save_all(false)
+		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_WM_WINDOW_FOCUS_IN:
+			_window_focused = true
+			_cam_dragging = false
+			_clean_window_title()
+
+
 func _ready() -> void:
 	randomize()
+	var early_args: PackedStringArray = OS.get_cmdline_user_args()
+	if early_args.has("--autotest"):
+		Settings.test_mode = true
+	get_tree().set_auto_accept_quit(false)
 	_clean_window_title()
 	call_deferred("_clean_window_title")
 	Art.ensure_loaded()
@@ -397,17 +427,22 @@ func stop_player_move() -> void:
 		player.target = null
 
 
+func request_autosave() -> void:
+	_autosave_dirty = true
+
+
 func save_all(notify: bool = true) -> bool:
+	_autosave_dirty = false
 	Settings.save_settings()
 	var ok: bool = true
-	if player != null and state != "title" and state != "build_select":
+	if player != null and state != "title" and state != "build_select" and state != "splash" and state != "hero_create":
 		ok = Settings.save_hero(self)
 	if ok:
 		var dt: Dictionary = Time.get_time_dict_from_system()
 		last_saved_time = "%02d:%02d:%02d" % [int(dt.get("hour", 0)), int(dt.get("minute", 0)), int(dt.get("second", 0))]
 		if notify and hud != null:
 			sfx.play("buff", -4.0)
-			hud.log_msg("Hero & Settings Saved (%s)" % last_saved_time, Color(0.45, 1.0, 0.58))
+			hud.log_msg("Hero, Story & Stats Saved (%s)" % last_saved_time, Color(0.45, 1.0, 0.58))
 	return ok
 
 
@@ -691,6 +726,7 @@ func on_shrine_activated(sh) -> void:
 	hud.show_banner("%s %s (%d/%d)" % [cur_act["shrine_name"], cur_act["shrine_verb"], shrines_done, shrines_total], "Boss weakened!  +Bonus Loot")
 	if lore_txt != "":
 		hud.log_msg(lore_txt, Color(0.95, 0.88, 0.68))
+	save_all(false)
 
 
 func _start_title() -> void:
@@ -763,9 +799,15 @@ func start_game(cls_id: String, build_idx: int = 0, app_override: Dictionary = {
 	town_rank = 1
 	mayor_grant_claimed = 0
 	floor_n = 1
+	highest_floor = 1
+	completed_acts = []
+	story_seen_floors = []
+	shrines_done = 0
+	boss_slain = false
+	biome_override = -1
 	state = "playing"
 	hud.help_t = 30.0
-	build_floor()
+	build_floor(false)
 	sfx.play("click")
 
 
@@ -787,15 +829,17 @@ func continue_saved_hero() -> void:
 	player.setup(self, cid, bidx)
 	entities.add_child(player)
 	Settings.load_hero_into(self, player)
-	bounty_claimed_kills = kills
 	state = "playing"
 	hud.help_t = 20.0
-	build_floor()
-	hud.log_msg("Welcome back, Lv %d %s!" % [player.level, player.cls["name"]], Color(0.55, 0.95, 0.65))
+	build_floor(true)
+	hud.log_msg("Welcome back, %s! (Lv %d %s · %d Gold · %d Acts Cleared)" % [player.hero_name, player.level, player.cls["name"], player.gold, completed_acts.size()], Color(0.55, 0.95, 0.65))
 	sfx.play("levelup", -5.0)
 
 
-func build_floor() -> void:
+func build_floor(restoring_save: bool = false) -> void:
+	var saved_shrines: int = shrines_done if restoring_save else 0
+	var saved_boss_slain: bool = boss_slain if restoring_save else false
+	var saved_grant: int = mayor_grant_claimed if restoring_save else 0
 	for e in enemies.duplicate():
 		if is_instance_valid(e):
 			e.queue_free()
@@ -819,8 +863,9 @@ func build_floor() -> void:
 	dungeon_portal = null
 	boss = null
 	last_target = null
-	shrines_done = 0
-	boss_slain = false
+	shrines_done = saved_shrines
+	boss_slain = saved_boss_slain
+	highest_floor = maxi(highest_floor, floor_n)
 	area_level = 1 + (floor_n - 1) * 2
 	dungeon.generate(floor_n, biome_override)
 	cur_act = Story.get_act(floor_n, biome_override if biome_override >= 0 else (dungeon.theme_idx if floor_n > Story.ACTS.size() else -1))
@@ -845,7 +890,7 @@ func build_floor() -> void:
 	player.target = null
 	player.lmb = false
 	player.reset_reveal_cache()
-	mayor_grant_claimed = 0
+	mayor_grant_claimed = saved_grant
 	for m in minions:
 		var a: float = randf() * TAU
 		m.position = dungeon.ray_clip(player.position, player.position + Vector3(cos(a) * 2.2, 0.0, sin(a) * 2.2), m.radius)
@@ -911,8 +956,24 @@ func build_floor() -> void:
 			guards.append(sg)
 
 	_populate()
+	# Restore persisted floor story progress (shrines & slain boss portal!) so reloading NEVER resets your Act!
+	if restoring_save:
+		for si in mini(shrines_done, shrines.size()):
+			shrines[si].activated = true
+		if boss_slain:
+			if boss != null and is_instance_valid(boss):
+				var bpos: Vector3 = boss.position
+				enemies.erase(boss)
+				boss.queue_free()
+				boss = null
+				portal = WorldObjs3D.Portal3D.new()
+				portal.setup(self, bpos)
+				entities.add_child(portal)
 	hud.show_banner("%s  ·  %s" % [cur_act["act"], cur_act["title"]], "%s  (%s)" % [cur_act["zone"], player.build["name"]], true)
-	open_dialogue(cur_act["intro_speaker"], "%s — %s" % [cur_act["act"], cur_act["title"]], cur_act["intro_text"], player.cls_id)
+	if not restoring_save or not story_seen_floors.has(floor_n):
+		if not story_seen_floors.has(floor_n):
+			story_seen_floors.append(floor_n)
+		open_dialogue(cur_act["intro_speaker"], "%s — %s" % [cur_act["act"], cur_act["title"]], cur_act["intro_text"], player.cls_id)
 	dungeon.reveal(player.position, 7)
 	dungeon.flush_minimap()
 	save_all(false)
@@ -1138,13 +1199,18 @@ func on_enemy_killed(e) -> void:
 	_drop_loot(e)
 	if e.is_boss:
 		boss_slain = true
-		hud.show_banner("%s Has Fallen!" % e.display_name, "A portal to the next Act opens")
+		if not completed_acts.has(floor_n):
+			completed_acts.append(floor_n)
+		hud.show_banner("%s Has Fallen!" % e.display_name, "A portal to the next Act opens", true)
 		shake(0.55)
 		sfx.play("boom")
 		portal = WorldObjs3D.Portal3D.new()
 		portal.setup(self, e.position)
 		entities.add_child(portal)
 		open_dialogue(cur_act["outro_speaker"], "%s COMPLETE" % cur_act["act"], cur_act["outro_text"], player.cls_id)
+		save_all(false)
+	elif not e.is_prop:
+		request_autosave()
 
 
 func _drop_loot(e) -> void:
@@ -1220,6 +1286,11 @@ func _process(delta: float) -> void:
 	if not _title_cleaned:
 		_title_cleaned = true
 		_clean_window_title()
+	if _autosave_dirty and state == "playing" and player != null:
+		_autosave_cd -= delta
+		if _autosave_cd <= 0.0:
+			_autosave_cd = 2.0
+			save_all(false)
 	if hitstop_t > 0.0:
 		var real_dt: float = delta / maxf(Engine.time_scale, 0.01)
 		hitstop_t -= real_dt
@@ -1262,7 +1333,7 @@ func _process(delta: float) -> void:
 		var dt_c: float = minf(delta, 0.05) # clamp frame spikes for silky-smooth camera motion
 		var cmode: int = int(Settings.data.get("cam_mode", 0))
 		# Smooth continuous 360° rotation via Free-Mouse Edge Orbit (no click needed!) + [Z]/[C] or Arrows
-		if state == "playing" and not get_tree().paused and not modal_open() and not dialogue_active():
+		if _window_focused and state == "playing" and not get_tree().paused and not modal_open() and not dialogue_active():
 			if Input.is_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_LEFT):
 				cam_yaw -= 2.1 * dt_c
 			if Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_RIGHT):
@@ -1376,9 +1447,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.keycode == KEY_C and Settings.has_save():
 				continue_saved_hero()
 				return
-			if event.keycode == KEY_ESCAPE:
-				save_and_quit()
-				return
 			var idx: int = event.keycode - KEY_1
 			if idx >= 0 and idx < Data.CLASS_ORDER.size():
 				select_class(Data.CLASS_ORDER[idx])
@@ -1437,8 +1505,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					1: save_and_title()
 					2: save_and_quit()
 				return
-	# Free-Will Mouse Camera (no clicking needed in Free 3D mode!) + MMB/Alt-Drag + Scroll Wheel Zoom!
-	if state == "playing" and not get_tree().paused and not modal_open() and not dialogue_active():
+	# Free-Will Mouse Camera (only while game window is focused — clicking Chrome outside NEVER spins or closes the game!)
+	if _window_focused and state == "playing" and not get_tree().paused and not modal_open() and not dialogue_active():
 		if event is InputEventMouseButton:
 			if event.button_index == MOUSE_BUTTON_MIDDLE or (event.button_index == MOUSE_BUTTON_RIGHT and Input.is_key_pressed(KEY_ALT)):
 				_cam_dragging = event.pressed
@@ -1604,8 +1672,11 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	for _k in 1000:
 		var it_t: Dictionary = Items.generate(3, 0.0)
 		r_cnt[int(it_t["rarity"])] += 1
-	# Verify Additive Patch-Safe Save Migration (older v1.0 save preserves custom stats, gold, bag items & adds new fields!)
+	# Verify Additive Patch-Safe Save Migration (Story, Level, Gold, Stats & Items ALL preserved without reset!)
+	player.level = 4
 	player.gold = 777
+	shrines_done = 1
+	completed_acts = [1]
 	player.bag.append(Items.generate(3, 1.0, 2, "ring"))
 	var pre_bag_n: int = player.bag.size()
 	Settings.save_hero(self)
@@ -1613,11 +1684,11 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	_start_title()
 	await get_tree().create_timer(0.25).timeout
 	_shot(shots.path_join("title_saved.png"))
-	# Verify Continue Saved Hero preserves ALL gold, items, stats & skills without reset
+	# Verify Continue Saved Hero preserves ALL story, level, gold, items, stats & skills without reset
 	continue_saved_hero()
 	await get_tree().create_timer(0.25).timeout
 	close_dialogue()
-	var save_preserved: bool = (player.gold == 777 and player.bag.size() == pre_bag_n)
+	var save_preserved: bool = (player.level == 4 and player.gold == 777 and shrines_done == 1 and completed_acts.has(1) and player.bag.size() == pre_bag_n)
 	# Verify Camera Mode cycling (Free 3D -> 3D Iso -> 2D Top-Down -> Free 3D)
 	cycle_cam_mode() # 3D Iso
 	cycle_cam_mode() # 2D Top-Down
@@ -1671,6 +1742,7 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	reset_camera()
 	var win_title: String = get_window().title if get_window() != null else ""
 	print("AUTOTEST_UI DONE cls=%s ver=%s title=%s save_preserved=%s cam_mode=%s gpu=%s tier=%s npcs=%d guards=%d loot1000=%s" % [cls_id, Settings.game_version, win_title, str(save_preserved), Settings.cam_mode_label(), Settings.gpu_name, Settings.detected_tier, npcs.size(), guards.size(), str(r_cnt)])
+	Settings.cleanup_autotest_files()
 	get_tree().quit()
 
 

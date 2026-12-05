@@ -7,10 +7,35 @@ const CFG_PATH: String = "user://settings.cfg"
 const SAVE_PATH: String = "user://savegame.json"
 const SAVE_BAK_PATH: String = "user://savegame.bak.json"
 const SAVE_TMP_PATH: String = "user://savegame.tmp.json"
-const SAVE_SCHEMA: int = 3
+const SAVE_SCHEMA: int = 4
 const BUILD_CHANNEL: String = "Release"
 
-static var game_version: String = "1.5.0"
+static var test_mode: bool = false
+static var _applied_window_mode: int = -1
+static var game_version: String = "1.5.1"
+
+
+static func _cfg_path() -> String:
+	return "user://autotest_settings.cfg" if test_mode else CFG_PATH
+
+
+static func _save_path() -> String:
+	return "user://autotest_save.json" if test_mode else SAVE_PATH
+
+
+static func _save_bak_path() -> String:
+	return "user://autotest_save.bak.json" if test_mode else SAVE_BAK_PATH
+
+
+static func _save_tmp_path() -> String:
+	return "user://autotest_save.tmp.json" if test_mode else SAVE_TMP_PATH
+
+
+static func cleanup_autotest_files() -> void:
+	for p in ["user://autotest_save.json", "user://autotest_save.bak.json", "user://autotest_save.tmp.json", "user://autotest_settings.cfg"]:
+		var ap: String = ProjectSettings.globalize_path(p)
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ap)
 static var loaded: bool = false
 static var gpu_name: String = "Unknown GPU"
 static var gpu_vendor: String = "Unknown"
@@ -60,7 +85,7 @@ static func ensure_loaded() -> void:
 	_load_version()
 	detect_hardware()
 	var cfg := ConfigFile.new()
-	if cfg.load(CFG_PATH) == OK:
+	if cfg.load(_cfg_path()) == OK:
 		for k in data.keys():
 			if cfg.has_section_key("settings", k):
 				data[k] = cfg.get_value("settings", k, data[k])
@@ -145,21 +170,25 @@ static func save_settings() -> void:
 	var cfg := ConfigFile.new()
 	for k in data.keys():
 		cfg.set_value("settings", k, data[k])
-	cfg.save(CFG_PATH)
+	cfg.save(_cfg_path())
 
 
 static func apply_to_engine(game) -> void:
 	if DisplayServer.get_name() != "headless":
-		match int(data["window_mode"]):
-			0:
-				DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
-				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-			1:
-				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
-				DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
-				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
-			2:
-				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		var want_wm: int = int(data["window_mode"])
+		# Only alter Win32 window mode/borderless flags when the mode actually changes (prevents focus/context glitches!)
+		if want_wm != _applied_window_mode:
+			_applied_window_mode = want_wm
+			match want_wm:
+				0:
+					DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, false)
+					DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+				1:
+					DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+					DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, true)
+					DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_MAXIMIZED)
+				2:
+					DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if bool(data["vsync"]) else DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = int(data["fps_cap"])
 	var vp: Viewport = game.get_viewport()
@@ -204,7 +233,7 @@ static func cam_offset() -> Vector3:
 
 # ------------------------------------------------------------------ Patch-Safe Additive Hero Save / Load
 static func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH) or FileAccess.file_exists(SAVE_BAK_PATH)
+	return FileAccess.file_exists(_save_path()) or FileAccess.file_exists(_save_bak_path())
 
 
 static func _read_json_dict(path: String) -> Dictionary:
@@ -218,10 +247,10 @@ static func _read_json_dict(path: String) -> Dictionary:
 
 
 static func peek_save() -> Dictionary:
-	var s: Dictionary = _read_json_dict(SAVE_PATH)
+	var s: Dictionary = _read_json_dict(_save_path())
 	if s.is_empty():
 		# Automatic fallback recovery from backup if primary save was ever interrupted
-		s = _read_json_dict(SAVE_BAK_PATH)
+		s = _read_json_dict(_save_bak_path())
 	return s
 
 
@@ -249,7 +278,7 @@ static func _migrate_save_additive(raw: Dictionary, cls_id: String) -> Dictionar
 	var s: Dictionary = raw.duplicate(true)
 	var old_ver: String = String(s.get("game_version", "1.0.0"))
 	var old_schema: int = int(s.get("save_schema", 1))
-	if old_ver != game_version or old_schema < SAVE_SCHEMA:
+	if not test_mode and (old_ver != game_version or old_schema < SAVE_SCHEMA):
 		# Archive a non-destructive pre-patch backup once per version upgrade!
 		var ver_safe: String = old_ver.replace(".", "_")
 		var pre_path: String = "user://savegame_backup_v%s.json" % ver_safe
@@ -347,6 +376,12 @@ static func save_hero(game) -> bool:
 	payload["potions"] = p.potions
 	payload["floor_n"] = game.floor_n
 	payload["biome_override"] = game.biome_override
+	payload["highest_floor"] = maxi(game.highest_floor, maxi(game.floor_n, int(existing.get("highest_floor", 1))))
+	payload["completed_acts"] = game.completed_acts.duplicate()
+	payload["shrines_done"] = game.shrines_done
+	payload["boss_slain"] = game.boss_slain
+	payload["story_seen_floors"] = game.story_seen_floors.duplicate()
+	payload["mayor_grant_claimed"] = game.mayor_grant_claimed
 	payload["kills"] = game.kills
 	payload["bounty_claimed_kills"] = game.bounty_claimed_kills
 	payload["town_rank"] = game.town_rank
@@ -354,23 +389,26 @@ static func save_hero(game) -> bool:
 	payload["bag"] = p.bag.duplicate(true)
 
 	var json_str: String = JSON.stringify(payload, "\t")
+	var sp: String = _save_path()
+	var bp: String = _save_bak_path()
+	var tp: String = _save_tmp_path()
 	# Backup previous valid save before atomic overwrite so a crash never wipes progress
-	if FileAccess.file_exists(SAVE_PATH):
-		var prev_txt: String = FileAccess.get_file_as_string(SAVE_PATH)
+	if FileAccess.file_exists(sp):
+		var prev_txt: String = FileAccess.get_file_as_string(sp)
 		if prev_txt.strip_edges() != "":
-			var bf := FileAccess.open(SAVE_BAK_PATH, FileAccess.WRITE)
+			var bf := FileAccess.open(bp, FileAccess.WRITE)
 			if bf != null:
 				bf.store_string(prev_txt)
 				bf.close()
-	var tf := FileAccess.open(SAVE_TMP_PATH, FileAccess.WRITE)
+	var tf := FileAccess.open(tp, FileAccess.WRITE)
 	if tf == null:
 		return false
 	tf.store_string(json_str)
 	tf.close()
-	var err: Error = DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_TMP_PATH), ProjectSettings.globalize_path(SAVE_PATH))
+	var err: Error = DirAccess.rename_absolute(ProjectSettings.globalize_path(tp), ProjectSettings.globalize_path(sp))
 	if err != OK:
 		# Fallback direct write if rename was blocked
-		var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+		var f := FileAccess.open(sp, FileAccess.WRITE)
 		if f == null:
 			return false
 		f.store_string(json_str)
@@ -420,6 +458,22 @@ static func load_hero_into(game, p) -> Dictionary:
 	p.res = 0.0 if p.cls_id == "barbarian" else p.max_res * 0.6
 	game.floor_n = maxi(1, int(s.get("floor_n", 1)))
 	game.biome_override = int(s.get("biome_override", -1))
+	game.highest_floor = maxi(game.floor_n, int(s.get("highest_floor", game.floor_n)))
+	game.completed_acts = []
+	if s.get("completed_acts") is Array:
+		for a_id in s["completed_acts"]:
+			var ai: int = int(a_id)
+			if not game.completed_acts.has(ai):
+				game.completed_acts.append(ai)
+	game.story_seen_floors = []
+	if s.get("story_seen_floors") is Array:
+		for f_id in s["story_seen_floors"]:
+			var fi: int = int(f_id)
+			if not game.story_seen_floors.has(fi):
+				game.story_seen_floors.append(fi)
+	game.shrines_done = maxi(0, int(s.get("shrines_done", 0)))
+	game.boss_slain = bool(s.get("boss_slain", false))
+	game.mayor_grant_claimed = maxi(0, int(s.get("mayor_grant_claimed", 0)))
 	game.kills = maxi(0, int(s.get("kills", 0)))
 	game.bounty_claimed_kills = maxi(0, int(s.get("bounty_claimed_kills", game.kills)))
 	game.town_rank = clampi(int(s.get("town_rank", 1)), 1, 5)

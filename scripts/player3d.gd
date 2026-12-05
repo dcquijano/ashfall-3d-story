@@ -183,6 +183,8 @@ func spend_stat(key: String, amt: int = 1) -> bool:
 	custom_stats[key] = int(custom_stats.get(key, 0)) + take
 	stat_points -= take
 	recalc()
+	if game != null:
+		game.request_autosave()
 	return true
 
 
@@ -194,6 +196,8 @@ func refund_stat(key: String, amt: int = 1) -> bool:
 	custom_stats[key] = cur - back
 	stat_points += back
 	recalc()
+	if game != null:
+		game.request_autosave()
 	return true
 
 
@@ -201,6 +205,8 @@ func respec_stats() -> void:
 	stat_points += HeroCustom.total_spent(custom_stats)
 	custom_stats = HeroCustom.default_stats()
 	recalc()
+	if game != null:
+		game.request_autosave()
 
 
 func apply_stat_preset(idx: int) -> void:
@@ -208,6 +214,8 @@ func apply_stat_preset(idx: int) -> void:
 	custom_stats = HeroCustom.preset_stats(idx, total_budget)
 	stat_points = maxi(0, total_budget - HeroCustom.total_spent(custom_stats))
 	recalc()
+	if game != null:
+		game.request_autosave()
 
 
 func gold_xp_mult() -> float:
@@ -238,6 +246,8 @@ func upgrade_skill(sid: String) -> bool:
 		return false
 	skill_ranks[sid] = r + 1
 	skill_points -= 1
+	if game != null:
+		game.request_autosave()
 	return true
 
 
@@ -247,6 +257,8 @@ func downgrade_skill(sid: String) -> bool:
 		return false
 	skill_ranks[sid] = r - 1
 	skill_points += 1
+	if game != null:
+		game.request_autosave()
 	return true
 
 
@@ -1256,6 +1268,7 @@ func equip_from_bag(i: int) -> void:
 		bag.remove_at(i)
 	recalc()
 	game.sfx.play("click")
+	game.request_autosave()
 
 
 func unequip(slot: String) -> void:
@@ -1266,6 +1279,7 @@ func unequip(slot: String) -> void:
 	bag.append(it)
 	recalc()
 	game.sfx.play("click")
+	game.request_autosave()
 
 
 func salvage(i: int) -> void:
@@ -1275,3 +1289,4 @@ func salvage(i: int) -> void:
 	gold += Items.value(it)
 	bag.remove_at(i)
 	game.sfx.play("coin")
+	game.request_autosave()

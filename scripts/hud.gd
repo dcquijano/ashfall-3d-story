@@ -467,8 +467,9 @@ func _draw_title() -> void:
 			_bevel_panel(cr, Color(0.16, 0.12, 0.08, 0.96) if cr.has_point(mp) else Color(0.09, 0.07, 0.05, 0.94), GOLD_HI, GOLD_HI)
 			var cname: String = Data.CLASSES.get(sv.get("cls_id", "sorcerer"), {}).get("name", "Hero")
 			var hname: String = String(sv.get("hero_name", cname))
+			var acts_n: int = (sv.get("completed_acts", []) as Array).size() if sv.get("completed_acts") is Array else 0
 			_text(cr.position + Vector2(12, 18), "[C] Continue: %s" % hname, 13, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
-			_text(cr.position + Vector2(12, 34), "Lv %d %s  ·  Floor %d  ·  %d Gold" % [int(sv.get("level", 1)), cname, int(sv.get("floor_n", 1)), int(sv.get("gold", 0))], 11, Color(0.88, 0.85, 0.78))
+			_text(cr.position + Vector2(12, 34), "Lv %d %s · Fl %d · %dG · %d/6 Acts" % [int(sv.get("level", 1)), cname, int(sv.get("floor_n", 1)), int(sv.get("gold", 0)), acts_n], 11, Color(0.88, 0.85, 0.78))
 	for i in Data.CLASS_ORDER.size():
 		var cid: String = Data.CLASS_ORDER[i]
 		var cls: Dictionary = Data.CLASSES[cid]
@@ -1060,7 +1061,9 @@ func _draw_quest_tracker() -> void:
 	_bevel_panel(qr, Color(0.045, 0.038, 0.052, 0.88), GOLD_DIM, GOLD_HI)
 	draw_rect(Rect2(qr.position, Vector2(qr.size.x, 3.0)), biome_col)
 	var qhdr: String = "%s · %s" % [act["act"], act["title"]]
-	if qhdr.length() > 30:
+	if String(act["act"]).contains("·"):
+		qhdr = String(act["act"])
+	elif qhdr.length() > 28:
 		qhdr = "%s · %s" % [act["act"], biome_lbl]
 	_text(qr.position + Vector2(12, 22), qhdr, 12, biome_col.lightened(0.22), HORIZONTAL_ALIGNMENT_LEFT, qw - 24, true)
 	draw_line(qr.position + Vector2(10, 29), Vector2(qr.end.x - 10, qr.position.y + 29), Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, 0.5), 1.0)

@@ -5,6 +5,19 @@
 
 ---
 
+## v1.5.1 — Full Story/Level/Gold/Stats Auto-Save & Window Focus Stability Fix (2026-12-05)
+### Window Focus Stability (Clicking Chrome / Other Apps Outside Game)
+- Added `NOTIFICATION_APPLICATION_FOCUS_OUT` / `NOTIFICATION_WM_WINDOW_FOCUS_OUT` & `NOTIFICATION_WM_CLOSE_REQUEST` handling in `main3d.gd`: clicking Google Chrome or any outside window now keeps Ashfall 3D cleanly open and stable, pauses Free-Mouse camera & movement cleanly, and auto-saves your Hero before switching focus or closing via `[X]`.
+- Fixed `Settings.apply_to_engine()` re-applying Win32 window flags on floor transitions, detached `Ashfall.exe` cleanly via `UseShellExecute = true`, and disabled accidental single-press `[ESC]` exit on the Title Screen.
+
+### Full Story, Level, Gold, Stats & Item Persistence (Zero Resets!)
+- Upgraded save schema to **v4**: now saves and restores **Full Story Progress** (`completed_acts`, `highest_floor`, `shrines_done`, `boss_slain`, `story_seen_floors`, `mayor_grant_claimed`) alongside Level, XP, Gold, Potions, Custom Stats, Stat Points, Skill Ranks, Equipment, and Bag items.
+- Added continuous debounced auto-save on picking up gold/items, kills, shrine activations, boss defeats, stat/skill spending, equipping/salvaging, and window focus-out/close.
+- Isolated `--autotest` save/config paths so automated tests can never overwrite a player's real `savegame.json`.
+- Fixed Quest Tracker header clipping on long expedition biome titles.
+
+---
+
 ## v1.5.0 — Realistic PBR 3D Heroes, Curved Feathered Wings, Ornate Weapons & Visceral 3D Blood/Gore (2026-12-05)
 ### Realistic 3D PBR Characters, Armor, Wings & Weapons
 - Generated procedural triplanar **PBR Albedo + Normal Map textures** for hammered steel armor, woven medieval cloth & leather, aged oak wood grain, and organic human skin — matching the detail level of the normal-mapped stone floors.

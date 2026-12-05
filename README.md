@@ -61,13 +61,13 @@ Each Act opens in a 3D Sanctuary Town Square framed by 7 custom 3D medieval buil
 <!-- RANKINGS:START -->
 ## Live Auto-Rankings & Deathmatch Leaderboard (Real-Time)
 
-*Auto-updated via GitHub Actions · [Full Leaderboard](RANKINGS.md)*
+*Auto-updated via GitHub Actions (`2026-12-05T12:56:50Z`) · [Full Top-100 Leaderboard](RANKINGS.md)*
 
 ### Top 10 Overall Heroes
 
 | Rank | Hero | Class | Tier | Level | Highest Floor | Acts | World Bosses | PvP W-L | Power Score |
 |---:|---|---|---|---:|---:|---:|---:|:---:|---:|
-| — | *No heroes synced yet — open Settings `[O]` → Save Backup & GitHub Sync* | — | — | — | — | — | — | — | — |
+| — | *No heroes synced yet* | — | — | — | — | — | — | — | — |
 
 ### Top 10 Deathmatch Duelists (PvP Elo)
 

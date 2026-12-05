@@ -1,19 +1,18 @@
 # Ashfall 3D — Live Auto-Rankings & Deathmatch Leaderboard
 
 > Automatically updated in real time from **Ashfall 3D** via GitHub Actions (`rankings/leaderboard.json`).
-> Enable GitHub Pages on `/docs` to also view the live auto-refreshing web board at `docs/rankings.html`.
 
 ## Overall Hero Power Rankings (Top 25)
 
 | Rank | Hero | Class | Tier | Level | Highest Floor | Acts | World Bosses | PvP W-L | Power Score |
 |---:|---|---|---|---:|---:|---:|---:|:---:|---:|
-| — | *No heroes synced yet — open Settings `[O]` → Save Backup & GitHub Sync to enable live auto-push!* | — | — | — | — | — | — | — | — |
+| — | *No heroes synced yet* | — | — | — | — | — | — | — | — |
 
 ## Deathmatch PvP Duel Leaderboard (Top 25)
 
 | Rank | Duelist | Class | Tier | Elo Rating | Wins | Losses | Win Rate | Best Streak |
 |---:|---|---|---|---:|---:|---:|---:|---:|
-| — | *Challenge friends in Multiplayer `[N]` to start ranked Deathmatch Duels!* | — | — | — | — | — | — | — |
+| — | *No ranked Deathmatch Duels yet* | — | — | — | — | — | — | — |
 
 ---
-*Last Updated (UTC): `Pending first live sync`*
+*Last Updated (UTC): `2026-12-05T12:56:50Z`*

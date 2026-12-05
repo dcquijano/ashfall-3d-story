@@ -1,21 +1,23 @@
 class_name Story
 extends RefCounted
-## 3-Act Dark-Fantasy Story Campaign: quests, NPC dialogue, interactive shrines, and lore tomes.
+## 6-Act Dark-Fantasy World Campaign: Crypt, Jungle Ruins, Desert Oasis,
+## Blighted Catacombs, Frostpeak Citadel, Hellfire Depths & Randomized Nightmare Expeditions.
 
 const ACTS: Array = [
 	{
 		"act": "ACT I",
 		"title": "Ashes of the Abbey",
 		"zone": "The Sunken Crypt",
+		"biome_idx": 0,
 		"intro_speaker": "Elder Rowan",
-		"intro_text": "The bells of Ashfall tolled at midnight, and the dead tore open their vaults. Beneath this sanctuary, Malgrath the Bone Lord gathers an army using two cursed Reliquaries. Shatter the Reliquaries to weaken his hold, then put the Bone Lord to rest.",
+		"intro_text": "The bells of Ashfall tolled at midnight, and the dead tore open their vaults. Beneath this walled town, Malgrath the Bone Lord gathers an army using two Cursed Reliquaries. Shatter both Reliquaries to weaken his hold, then put the Bone Lord to rest.",
 		"shrine_name": "Cursed Reliquary",
 		"shrine_verb": "Shattered",
 		"shrine_count": 2,
 		"shrine_color": Color(0.45, 0.85, 1.0),
 		"boss_goal": "Slay Malgrath, the Bone Lord",
 		"outro_speaker": "Elder Rowan",
-		"outro_text": "Malgrath's crown lies broken, yet the ash still falls. A rot bleeds upward from the Bonewood Catacombs below. Step through the rift — the plague's true architect awaits.",
+		"outro_text": "Malgrath's crown lies broken! Yet his ledger reveals a second Black Star shard fell deep within the Emerald Ruin Jungle to the south. Step through the waypoint rift — ancient vines now choke the temple where Xolthar awakens.",
 		"lore": [
 			"Chronicle I: When the Black Star split the spires of Ashfall, the dead did not sleep. First came the whispering from the ossuary; by dawn, the abbey doors burst inward.",
 			"Chronicle II: Malgrath was once High Warden of the Crypt. Sworn to guard the tomb, he drank from the Ashen Chalice and bound every fallen knight to his will.",
@@ -23,113 +25,193 @@ const ACTS: Array = [
 	},
 	{
 		"act": "ACT II",
+		"title": "Canopy of the Forgotten",
+		"zone": "Emerald Ruin Jungle",
+		"biome_idx": 1,
+		"intro_speaker": "Elder Rowan",
+		"intro_text": "Welcome to the Emerald Ruin Jungle — a sunken ziggurat swallowed by ancient canopy and venomous roots. Xolthar, the Verdant Maw, feeds upon two Overgrown Sun Idols hidden among the mossy pillars. Purify both Idols before confronting the Jungle Tyrant.",
+		"shrine_name": "Overgrown Sun Idol",
+		"shrine_verb": "Purified",
+		"shrine_count": 2,
+		"shrine_color": Color(0.32, 1.0, 0.56),
+		"boss_goal": "Slay Xolthar, the Verdant Maw",
+		"outro_speaker": "Elder Rowan",
+		"outro_text": "The jungle canopy breathes free once more! Beneath Xolthar's roots lay a gilded tablet pointing westward across the scorching dunes — toward the Sunscorch Desert Oasis and the tomb of Pharaoh Serek.",
+		"lore": [
+			"Chronicle III: The Emerald Druids carved Sun Idols from living jade to keep the jungle's primal beasts in harmony. Black Star ash twisted the vines into hungry serpents.",
+			"Chronicle IV: Explorers from Ashfall vanished beneath these giant banyans, leaving only mossy lanterns and half-buried relic chests.",
+		],
+	},
+	{
+		"act": "ACT III",
+		"title": "Sands of the Sunken Dynasty",
+		"zone": "Sunscorch Desert Oasis",
+		"biome_idx": 2,
+		"intro_speaker": "Elder Rowan",
+		"intro_text": "Heat shimmers across the golden flagstones of the Sunscorch Desert Oasis. Serek, the Sand Pharaoh, has raised his sandstone legions around two buried Solar Obelisks. Unseal both Obelisks to strip away his desert mirage and bring down the Pharaoh.",
+		"shrine_name": "Solar Obelisk",
+		"shrine_verb": "Unsealed",
+		"shrine_count": 2,
+		"shrine_color": Color(1.0, 0.82, 0.28),
+		"boss_goal": "Slay Serek, the Sand Pharaoh",
+		"outro_speaker": "Elder Rowan",
+		"outro_text": "Pharaoh Serek returns to dust! His funerary map uncovers a forgotten plague tunnel running straight beneath Ashfall's foundations — into the Bonewood Catacombs where Vorkha brews her rot.",
+		"lore": [
+			"Chronicle V: Five centuries ago, the Oasis Dynasty traded gold and spices with Ashfall's founders until a single night of crimson sand buried their palaces.",
+			"Chronicle VI: Serek swore an oath to the Black Star in exchange for eternal reign — leaving his oasis guarded by sun-bleached skeletons and gilded monoliths.",
+		],
+	},
+	{
+		"act": "ACT IV",
 		"title": "The Blighted Choir",
 		"zone": "Bonewood Catacombs",
+		"biome_idx": 3,
 		"intro_speaker": "Elder Rowan",
-		"intro_text": "The air here reeks of venom and rot. Vorkha the Plaguebringer feeds two Blighted Altars hidden in these catacombs. Cleanse both altars and cut down Vorkha before her corruption reaches the surface.",
+		"intro_text": "The air here reeks of venom and rot. Vorkha the Plaguebringer feeds two Blighted Altars hidden inside these Bonewood Catacombs. Cleanse both altars and cut down Vorkha before her corruption poisons Ashfall's wells.",
 		"shrine_name": "Blighted Altar",
 		"shrine_verb": "Cleansed",
 		"shrine_count": 2,
 		"shrine_color": Color(0.45, 1.0, 0.35),
 		"boss_goal": "Slay Vorkha, the Plaguebringer",
 		"outro_speaker": "Elder Rowan",
-		"outro_text": "The plague recedes, revealing the molten rift beneath the abbey foundations. Azmodrak, the Cinder Tyrant, stirs in the Hellfire Depths. Finish this descent, hero.",
+		"outro_text": "The plague recedes, revealing a frozen warp-gate carved in northern glacier stone. Skorvath, the Glacier King, guards the penultimate seal atop Frostpeak Citadel.",
 		"lore": [
-			"Chronicle III: The Abbey apothecaries tried to burn the blight with sacred oil, yet Vorkha turned their very herbs into living venom.",
-			"Chronicle IV: Deep below the roots, iron chains anchor a gateway of fire. Whoever breaks those anchors will strip the Cinder Tyrant of his shield.",
+			"Chronicle VII: The Abbey apothecaries tried to burn the blight with sacred oil, yet Vorkha turned their very herbs into living venom.",
+			"Chronicle VIII: Only a true champion armed with tempered steel and town blessings can break the Blighted Choir's hold.",
 		],
 	},
 	{
-		"act": "ACT III",
+		"act": "ACT V",
+		"title": "Crown of Eternal Winter",
+		"zone": "Frostpeak Citadel",
+		"biome_idx": 4,
+		"intro_speaker": "Elder Rowan",
+		"intro_text": "Bitter glacial winds howl through Frostpeak Citadel. Skorvath, the Glacier King, freezes time itself using two crystalline Glacier Shards embedded in these halls. Shatter both Shards and topple the Frozen Throne.",
+		"shrine_name": "Glacier Shard",
+		"shrine_verb": "Shattered",
+		"shrine_count": 2,
+		"shrine_color": Color(0.45, 0.92, 1.0),
+		"boss_goal": "Slay Skorvath, the Glacier King",
+		"outro_speaker": "Elder Rowan",
+		"outro_text": "The Glacier King cracks like winter ice! The final barrier melts away, exposing the molten rift beneath the world: the Hellfire Depths of Azmodrak, the Cinder Tyrant.",
+		"lore": [
+			"Chronicle IX: Frostpeak Citadel was built by northern wardens to seal away the Black Star's icy twin. When the mountain cracked, the fortress froze solid overnight.",
+			"Chronicle X: Blue aurora flame burns inside Skorvath's ice spires — cold enough to shatter ordinary steel.",
+		],
+	},
+	{
+		"act": "ACT VI",
 		"title": "Heart of the Ashfall",
 		"zone": "Hellfire Depths",
+		"biome_idx": 5,
 		"intro_speaker": "Elder Rowan",
-		"intro_text": "At last — the crucible of the Ashfall. Azmodrak draws infernal fury from two Abyssal Anchors forged into this cavern. Destroy the Anchors and strike down the Cinder Tyrant to seal the rift forever!",
+		"intro_text": "At last — the crucible of the Ashfall. Azmodrak draws infernal fury from two Abyssal Anchors forged into this volcanic cavern. Destroy the Anchors and strike down the Cinder Tyrant to seal the rift forever!",
 		"shrine_name": "Abyssal Anchor",
 		"shrine_verb": "Destroyed",
 		"shrine_count": 2,
 		"shrine_color": Color(1.0, 0.42, 0.15),
 		"boss_goal": "Slay Azmodrak, the Cinder Tyrant",
 		"outro_speaker": "Elder Rowan",
-		"outro_text": "The Cinder Tyrant falls! The sky above Ashfall clears for the first time in an age. Your legend is carved in stone — though deeper Nightmare Rift floors still beckon those who seek greater glory.",
+		"outro_text": "The Cinder Tyrant falls! From the Sunken Crypt to the Jungle, Desert, Catacombs, and Frostpeak, Sanctuary is free! Your legend is carved in stone — and randomized Nightmare Expeditions now await those seeking mythic glory.",
 		"lore": [
-			"Chronicle V: Azmodrak forged the Ashfall from a dying star's ember, swearing to reduce Sanctuary to cinders and bone.",
-			"Chronicle VI: Even should the Tyrant perish, echoes of hell endure in the endless Nightmare Depths beyond Floor III.",
+			"Chronicle XI: Azmodrak forged the Ashfall from a dying star's ember, swearing to reduce every realm to cinders and bone.",
+			"Chronicle XII: Even should the Tyrant perish, echoes of all six realms collide inside endless Nightmare Expeditions beyond Act VI.",
 		],
 	},
 ]
 
 
-static func get_act(floor_n: int) -> Dictionary:
-	if floor_n <= ACTS.size():
-		return ACTS[floor_n - 1]
+static func get_act(floor_n: int, biome_idx: int = -1) -> Dictionary:
+	if floor_n >= 1 and floor_n <= ACTS.size():
+		var act_d: Dictionary = ACTS[floor_n - 1]
+		if biome_idx < 0 or biome_idx == int(act_d["biome_idx"]):
+			return act_d
+	var ti: int = biome_idx if (biome_idx >= 0 and biome_idx < Data.THEMES.size()) else ((floor_n - 1) % Data.THEMES.size())
+	var th: Dictionary = Data.THEMES[ti]
+	var tier_n: int = maxi(1, floor_n - ACTS.size())
+	var label: String = "EXPEDITION · %s" % th.get("biome", "Dungeon").to_upper() if floor_n <= ACTS.size() else "NIGHTMARE %d" % tier_n
 	return {
-		"act": "NIGHTMARE %d" % (floor_n - 3),
-		"title": "Endless Torment",
-		"zone": Data.THEMES[(floor_n - 1) % Data.THEMES.size()]["name"],
+		"act": label,
+		"title": "Uncharted %s" % th.get("biome", "Realm"),
+		"zone": th["name"],
+		"biome_idx": ti,
 		"intro_speaker": "Elder Rowan",
-		"intro_text": "You step into Nightmare Tier %d. The darkness grows hungrier, the elites fiercer, and the relics far deadlier. Survive the floor and claim its spoils." % (floor_n - 3),
-		"shrine_name": "Torment Seal",
+		"intro_text": "You enter a randomized %s expedition in %s. Unseal both Ancient Seals to weaken %s and claim rare treasure from the depths." % [th.get("biome", "dungeon"), th["name"], th["boss"]],
+		"shrine_name": "Realm Seal",
 		"shrine_verb": "Broken",
 		"shrine_count": 2,
-		"shrine_color": Color(0.95, 0.35, 0.95),
-		"boss_goal": "Slay %s" % Data.THEMES[(floor_n - 1) % Data.THEMES.size()]["boss"],
+		"shrine_color": th["torch"],
+		"boss_goal": "Slay %s" % th["boss"],
 		"outro_speaker": "Elder Rowan",
-		"outro_text": "Another Nightmare Warden crushed. The rift opens deeper still.",
-		"lore": ["Echoes of the Ashfall linger in every stone."],
+		"outro_text": "The guardian of %s has fallen! Step through the rift or use your Waypoint to chart another random realm." % th["name"],
+		"lore": ["Ancient whispers echo across the stone walls of %s." % th["name"]],
 	}
 
 
 const NPC_STORY: Dictionary = {
 	"mayor": [
-		{"title": "Mayor Aldric's Charter · Act I", "text": "Three winters ago, Ashfall housed four hundred souls — masons, smiths, and pilgrims bound for the Abbey. When the Black Star tore the sky, the roads south collapsed in ash and Malgrath barred the crypt gates from within. Only these seven hearths still stand. Help us fund the town rebuild, shatter the Reliquaries, and give Ashfall a tomorrow."},
-		{"title": "Mayor Aldric's Charter · Act II", "text": "Your victory over Malgrath reopened the upper granaries, yet our wells now taste of green rot from the Bonewood Catacombs. Vorkha's blight threatens every child sheltering behind these timber walls. Take the town's decree, keep your blades sharp at Varek's smithy, and cleanse her altars."},
-		{"title": "Mayor Aldric's Charter · Act III", "text": "The floorboards of my Town Hall tremble every hour from the furnace beneath us. Azmodrak intends to drag the entire valley into his Hellfire Depths. Break his Abyssal Anchors and end the Cinder Tyrant — when dawn breaks, our scouts will finally march east toward the Sunken Cathedral and the Crown of the Black Star."},
-		{"title": "Mayor Aldric's Charter · Nightmare", "text": "Ashfall stands proud once more, rebuilt stone by stone by your coin and blood. Yet rumors reach my desk of darker realms beyond the rift — future expeditions await when you are ready, champion. Until then, may our town's prosperity fortify your blade."},
+		{"title": "Mayor Aldric · Act I (The Sunken Crypt)", "text": "Three winters ago, Ashfall housed four hundred souls. When the Black Star tore the sky, Malgrath barred the crypt gates from within. Help us rebuild our walled town, shatter his Reliquaries, and give Ashfall a tomorrow."},
+		{"title": "Mayor Aldric · Act II (Emerald Ruin Jungle)", "text": "Our scouts traced the southern trade road straight into the Emerald Ruin Jungle! Giant vines have swallowed the old temple bridges where Xolthar lurks. Stock up in town before plunging under the canopy."},
+		{"title": "Mayor Aldric · Act III (Sunscorch Desert Oasis)", "text": "Caravans from the Sunscorch Desert Oasis stopped arriving months ago. Serek the Sand Pharaoh has raised his sandstone legions around the Solar Obelisks — reopen the desert routes, champion!"},
+		{"title": "Mayor Aldric · Act IV (Bonewood Catacombs)", "text": "Our town wells taste of green rot from the Bonewood Catacombs below. Vorkha's blight threatens every family sheltering behind these walls. Cleanse her altars and bring peace back to our square."},
+		{"title": "Mayor Aldric · Act V (Frostpeak Citadel)", "text": "Frost creeps down from the northern ridge even at noon! Skorvath's glacial storm will freeze our granaries solid unless you shatter the Glacier Shards atop Frostpeak Citadel."},
+		{"title": "Mayor Aldric · Act VI (Hellfire Depths)", "text": "The floorboards of my Town Hall tremble from the molten furnace beneath us. Destroy Azmodrak's Abyssal Anchors and end the Cinder Tyrant — all six realms depend on your blade!"},
 	],
 	"varek": [
-		{"title": "Varek's Forge · Act I", "text": "I forged High Warden Malgrath's greatsword twenty winters ago, before he drank from the Ashen Chalice. Normal steel chips against his cursed ribs — let me temper your blade and reinforce your plate before you face him."},
-		{"title": "Varek's Forge · Act II", "text": "The Bonewood blight eats straight through untreated iron. Bring me your weapons and chestplate — I'll fold cold-quenched abbey silver into the edge so Vorkha's rot can't dull your strike."},
-		{"title": "Varek's Forge · Act III", "text": "Smell that sulfur? We're standing above Azmodrak's own crucible. Every dent in my anvil sings with hellfire heat — there's no finer furnace to temper a tyrant-slaying blade."},
-		{"title": "Varek's Forge · Nightmare", "text": "Beyond the Cinder Tyrant lies only hardened torment steel. Keep salvaging the scraps you pull from the rift, and I'll hammer your gear strong enough to break eternity."},
+		{"title": "Blacksmith Varek · Crypt Steel", "text": "I forged High Warden Malgrath's greatsword twenty winters ago. Normal iron chips against his cursed ribs — let me temper your blade and reinforce your armor."},
+		{"title": "Blacksmith Varek · Jungle Machetes", "text": "Thick jungle vines and emerald chitin dull an untempered edge in minutes. Bring me your weapon — I'll hone a keen bevel that slices clean through Xolthar's canopy beasts."},
+		{"title": "Blacksmith Varek · Desert Temper", "text": "Fine desert sand grinds into every plate joint! Let me oil your gauntlets and fold oasis brass into your steel before you cross swords with Pharaoh Serek."},
+		{"title": "Blacksmith Varek · Abbey Silver", "text": "The Bonewood blight eats straight through untreated iron. I'll fold cold-quenched abbey silver into your blade so Vorkha's venom slides harmlessly off."},
+		{"title": "Blacksmith Varek · Frost-Proof Forge", "text": "Glacial cold makes brittle steel snap like glass! I heat-treat every blade in dragon-coal so your weapon won't shatter against Skorvath's ice armor."},
+		{"title": "Blacksmith Varek · Crucible of Ashfall", "text": "Smell that sulfur? We're standing above Azmodrak's own furnace. There's no finer heat in the world to forge a tyrant-slaying legend!"},
 	],
 	"lyra": [
-		{"title": "Lyra's Visions · Act I", "text": "The two Cursed Reliquaries below are not mere chests — they are necromantic resonators anchoring Malgrath's soul to the Abbey. Shatter them and feel the threads snap in the dark."},
-		{"title": "Lyra's Visions · Act II", "text": "I read the venom in the mortar: Vorkha was once an Abbey cantor who sang prayers over the plague dead until her voice turned septic. Her Blighted Altars pulse to that same broken hymn."},
-		{"title": "Lyra's Visions · Act III", "text": "The Black Star that cracked the sky fell here first. Azmodrak bound its dying core with two Abyssal Anchors. Unmake them, and my relics will burn twice as bright against his hide."},
-		{"title": "Lyra's Visions · Nightmare", "text": "Time folds upon itself inside Nightmare Rifts. Swap your Season 16 build whenever the monsters adapt, and let me conjure forgotten legendaries from the ashes."},
+		{"title": "Mystic Lyra · Reliquary Echoes", "text": "The two Cursed Reliquaries below are necromantic resonators anchoring Malgrath's soul. Shatter them and feel the threads snap in the dark."},
+		{"title": "Mystic Lyra · Emerald Idols", "text": "I feel ancient solar magic humming beneath the jungle canopy. Purify both Overgrown Sun Idols and my mystic relics will surge with primal light."},
+		{"title": "Mystic Lyra · Desert Mirages", "text": "Pharaoh Serek hides his true power behind sandstone illusions bound to twin Solar Obelisks. Unseal them and reveal his gilded heart."},
+		{"title": "Mystic Lyra · Blighted Hymns", "text": "Vorkha was once an Abbey cantor whose hymns turned septic. Her Blighted Altars pulse to that broken melody — silence them both."},
+		{"title": "Mystic Lyra · Aurora Crystals", "text": "Frostpeak's Glacier Shards trap starlight inside solid ice. Shatter them and let the northern aurora empower your strikes."},
+		{"title": "Mystic Lyra · Heart of the Black Star", "text": "Azmodrak bound the Black Star's dying core with two Abyssal Anchors. Break them, and step into randomized Nightmare realms whenever you crave greater relics."},
 	],
 	"seraphina": [
-		{"title": "Seraphina's Apothecary · Act I", "text": "The crypt dust carries bone-fever that rots a warrior's lungs in hours. Drink my Ironblood or Savagery elixirs before you push into the ossuary — they'll keep your heart beating through Malgrath's chill."},
-		{"title": "Seraphina's Apothecary · Act II", "text": "Vorkha stole the Abbey's own herbarium to brew her green plague! I've distilled a counter-tincture in this cauldron. Keep your crimson flasks full — her catacombs show no mercy."},
-		{"title": "Seraphina's Apothecary · Act III", "text": "Brimstone ash blisters flesh and boils potions dry. I've thickened these elixirs with frost-moss from the upper abbey so your blood stays cool even in Azmodrak's furnace."},
-		{"title": "Seraphina's Apothecary · Nightmare", "text": "The deeper you descend, the deadlier the toxins. Return to my cauldron anytime your flasks run dry or your strength flags."},
+		{"title": "Alchemist Seraphina · Crypt Antidote", "text": "Crypt dust carries bone-fever. Drink my Ironblood or Savagery elixirs before stepping into Malgrath's vaults."},
+		{"title": "Alchemist Seraphina · Jungle Anti-Venom", "text": "The Emerald Jungle teems with spore-mist and viper sap! I've brewed fresh emerald tonics to keep your blood clean under the canopy."},
+		{"title": "Alchemist Seraphina · Oasis Cooling Draught", "text": "The Sunscorch Desert dries a warrior's throat in minutes. Fill your crimson flasks at my cauldron before marching into the golden ruins."},
+		{"title": "Alchemist Seraphina · Blight Counter-Tincture", "text": "Vorkha stole the Abbey's herbarium for her plague! My cauldron holds the counter-tincture — keep your flasks topped up."},
+		{"title": "Alchemist Seraphina · Frostfire Brew", "text": "One sip of my spiced ember-tonic keeps Frostpeak's chill out of your bones while you climb Skorvath's icy halls."},
+		{"title": "Alchemist Seraphina · Brimstone Elixir", "text": "Brimstone ash boils ordinary potions dry. I've infused these flasks with Frostpeak moss so they endure Azmodrak's inferno."},
 	],
 	"torin": [
-		{"title": "Torin's War Log · Act I", "text": "Twelve Abbey watchmen marched down these stairs when the midnight bell rang. Only I dragged myself back to the fire. Every skeleton you put down earns a bounty from our war chest — and my sellswords still hunger for vengeance."},
-		{"title": "Torin's War Log · Act II", "text": "My scouts mapped the Bonewood tunnels before the blight swallowed them. Flanking packs wait behind every pillar — hire a Sanctuary Sellsword to hold the line while you cleave through."},
-		{"title": "Torin's War Log · Act III", "text": "This is the final push, champion. Azmodrak's cultists guard the Abyssal Anchors in force. Claim every gold piece on the bounty board, gear up at my rack, and end the Ashfall!"},
-		{"title": "Torin's War Log · Nightmare", "text": "The garrison sings your name back in the surface camps. Keep stacking kills in the Nightmare Depths — the war chest never runs dry for a proven slayer."},
+		{"title": "Quartermaster Torin · Crypt Bounties", "text": "Twelve watchmen marched into the crypt when the midnight bell rang. Every skeleton you put down earns gold from our war chest."},
+		{"title": "Quartermaster Torin · Jungle Expedition", "text": "My rangers cleared a perimeter through the Emerald Jungle ruins — hire a Sanctuary Sellsword to guard your flank among the vines."},
+		{"title": "Quartermaster Torin · Desert Campaign", "text": "Sandstorms hide ambushes behind every sandstone obelisk! Claim your kill bounties and keep a sellsword shield beside you."},
+		{"title": "Quartermaster Torin · Catacomb Watch", "text": "Bonewood tunnels are tight and unforgiving. Gear up at my weapon rack and claim every coin on the bounty board."},
+		{"title": "Quartermaster Torin · Frostpeak Siege", "text": "Skorvath's ice-bound brutes hit like avalanches. Let my hardened sellswords take the first charge while you shatter his shards."},
+		{"title": "Quartermaster Torin · Final Assault", "text": "This is the final push, champion! Azmodrak's cultists guard the Abyssal Anchors in force — end the Ashfall once and for all!"},
 	],
 	"garrick": [
-		{"title": "Captain Garrick · Town Walls & Watchtowers", "text": "Look up at those four stone watchtowers and the iron portcullis gates — they're the only reason Ashfall wasn't wiped off the map the night Malgrath rose. My signal beacons still burn across the courtyard, and our cyan Town Waypoint can pull you straight home from the darkest crypt with a single word ([H])."},
-		{"title": "Captain Garrick · Bonewood Defense", "text": "Vorkha's plague crawlers tried climbing the west curtain wall at dawn. We poured burning pitch from the battlements and held the gatehouse. Use the Waypoint Plaza whenever you need to resupply or warp straight back to your dungeon portal."},
-		{"title": "Captain Garrick · Siege of Ashfall", "text": "The mortar in our watchtowers cracks every time Azmodrak's hammer strikes below, yet not a single sentinel has abandoned the wall. Sound my horn before you enter the Hellfire Depths — the whole garrison stands behind you!"},
-		{"title": "Captain Garrick · Eternal Watch", "text": "The Nightmare Rift tests every wall and watchman we have. Our Waypoint stone is tuned to every Act floor — jump wherever the fighting is fiercest, champion."},
+		{"title": "Captain Garrick · Town Walls & Waypoint", "text": "Our four stone watchtowers and patrolling guards hold Ashfall safe! Click any guard to switch them between Roving Patrol and Gate Standby, and use the Waypoint Plaza to warp to Jungle, Desert, Frostpeak, or any random realm."},
+		{"title": "Captain Garrick · Southern Jungle Gate", "text": "Our Waypoint stone just locked onto the Emerald Ruin Jungle! My sentinels watch the gate while you clear Xolthar's canopy temple."},
+		{"title": "Captain Garrick · Western Desert Route", "text": "Warm desert wind blows straight through the west portcullis now. Use [H] Town Portal anytime you need to retreat from Pharaoh Serek's sands."},
+		{"title": "Captain Garrick · Catacomb Perimeter", "text": "My guards doubled patrol loops along the curtain walls to keep Bonewood crawlers out of the plaza. Sound my horn before descending!"},
+		{"title": "Captain Garrick · Northern Frost Watch", "text": "We lit extra braziers atop all four watchtowers to melt Frostpeak's sleet. Jump back to town anytime via your blue portal."},
+		{"title": "Captain Garrick · Eternal Garrison", "text": "Whether you battle Azmodrak or roll a random Jungle, Desert, or Frost expedition at the Waypoint, Ashfall's watch stands with you!"},
 	],
 	"isolde": [
-		{"title": "Sister Isolde · Act I", "text": "Before the fall, this hearth was the Abbey's blessing font. Though darkness presses at the archway, the Light still answers here. Kneel at my font to mend your wounds for free before facing Malgrath."},
-		{"title": "Sister Isolde · Act II", "text": "Vorkha's Blighted Altars were once shrines of healing. When you cleanse them, the Light returns a sliver of warmth to these stones. Accept my Blessing of the Light to grow stronger with every foe vanquished."},
-		{"title": "Sister Isolde · Act III", "text": "Even at the threshold of Hellfire Depths, a single candle refuses to go out. Let me sanctify your soul and record your journey before you confront the Cinder Tyrant."},
-		{"title": "Sister Isolde · Nightmare", "text": "May the Light walk beside you through the endless Nightmare. Whenever you bleed or grow weary, this hearth will always restore you."},
+		{"title": "Sister Isolde · Sanctuary Blessing", "text": "Before the fall, this hearth was the Abbey's blessing font. Kneel here anytime for free healing and light before facing Malgrath."},
+		{"title": "Sister Isolde · Light Under the Canopy", "text": "Even beneath the thickest jungle boughs, golden sunbeams pierce the shade. Take my Blessing of the Light into the Emerald Ruins."},
+		{"title": "Sister Isolde · Oasis Grace", "text": "Water and light are twin mercies in the Sunscorch Desert. Rest at my font before unsealing the Solar Obelisks."},
+		{"title": "Sister Isolde · Purifying Flame", "text": "When you cleanse Vorkha's Blighted Altars, warmth returns to these stones. May the Light shield your spirit."},
+		{"title": "Sister Isolde · Warmth in Winter", "text": "Frostpeak's ice cannot extinguish a faithful flame. Receive my blessing before confronting the Glacier King."},
+		{"title": "Sister Isolde · Dawn Over Ashfall", "text": "Even at the threshold of Hellfire Depths, a single candle refuses to go out. Let me sanctify your soul before the final battle."},
 	],
 }
 
 
-static func npc_lore(role: String, floor_n: int) -> Dictionary:
-	var act_idx: int = clampi(floor_n - 1, 0, 3)
+static func npc_lore(role: String, floor_n: int, biome_idx: int = -1) -> Dictionary:
+	var act_idx: int = clampi((biome_idx if biome_idx >= 0 else (floor_n - 1)) % 6, 0, 5)
 	if role == "rowan":
-		var act: Dictionary = get_act(floor_n)
+		var act: Dictionary = get_act(floor_n, biome_idx)
 		return {"speaker": "Elder Rowan", "title": "%s — %s" % [act["act"], act["title"]], "text": act["intro_text"]}
 	var arr: Array = NPC_STORY.get(role, [])
 	if arr.is_empty():

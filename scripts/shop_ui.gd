@@ -73,7 +73,8 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _open_story_lore() -> void:
-	var lore: Dictionary = Story.npc_lore(mode, game.floor_n)
+	var b_idx: int = game.dungeon.theme_idx if game.dungeon != null else -1
+	var lore: Dictionary = Story.npc_lore(mode, game.floor_n, b_idx)
 	visible = false
 	if not lore.is_empty():
 		game.open_dialogue(lore["speaker"], lore["title"], lore["text"], game.player.cls_id)

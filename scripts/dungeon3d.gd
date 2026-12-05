@@ -218,10 +218,16 @@ func _connect(a: int, b: int) -> void:
 	_carve_corr(x, y)
 
 
-func generate(floor_n: int) -> void:
+func generate(floor_n: int, biome_override: int = -1) -> void:
 	Art.ensure_loaded()
 	floor_num = floor_n
-	theme_idx = (floor_n - 1) % Data.THEMES.size()
+	if biome_override >= 0 and biome_override < Data.THEMES.size():
+		theme_idx = biome_override
+	elif floor_n <= Data.THEMES.size():
+		theme_idx = (floor_n - 1) % Data.THEMES.size()
+	else:
+		# Nightmare / endless expeditions roll a random biome (Jungle, Desert, Frost, Crypt, Catacombs, Hellfire)
+		theme_idx = randi() % Data.THEMES.size()
 	theme = Data.THEMES[theme_idx]
 	for c in get_children():
 		c.queue_free()
@@ -355,7 +361,7 @@ func _build_3d_geometry() -> void:
 			wmat.normal_scale = 1.9
 		wmat.uv1_triplanar = true
 		wmat.uv1_scale = Vector3(0.32, 0.32, 0.32)
-	var tint: Color = Color(0.88, 0.86, 0.85) if theme_idx == 0 else (Color(0.72, 0.84, 0.68) if theme_idx == 1 else Color(0.95, 0.64, 0.54))
+	var tint: Color = theme.get("wall_tint", Color(0.88, 0.86, 0.85))
 	wmat.albedo_color = tint
 	wmat.roughness = 0.82
 	wmat.metallic = 0.06
@@ -417,6 +423,138 @@ func _build_3d_geometry() -> void:
 			b.position = spots[k]
 			add_child(b)
 			_braziers.append(b)
+	_build_biome_scenery()
+
+
+func _build_biome_scenery() -> void:
+	## Populates dungeon rooms (excluding Room 0 Town) with authentic 3D biome landmarks:
+	## Jungle Canopy Trees & Moss Monoliths, Desert Obelisks & Date Palms, Frostpeak Ice Crystals,
+	## Hellfire Molten Spires, Catacomb Roots, and Crypt Gothic Columns.
+	var bid: String = String(theme.get("id", "crypt"))
+	var sc_root := Node3D.new()
+	add_child(sc_root)
+
+	var bark_m := _tmat(Color(0.24, 0.16, 0.10), 0.04, 0.92)
+	var leaf_m := _tmat(Color(0.11, 0.36, 0.14), 0.04, 0.82)
+	var leaf_hi := _tmat(Color(0.18, 0.48, 0.18), 0.04, 0.78)
+	var sand_m := _tmat(Color(0.76, 0.60, 0.34), 0.06, 0.84)
+	var gold_m := _tmat(Color(0.92, 0.74, 0.28), 0.86, 0.28)
+	var ice_m := _tmat(Color(0.45, 0.84, 1.0, 0.88), 0.22, 0.14, Color(0.28, 0.76, 1.0), 1.45)
+	ice_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var lava_m := _tmat(Color(0.18, 0.12, 0.12), 0.18, 0.86, Color(1.0, 0.32, 0.08), 1.35)
+	var moss_st := _tmat(Color(0.24, 0.34, 0.24), 0.06, 0.88)
+	var crypt_st := _tmat(Color(0.28, 0.28, 0.33), 0.08, 0.86)
+
+	var _cyl_s := func(rt: float, rb: float, h: float, segs: int = 8) -> CylinderMesh:
+		var c := CylinderMesh.new()
+		c.top_radius = rt; c.bottom_radius = rb; c.height = h; c.radial_segments = segs
+		return c
+	var _sph_s := func(r: float) -> SphereMesh:
+		var s := SphereMesh.new()
+		s.radius = r; s.height = r * 2.0; s.radial_segments = 10; s.rings = 5
+		return s
+
+	for i in range(1, rooms.size()):
+		var r: Rect2i = rooms[i]
+		# Place 2-3 biome landmarks near room edges (clear of center combat space & doors)
+		var anchors: Array = [
+			Vector3((r.position.x + 1.3) * TILE, 0.0, (r.position.y + r.size.y * 0.5) * TILE),
+			Vector3((r.end.x - 1.3) * TILE, 0.0, (r.position.y + r.size.y * 0.5) * TILE),
+			Vector3((r.position.x + r.size.x * 0.5) * TILE, 0.0, (r.position.y + 1.3) * TILE),
+		]
+		anchors.shuffle()
+		var cnt: int = 2 if i != boss_room else 3
+		for k in mini(cnt, anchors.size()):
+			var pos: Vector3 = anchors[k]
+			if not can_stand(pos, 0.8):
+				continue
+			var prop := Node3D.new()
+			prop.position = pos
+			prop.rotation.y = randf() * TAU
+			sc_root.add_child(prop)
+			match bid:
+				"jungle":
+					if k % 2 == 0:
+						# Ancient Jungle Banyan Tree with layered emerald foliage canopy
+						var trunk := MeshInstance3D.new()
+						trunk.mesh = _cyl_s.call(0.24, 0.42, 3.6, 8)
+						trunk.position.y = 1.8
+						trunk.material_override = bark_m
+						trunk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(trunk)
+						for ci in [[Vector3(0, 3.8, 0), 1.55, leaf_m], [Vector3(0.7, 3.3, 0.4), 1.05, leaf_hi], [Vector3(-0.65, 3.4, -0.35), 1.1, leaf_m]]:
+							var cr := MeshInstance3D.new()
+							cr.mesh = _sph_s.call(float(ci[1]))
+							cr.scale = Vector3(1.15, 0.58, 1.15)
+							cr.position = ci[0]
+							cr.material_override = ci[2]
+							cr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+							prop.add_child(cr)
+					else:
+						# Moss-covered Mayan temple ruin pillar + fern tuft
+						_tbox(prop, Vector3(0.85, 2.2, 0.85), moss_st, Vector3(0, 1.1, 0))
+						_tbox(prop, Vector3(1.05, 0.24, 1.05), moss_st, Vector3(0, 2.25, 0))
+						var fern := MeshInstance3D.new()
+						fern.mesh = _sph_s.call(0.62)
+						fern.scale = Vector3(1.2, 0.42, 1.2)
+						fern.position = Vector3(0, 2.48, 0)
+						fern.material_override = leaf_hi
+						fern.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(fern)
+				"desert":
+					if k % 2 == 0:
+						# Golden Sandstone Pharaoh Obelisk with gilded pyramid cap
+						var ob := MeshInstance3D.new()
+						ob.mesh = _cyl_s.call(0.26, 0.52, 3.4, 4)
+						ob.position.y = 1.7
+						ob.material_override = sand_m
+						ob.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(ob)
+						var cap := MeshInstance3D.new()
+						cap.mesh = _cyl_s.call(0.01, 0.28, 0.65, 4)
+						cap.position.y = 3.72
+						cap.material_override = gold_m
+						cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(cap)
+					else:
+						# Desert Oasis Date Palm with curved trunk & fanning palm fronds
+						var ptk := MeshInstance3D.new()
+						ptk.mesh = _cyl_s.call(0.16, 0.26, 3.5, 7)
+						ptk.position = Vector3(0, 1.72, 0)
+						ptk.rotation.z = 0.14
+						ptk.material_override = bark_m
+						ptk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(ptk)
+						for fi in 6:
+							var fa: float = TAU * float(fi) / 6.0
+							_tbox(prop, Vector3(0.32, 0.08, 1.55), leaf_hi, Vector3(-0.24 + sin(fa) * 0.72, 3.35, cos(fa) * 0.72), Vector3(0.38, fa, 0))
+				"frost":
+					# Faceted Glacial Ice Crystal Spire Cluster
+					for sp_i in [[Vector3(0, 1.5, 0), 0.36, 3.0, Vector3(0.08, 0, 0.06)], [Vector3(0.36, 0.95, 0.18), 0.22, 1.9, Vector3(-0.22, 0.4, -0.24)], [Vector3(-0.32, 0.85, -0.22), 0.2, 1.7, Vector3(0.24, -0.5, 0.2)]]:
+						var cr := MeshInstance3D.new()
+						cr.mesh = _cyl_s.call(0.02, float(sp_i[1]), float(sp_i[2]), 6)
+						cr.position = sp_i[0]
+						cr.rotation = sp_i[3]
+						cr.material_override = ice_m
+						cr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(cr)
+				"hell":
+					# Jagged Molten Obsidian Lava Spire
+					var ls := MeshInstance3D.new()
+					ls.mesh = _cyl_s.call(0.04, 0.48, 3.1, 6)
+					ls.position.y = 1.55
+					ls.material_override = lava_m
+					ls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(ls)
+				_:
+					# Gothic Broken Ruin Column (Crypt & Catacombs)
+					var col := MeshInstance3D.new()
+					col.mesh = _cyl_s.call(0.32, 0.36, randf_range(1.6, 2.7), 8)
+					col.position.y = 1.1
+					col.material_override = moss_st if bid == "catacombs" else crypt_st
+					col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(col)
+					_tbox(prop, Vector3(0.9, 0.22, 0.9), moss_st if bid == "catacombs" else crypt_st, Vector3(0, 0.11, 0))
 
 
 func _tmat(c: Color, met: float = 0.08, rough: float = 0.84, em: Color = Color.BLACK, eme: float = 0.0) -> StandardMaterial3D:

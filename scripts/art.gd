@@ -27,6 +27,15 @@ const SKILL_ICON_MAP: Dictionary = {
 	"holy_strike": "sk_holy_lance", "retribution": "sk_shield", "divine_lance": "sk_holy_lance", "consecration": "sk_apocalypse", "aegis_charge": "sk_shield", "zeal": "sk_holy_lance",
 	"thrash": "sk_feathers", "quill_volley": "sk_feathers", "evade_storm": "sk_feathers", "pestilent_swarm": "sk_demon_summon", "payback": "sk_bear_claw", "gorilla_guard": "sk_shield",
 	"reap": "sk_scythe_blood", "bone_splinters": "sk_arrows", "raise_skeleton": "sk_demon_summon", "bone_spear": "sk_holy_lance", "corpse_explosion": "sk_apocalypse", "blood_mist": "sk_scythe_blood",
+	# 16 New Selectable Class Skills
+	"meteor_shower": "sk_fireball", "chain_lightning": "sk_lightning_orb",
+	"shadow_trap": "sk_apocalypse", "rain_of_arrows": "sk_arrows",
+	"cataclysm": "sk_storm", "hurricane": "sk_frost_nova",
+	"hellfire_rain": "sk_apocalypse", "soul_nova": "sk_demon_summon",
+	"heavens_fury": "sk_holy_lance", "blessed_hammer": "sk_shield",
+	"jaguar_rush": "sk_bear_claw", "vortex_strike": "sk_feathers",
+	"blight_storm": "sk_apocalypse", "blood_wave": "sk_scythe_blood",
+	"hammer_ancients": "sk_boulder", "iron_maelstrom": "sk_axe",
 }
 
 
@@ -73,7 +82,10 @@ static func ensure_loaded() -> void:
 	studio_logo = _load_tex("res://assets/branding/studio_logo.png")
 	floors = [
 		_make_canvas_tex("res://assets/textures/floor_crypt.png", "res://assets/textures/floor_crypt_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_jungle.png", "res://assets/textures/floor_jungle_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_desert.png", "res://assets/textures/floor_desert_n.png"),
 		_make_canvas_tex("res://assets/textures/floor_catacombs.png", "res://assets/textures/floor_catacombs_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_frost.png", "res://assets/textures/floor_frost_n.png"),
 		_make_canvas_tex("res://assets/textures/floor_hell.png", "res://assets/textures/floor_hell_n.png"),
 	]
 	wall_tex = _make_canvas_tex("res://assets/textures/wall_stone.png", "res://assets/textures/wall_stone_n.png")

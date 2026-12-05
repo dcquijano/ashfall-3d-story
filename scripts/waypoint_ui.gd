@@ -1,18 +1,21 @@
 class_name WaypointUI
 extends Control
-## Diablo-style Ashfall Waypoint Fast-Travel & Act Teleportation Network.
-## Lets players teleport to Ashfall Walled Town, their active Return Portal, floor Shrines,
-## Boss Chamber threshold, or jump directly between Acts I, II, III, and Nightmare Tiers.
+## Diablo-style Ashfall Waypoint Fast-Travel & 6-Biome World Expedition Network.
+## Lets players teleport inside the current map, jump to any of the 6 Campaign Biomes
+## (Crypt, Jungle Ruins, Desert Oasis, Catacombs, Frostpeak Citadel, Hellfire Depths),
+## or roll a Random Biome Expedition on demand.
 
 var game
-var hover_row: int = -1
-var entries: Array = []
+var hover_left: int = -1
+var hover_right: int = -1
+var left_entries: Array = []
+var right_entries: Array = []
 
-const PANEL := Vector2(640, 520)
-const IRON_DARK := Color(0.048, 0.044, 0.062, 0.98)
+const PANEL := Vector2(860, 560)
+const IRON_DARK := Color(0.045, 0.042, 0.058, 0.98)
 const GOLD_DIM := Color(0.48, 0.38, 0.22, 0.94)
-const GOLD_HI := Color(0.88, 0.74, 0.44, 0.98)
-const CYAN_WP := Color(0.35, 0.88, 1.0, 0.98)
+const GOLD_HI := Color(0.90, 0.76, 0.44, 0.98)
+const CYAN_WP := Color(0.35, 0.90, 1.0, 0.98)
 
 
 func _ready() -> void:
@@ -34,6 +37,12 @@ func open() -> void:
 		game.settings_ui.visible = false
 	if game.creator_ui != null:
 		game.creator_ui.visible = false
+	if game.stats_ui != null:
+		game.stats_ui.visible = false
+	if game.skills_ui != null:
+		game.skills_ui.visible = false
+	if game.has_method("stop_player_move"):
+		game.stop_player_move()
 	game.sfx.play("click")
 	queue_redraw()
 
@@ -50,22 +59,23 @@ func _center() -> void:
 
 
 func _rebuild_entries() -> void:
-	entries.clear()
+	left_entries.clear()
+	right_entries.clear()
 	if game == null or game.dungeon == null:
 		return
 	var wp_pos: Vector3 = game.town_waypoint_pos()
-	entries.append({
-		"title": "Ashfall Walled Town · Central Waypoint",
-		"sub": "Safe Hub · 8 NPCs, Watchtowers, Mayor, Forge & Healer",
+	left_entries.append({
+		"title": "Ashfall Walled Town · Waypoint",
+		"sub": "Safe Hub · 8 NPCs, Guards, Mayor, Forge & Healer",
 		"tag": "TOWN",
 		"col": CYAN_WP,
 		"kind": "pos",
 		"pos": wp_pos + Vector3(0, 0, 1.8),
 	})
 	if game.dungeon_portal != null and is_instance_valid(game.dungeon_portal):
-		entries.append({
-			"title": "Return Portal · Active Dungeon Location",
-			"sub": "Warp straight back to where you opened your Town Portal",
+		left_entries.append({
+			"title": "Return Portal · Dungeon Spot",
+			"sub": "Warp straight back to your open Town Portal",
 			"tag": "RETURN",
 			"col": Color(0.45, 0.96, 0.82),
 			"kind": "pos",
@@ -74,10 +84,10 @@ func _rebuild_entries() -> void:
 	for i in game.shrines.size():
 		var sh = game.shrines[i]
 		if is_instance_valid(sh):
-			var st: String = "Completed" if sh.activated else "Active Objective"
-			entries.append({
+			var st: String = "Done" if sh.activated else "Active"
+			left_entries.append({
 				"title": "%s #%d (%s)" % [sh.shrine_name, i + 1, st],
-				"sub": "Fast-travel near %s in %s" % [sh.shrine_name, game.cur_act.get("zone", "Dungeon")],
+				"sub": "Warp near objective in %s" % game.cur_act.get("zone", "Dungeon"),
 				"tag": "SHRINE",
 				"col": sh.color,
 				"kind": "pos",
@@ -86,40 +96,57 @@ func _rebuild_entries() -> void:
 	if game.dungeon.rooms.size() > game.dungeon.boss_room:
 		var bc: Vector3 = game.dungeon.room_center_3d(game.dungeon.boss_room)
 		var b_near: Vector3 = game.dungeon.ray_clip(bc, bc + Vector3(0, 0, 4.2), 0.7)
-		entries.append({
-			"title": "Boss Lair · %s" % game.dungeon.theme.get("boss", "Floor Boss"),
+		left_entries.append({
+			"title": "Boss Lair · %s" % game.dungeon.theme.get("boss", "Boss"),
 			"sub": "Teleport directly to the Act Boss chamber",
 			"tag": "BOSS",
 			"col": Color(1.0, 0.42, 0.24),
 			"kind": "pos",
 			"pos": b_near,
 		})
-	# Fast-Travel between Campaign Acts
+	left_entries.append({
+		"title": "Roll Random Biome Map!",
+		"sub": "Generate a brand-new Jungle, Desert, Frost or Crypt realm",
+		"tag": "RANDOM",
+		"col": Color(0.98, 0.78, 0.28),
+		"kind": "random_biome",
+	})
+
+	# Right Column: All 6 Story Biomes + Nightmare Rift
 	var act_list: Array = [
-		[1, "Act I · The Sunken Crypt", "Malgrath, the Bone Lord · Area Lv 1", Color(0.76, 0.84, 1.0)],
-		[2, "Act II · Bonewood Catacombs", "Vorkha, the Plaguebringer · Area Lv 3", Color(0.48, 0.95, 0.48)],
-		[3, "Act III · Hellfire Depths", "Azmodrak, the Cinder Tyrant · Area Lv 5", Color(1.0, 0.48, 0.24)],
-		[4, "Nightmare Rift · Floor IV", "Endless Torment · High-Level Loot", Color(0.88, 0.45, 1.0)],
+		[1, 0, "Act I · The Sunken Crypt", "Gothic Crypt · Malgrath, the Bone Lord", Color(0.76, 0.84, 1.0)],
+		[2, 1, "Act II · Emerald Ruin Jungle", "Jungle Ruins · Xolthar, the Verdant Maw", Color(0.36, 0.96, 0.56)],
+		[3, 2, "Act III · Sunscorch Desert Oasis", "Desert Ruins · Serek, the Sand Pharaoh", Color(1.0, 0.82, 0.34)],
+		[4, 3, "Act IV · Bonewood Catacombs", "Blighted Vault · Vorkha, the Plaguebringer", Color(0.54, 0.96, 0.44)],
+		[5, 4, "Act V · Frostpeak Citadel", "Glacier Fortress · Skorvath, Glacier King", Color(0.46, 0.90, 1.0)],
+		[6, 5, "Act VI · Hellfire Depths", "Volcanic Rift · Azmodrak, Cinder Tyrant", Color(1.0, 0.46, 0.24)],
+		[7, -1, "Nightmare Expedition · Random", "Endless High-Loot Random Biome Rift", Color(0.88, 0.46, 1.0)],
 	]
 	for a in act_list:
 		var fn: int = int(a[0])
-		var cur_tag: String = "CURRENT" if game.floor_n == fn else "ACT %d" % fn
-		entries.append({
-			"title": a[1],
-			"sub": a[2],
-			"tag": cur_tag,
-			"col": a[3],
+		var bi: int = int(a[1])
+		var is_cur: bool = (game.floor_n == fn and (bi < 0 or game.dungeon.theme_idx == bi))
+		right_entries.append({
+			"title": a[2],
+			"sub": a[3],
+			"tag": "HERE" if is_cur else ("ACT %d" % fn if fn <= 6 else "RIFT"),
+			"col": a[4],
 			"kind": "floor",
 			"floor_n": fn,
+			"biome_idx": bi,
 		})
 
 
-func _row_rect(i: int) -> Rect2:
-	return Rect2(26.0, 108.0 + i * 40.0, PANEL.x - 52.0, 35.0)
+func _left_rect(i: int) -> Rect2:
+	return Rect2(24.0, 134.0 + i * 52.0, 394.0, 44.0)
+
+
+func _right_rect(i: int) -> Rect2:
+	return Rect2(442.0, 134.0 + i * 52.0, 394.0, 44.0)
 
 
 func _close_rect() -> Rect2:
-	return Rect2(PANEL.x * 0.5 - 110.0, PANEL.y - 48.0, 220.0, 34.0)
+	return Rect2(PANEL.x * 0.5 - 115.0, PANEL.y - 46.0, 230.0, 34.0)
 
 
 func _process(_delta: float) -> void:
@@ -132,24 +159,35 @@ func _gui_input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if event is InputEventMouseMotion:
-		hover_row = -1
-		for i in mini(9, entries.size()):
-			if _row_rect(i).has_point(event.position):
-				hover_row = i
+		hover_left = -1
+		hover_right = -1
+		for i in mini(7, left_entries.size()):
+			if _left_rect(i).has_point(event.position):
+				hover_left = i
+		for i in mini(7, right_entries.size()):
+			if _right_rect(i).has_point(event.position):
+				hover_right = i
 		queue_redraw()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if _close_rect().has_point(event.position):
 			close()
 			accept_event()
 			return
-		for i in mini(9, entries.size()):
-			if _row_rect(i).has_point(event.position):
-				var e: Dictionary = entries[i]
+		for i in mini(7, left_entries.size()):
+			if _left_rect(i).has_point(event.position):
+				var e: Dictionary = left_entries[i]
 				close()
 				if e["kind"] == "pos":
 					game.teleport_player_to(e["pos"], e["title"])
-				elif e["kind"] == "floor":
-					game.warp_to_floor(int(e["floor_n"]))
+				elif e["kind"] == "random_biome":
+					game.warp_random_biome()
+				accept_event()
+				return
+		for i in mini(7, right_entries.size()):
+			if _right_rect(i).has_point(event.position):
+				var e2: Dictionary = right_entries[i]
+				close()
+				game.warp_to_floor(int(e2["floor_n"]), int(e2["biome_idx"]))
 				accept_event()
 				return
 
@@ -162,38 +200,44 @@ func _t(pos: Vector2, s: String, sz: int, col: Color, align: int = HORIZONTAL_AL
 	draw_string(f, pos, s, align, w, sz, col)
 
 
+func _draw_row(r: Rect2, e: Dictionary, hov: bool) -> void:
+	var col: Color = e["col"]
+	draw_rect(r, Color(0.14, 0.17, 0.22, 0.96) if hov else Color(0.07, 0.072, 0.098, 0.94))
+	draw_rect(Rect2(r.position, Vector2(5.0, r.size.y)), col)
+	draw_rect(r, col if hov else Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, 0.65), false, 1.8 if hov else 1.2)
+	_t(r.position + Vector2(14, 18), e["title"], 13, Color(1, 0.98, 0.92) if hov else col.lightened(0.18), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 86, true)
+	_t(r.position + Vector2(14, 34), e["sub"], 10, Color(0.76, 0.78, 0.82), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 86)
+	var tr := Rect2(r.end.x - 70.0, r.position.y + 11.0, 62.0, 22.0)
+	draw_rect(tr, Color(0.04, 0.05, 0.07, 0.94))
+	draw_rect(tr, col, false, 1.1)
+	_t(tr.position + Vector2(0, 15), e["tag"], 10, col, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, true)
+
+
 func _draw() -> void:
 	if not visible:
 		return
 	var mp: Vector2 = get_local_mouse_position()
 	draw_rect(Rect2(Vector2.ZERO, PANEL), IRON_DARK)
-	draw_rect(Rect2(0, 0, PANEL.x, 96), Color(0.06, 0.08, 0.11, 0.94))
+	draw_rect(Rect2(0, 0, PANEL.x, 96), Color(0.06, 0.08, 0.11, 0.96))
 	draw_rect(Rect2(0, 0, PANEL.x, 3), CYAN_WP)
 	draw_rect(Rect2(Vector2.ZERO, PANEL), GOLD_HI, false, 2.4)
-	draw_rect(Rect2(6, 6, PANEL.x - 12, PANEL.y - 12), Color(CYAN_WP.r, CYAN_WP.g, CYAN_WP.b, 0.25), false, 1.0)
+	draw_rect(Rect2(6, 6, PANEL.x - 12, PANEL.y - 12), Color(CYAN_WP.r, CYAN_WP.g, CYAN_WP.b, 0.24), false, 1.0)
 	draw_line(Vector2(18, 96), Vector2(PANEL.x - 18, 96), GOLD_DIM, 1.4)
 
-	_t(Vector2(0, 38), "ASHFALL WAYPOINT TELEPORT", 26, CYAN_WP, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, false, true)
-	_t(Vector2(0, 62), "Select any destination to warp instantly  ·  Press [H] in the dungeon for Town Portal", 12, Color(0.84, 0.86, 0.9), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x)
-	_t(Vector2(0, 82), "Current Location: Floor %d · %s" % [game.floor_n, game.cur_act.get("zone", "Sanctuary")], 12, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, true)
+	_t(Vector2(0, 38), "ASHFALL WORLD WAYPOINT & REALM MAP", 26, CYAN_WP, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, false, true)
+	_t(Vector2(0, 62), "Warp across Jungle Ruins, Desert Oasis, Frostpeak Citadel, Crypt, Catacombs & Hellfire — or roll a Random Map!", 12, Color(0.84, 0.86, 0.9), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x)
+	_t(Vector2(0, 82), "Current Realm: Floor %d · %s (%s)" % [game.floor_n, game.cur_act.get("zone", "Sanctuary"), game.dungeon.theme.get("biome", "Dungeon")], 12, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, true)
 
-	for i in mini(9, entries.size()):
-		var e: Dictionary = entries[i]
-		var r: Rect2 = _row_rect(i)
-		var hov: bool = hover_row == i
-		var col: Color = e["col"]
-		draw_rect(r, Color(0.14, 0.17, 0.22, 0.96) if hov else Color(0.07, 0.075, 0.1, 0.92))
-		draw_rect(Rect2(r.position, Vector2(5.0, r.size.y)), col)
-		draw_rect(r, col if hov else Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, 0.65), false, 1.6 if hov else 1.2)
-		_t(r.position + Vector2(14, 15), e["title"], 13, Color(1, 0.98, 0.92) if hov else col.lightened(0.18), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
-		_t(r.position + Vector2(14, 29), e["sub"], 10, Color(0.76, 0.78, 0.8))
-		var tr := Rect2(r.end.x - 76.0, r.position.y + 7.0, 66.0, 20.0)
-		draw_rect(tr, Color(0.04, 0.05, 0.07, 0.92))
-		draw_rect(tr, col, false, 1.1)
-		_t(tr.position + Vector2(0, 14), e["tag"], 10, col, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, true)
+	_t(Vector2(26, 122), "LOCAL FAST-TRAVEL & RANDOMIZER", 12, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+	_t(Vector2(444, 122), "6 CAMPAIGN BIOMES & NIGHTMARE RIFTS", 12, CYAN_WP, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+
+	for i in mini(7, left_entries.size()):
+		_draw_row(_left_rect(i), left_entries[i], hover_left == i)
+	for i in mini(7, right_entries.size()):
+		_draw_row(_right_rect(i), right_entries[i], hover_right == i)
 
 	var cr: Rect2 = _close_rect()
 	var ch: bool = cr.has_point(mp)
 	draw_rect(cr, Color(0.18, 0.14, 0.2, 0.96) if ch else Color(0.08, 0.07, 0.1, 0.92))
-	draw_rect(cr, GOLD_HI if ch else GOLD_DIM, false, 1.5)
+	draw_rect(cr, GOLD_HI if ch else GOLD_DIM, false, 1.6)
 	_t(cr.position + Vector2(0, 22), "Close Waypoint Map [ESC]", 13, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, cr.size.x, true)

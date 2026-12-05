@@ -9,30 +9,30 @@ const RARITY_NAMES: Array = ["Common", "Magic", "Rare", "Legendary"]
 const RARITY_COLORS: Array = [Color(0.8, 0.8, 0.8), Color(0.4, 0.6, 1.0), Color(1.0, 0.86, 0.28), Color(1.0, 0.5, 0.12)]
 
 const BASE_NAMES: Dictionary = {
-	"weapon": ["Rusted Blade", "Worn Axe", "Gnarled Staff", "Short Bow", "Bone Scythe", "Holy Flail", "Spirit Glaive", "Abyssal Focus"],
-	"helm": ["Dented Helm", "Leather Cap", "Cracked Coif", "Horned Mask"],
-	"chest": ["Tattered Tunic", "Studded Vest", "Chain Hauberk", "Aegis Plate"],
-	"boots": ["Worn Boots", "Scuffed Greaves", "Leather Treads"],
-	"ring": ["Tarnished Ring", "Bone Band", "Iron Loop"],
-	"amulet": ["Cracked Charm", "Bone Pendant", "Dull Amulet"],
+	"weapon": ["Runeblade", "Greatsword", "Obsidian Waraxe", "Archmage Staff", "Recurve Warbow", "Bone Scythe", "Dawn Flail", "Emerald Glaive", "Abyssal Focus", "Twin Daggers"],
+	"helm": ["Dented Helm", "Knight Sallet", "Cracked Coif", "Horned Mask", "Iron Crown"],
+	"chest": ["Tattered Tunic", "Studded Vest", "Chain Hauberk", "Aegis Plate", "Obsidian Cuirass"],
+	"boots": ["Worn Boots", "Plated Greaves", "Leather Treads", "Strider Sabatons"],
+	"ring": ["Signet Ring", "Ruby Band", "Sapphire Loop", "Sunstone Ring", "Emerald Coil", "Obsidian Signet", "Bone Band"],
+	"amulet": ["Runed Amulet", "Silver Pendant", "Emerald Talisman", "Scarab Charm", "Sapphire Medallion", "Cinder Locket", "Bone Idol"],
 }
-const MAGIC_PREFIX: Array = ["Sturdy", "Keen", "Hardened", "Fine", "Savage", "Blessed", "Wicked", "Sharp"]
-const RARE_A: Array = ["Grim", "Dread", "Soul", "Bone", "Plague", "Night", "Blood", "Ashen", "Void", "Cinder"]
+const MAGIC_PREFIX: Array = ["Sturdy", "Keen", "Hardened", "Fine", "Savage", "Blessed", "Wicked", "Sharp", "Solar", "Glacial", "Emerald", "Arcane"]
+const RARE_A: Array = ["Grim", "Dread", "Soul", "Bone", "Plague", "Night", "Blood", "Ashen", "Void", "Cinder", "Sunscorch", "Frostpeak", "Verdant", "Sovereign"]
 const RARE_B: Dictionary = {
-	"weapon": ["Cleaver", "Edge", "Reaper", "Fang", "Splitter", "Scepter"],
-	"helm": ["Visage", "Crown", "Cowl", "Mask"],
-	"chest": ["Bulwark", "Carapace", "Shroud", "Plate"],
-	"boots": ["Treads", "Stride", "Greaves", "Steps"],
-	"ring": ["Loop", "Band", "Coil", "Seal"],
-	"amulet": ["Talisman", "Heart", "Eye", "Idol"],
+	"weapon": ["Cleaver", "Edge", "Reaper", "Fang", "Splitter", "Scepter", "Claymore", "Warhammer", "Longbow"],
+	"helm": ["Visage", "Crown", "Cowl", "Mask", "Helm"],
+	"chest": ["Bulwark", "Carapace", "Shroud", "Plate", "Mantle"],
+	"boots": ["Treads", "Stride", "Greaves", "Steps", "Sabatons"],
+	"ring": ["Loop", "Band", "Coil", "Seal", "Signet", "Circlet"],
+	"amulet": ["Talisman", "Heart", "Eye", "Idol", "Pendant", "Medallion", "Scarab"],
 }
 const LEGENDARY_NAMES: Dictionary = {
-	"weapon": ["The Mortacrux", "Ashbringer's Wrath", "Soulrender", "Stormcaller's Rod", "Kepeleke's Glaive"],
+	"weapon": ["The Mortacrux", "Ashbringer's Wrath", "Soulrender", "Stormcaller's Rod", "Kepeleke's Glaive", "Sunscorch Greatsword", "Frostpeak Cleaver", "Emerald Fang"],
 	"helm": ["Crown of the Damned", "Tempest Roar", "Visage of Embers", "Helm of the Lich"],
 	"chest": ["Bulwark of Ages", "Razorplate", "Shroud of False Death", "Heart of the Abyss"],
 	"boots": ["Windstep Greaves", "Flickerstep", "Treads of the Dead", "Boots of Perdition"],
-	"ring": ["Ring of Starless Skies", "Band of Ruin", "Seal of the Ember King", "Ouroboros"],
-	"amulet": ["Banished Lord's Talisman", "Eye of Malice", "Tear of the Abyss", "Heart of the Void"],
+	"ring": ["Ring of Starless Skies", "Band of Ruin", "Seal of the Ember King", "Ouroboros", "Pharaoh's Solar Signet", "Ring of the Verdant Heart", "Glacier Monarch's Band"],
+	"amulet": ["Banished Lord's Talisman", "Eye of Malice", "Tear of the Abyss", "Heart of the Void", "Amulet of the Black Star", "Sun Pharaoh's Scarab", "Crown Medallion of Ashfall"],
 }
 
 # fmt uses {v}; dec = show one decimal
@@ -91,11 +91,17 @@ static func generate(ilvl: int, boost: float = 0.0, force_rarity: int = -1, forc
 		item["armor"] = roundf(base_armor * sc * rar_mult * roll_var)
 	var n_aff: int = 0
 	match rarity:
-		1: n_aff = randi_range(1, 2)
-		2: n_aff = randi_range(3, 4)
+		1: n_aff = 2 if slot in ["ring", "amulet"] else randi_range(1, 2)
+		2: n_aff = 4 if slot in ["ring", "amulet"] else randi_range(3, 4)
 		3: n_aff = 4
 	var ids: Array = AFFIXES.keys()
-	ids.shuffle()
+	if slot in ["ring", "amulet"]:
+		# Rings & Amulets bias strongly toward prized offensive, crit & utility stats!
+		var prio: Array = ["crit", "critdmg", "dmg", "aspd", "life", "rregen", "mspd", "lifekill"]
+		prio.shuffle()
+		ids = prio
+	else:
+		ids.shuffle()
 	for i in n_aff:
 		var id: String = ids[i]
 		var d: Dictionary = AFFIXES[id]

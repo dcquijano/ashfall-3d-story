@@ -9,7 +9,7 @@ var hover_btn: int = -1
 var msg: String = ""
 var msg_col: Color = Color(0.95, 0.86, 0.55)
 
-const PANEL := Vector2(580, 444)
+const PANEL := Vector2(616, 502)
 const IRON_DARK := Color(0.05, 0.044, 0.058, 0.98)
 const GOLD_DIM := Color(0.48, 0.38, 0.22, 0.94)
 const GOLD_HI := Color(0.88, 0.74, 0.44, 0.98)
@@ -45,7 +45,11 @@ func _center() -> void:
 
 
 func _btn_rect(i: int) -> Rect2:
-	return Rect2(28, 120 + i * 56, PANEL.x - 56, 46)
+	return Rect2(26, 114 + i * 56, PANEL.x - 52, 46)
+
+
+func _opt_count() -> int:
+	return (_meta_for_mode()["opts"] as Array).size()
 
 
 func _process(_delta: float) -> void:
@@ -55,15 +59,16 @@ func _process(_delta: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	var n_opts: int = _opt_count()
 	if event is InputEventMouseMotion:
 		hover_btn = -1
-		for i in 5:
+		for i in n_opts:
 			if _btn_rect(i).has_point(event.position):
 				hover_btn = i
 		queue_redraw()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		hover_btn = -1
-		for i in 5:
+		for i in n_opts:
 			if _btn_rect(i).has_point(event.position):
 				hover_btn = i
 		if hover_btn >= 0:
@@ -80,14 +85,32 @@ func _open_story_lore() -> void:
 		game.open_dialogue(lore["speaker"], lore["title"], lore["text"], game.player.cls_id)
 
 
+func _buy_slot_gear(p, slot_id: String, cost: int, label_prefix: String, boost: float = 1.15) -> void:
+	if p.gold < cost:
+		msg = "Need %d gold for %s." % [cost, label_prefix]
+		msg_col = Color(1.0, 0.38, 0.35)
+	elif p.bag.size() >= Player3D.BAG_SIZE:
+		msg = "Satchel is full! Salvage items at Blacksmith Varek first."
+		msg_col = Color(1.0, 0.4, 0.35)
+	else:
+		p.gold -= cost
+		var it: Dictionary = Items.generate(game.area_level + 1, boost, -1, slot_id)
+		p.add_item(it)
+		game.sfx.play("legendary" if int(it["rarity"]) == 3 else "pickup")
+		msg = "%s: %s! (Check [I] Satchel)" % [label_prefix, it["name"]]
+		msg_col = Items.RARITY_COLORS[it["rarity"]]
+		game.save_all(false)
+
+
 func _action(i: int) -> void:
 	var p = game.player
 	if p == null:
 		return
-	if i == 3:
+	var n_opts: int = _opt_count()
+	if i == n_opts - 2:
 		_open_story_lore()
 		return
-	if i == 4:
+	if i == n_opts - 1:
 		close()
 		return
 	match mode:
@@ -140,6 +163,8 @@ func _action(i: int) -> void:
 		"varek":
 			match i:
 				0:
+					_buy_slot_gear(p, "weapon", 45 + game.area_level * 14, "Forged Weapon", 1.2)
+				1:
 					var cost: int = 35 + game.area_level * 15
 					if p.gold < cost:
 						msg = "Not enough gold! Need %d gold." % cost
@@ -158,7 +183,7 @@ func _action(i: int) -> void:
 						msg = "Tempered %s! (+15%% Weapon Damage)" % w["name"]
 						msg_col = Color(0.45, 1.0, 0.55)
 						game.save_all(false)
-				1:
+				2:
 					var acost: int = 30 + game.area_level * 12
 					var slot_pick: String = ""
 					for s in ["chest", "helm", "boots"]:
@@ -184,7 +209,7 @@ func _action(i: int) -> void:
 						msg = "Reinforced %s! (+12 Armor, +18 Life)" % arm_it["name"]
 						msg_col = Color(0.45, 1.0, 0.55)
 						game.save_all(false)
-				2:
+				3:
 					var salvaged: int = 0
 					var earned: int = 0
 					for bi in range(p.bag.size() - 1, -1, -1):
@@ -203,29 +228,15 @@ func _action(i: int) -> void:
 		"lyra":
 			match i:
 				0:
-					var gcost: int = 45 + game.area_level * 15
-					if p.gold < gcost:
-						msg = "Need %d gold to gamble a Relic!" % gcost
-						msg_col = Color(1.0, 0.38, 0.35)
-					elif p.bag.size() >= Player3D.BAG_SIZE:
-						msg = "Satchel is full! Salvage items first."
-						msg_col = Color(1.0, 0.4, 0.35)
-					else:
-						p.gold -= gcost
-						var it: Dictionary = Items.generate(game.area_level + 1, 1.3)
-						p.add_item(it)
-						game.sfx.play("legendary" if int(it["rarity"]) == 3 else "pickup")
-						msg = "Conjured: %s!" % it["name"]
-						msg_col = Items.RARITY_COLORS[it["rarity"]]
-						game.save_all(false)
+					_buy_slot_gear(p, "ring", 42 + game.area_level * 14, "Enchanted Ring", 1.25)
 				1:
+					_buy_slot_gear(p, "amulet", 48 + game.area_level * 15, "Arcane Amulet", 1.25)
+				2:
+					_buy_slot_gear(p, "", 45 + game.area_level * 15, "Mystery Relic", 1.3)
+				3:
 					p.swap_build()
 					msg = "Switched to %s [%s-TIER]!" % [p.build["name"], p.build["tier"]]
 					msg_col = Data.TIER_COLORS.get(p.build["tier"], GOLD_HI)
-				2:
-					if game.save_all(true):
-						msg = "Hero & settings saved (%s)!" % game.last_saved_time
-						msg_col = Color(0.45, 1.0, 0.55)
 		"seraphina":
 			match i:
 				0:
@@ -296,23 +307,10 @@ func _action(i: int) -> void:
 						msg = "Sanctuary Sellsword joined your party! (%d/2)" % (cur_guards + 1)
 						msg_col = Color(0.55, 0.86, 1.0)
 				2:
-					var ac: int = 40 + game.area_level * 12
-					if p.gold < ac:
-						msg = "Need %d gold for Rare Garrison Armor." % ac
-						msg_col = Color(1.0, 0.38, 0.35)
-					elif p.bag.size() >= Player3D.BAG_SIZE:
-						msg = "Satchel is full! Salvage items at Varek first."
-						msg_col = Color(1.0, 0.4, 0.35)
-					else:
-						p.gold -= ac
-						var slots_a: Array = ["chest", "helm", "boots"]
-						var slot_a: String = slots_a[randi() % slots_a.size()]
-						var armor_item: Dictionary = Items.generate(game.area_level + 1, 1.0, -1, slot_a)
-						p.add_item(armor_item)
-						game.sfx.play("pickup")
-						msg = "Purchased: %s!" % armor_item["name"]
-						msg_col = Items.RARITY_COLORS[armor_item["rarity"]]
-						game.save_all(false)
+					_buy_slot_gear(p, "weapon", 42 + game.area_level * 13, "Garrison Weapon", 1.1)
+				3:
+					var slots_a: Array = ["chest", "helm", "boots"]
+					_buy_slot_gear(p, slots_a[randi() % slots_a.size()], 40 + game.area_level * 12, "Garrison Armor", 1.0)
 		"garrick":
 			match i:
 				0:
@@ -403,9 +401,10 @@ func _meta_for_mode() -> Dictionary:
 		"varek":
 			return {
 				"title": "BLACKSMITH VAREK",
-				"sub": "Master Armorsmith  ·  Temper blades, reinforce armor & salvage",
+				"sub": "Master Weaponsmith & Armorer  ·  Forge Weapons, Temper & Salvage",
 				"accent": Color(1.0, 0.56, 0.24),
 				"opts": [
+					["Forge Random Weapon (Magic/Rare · 1% Legendary)", "%d Gold" % (45 + al * 14)],
 					["Temper Equipped Weapon (+15% Damage)", "%d Gold" % (35 + al * 15)],
 					["Reinforce Equipped Armor (+12 Armor, +18 Life)", "%d Gold" % (30 + al * 12)],
 					["Salvage All Common & Magic Bag Gear", "Earn Gold"],
@@ -415,13 +414,14 @@ func _meta_for_mode() -> Dictionary:
 			}
 		"lyra":
 			return {
-				"title": "MYSTIC LYRA",
-				"sub": "Occultist & Relics  ·  Gamble Legendaries & swap Season 16 builds",
+				"title": "MYSTIC LYRA · RINGS & AMULETS",
+				"sub": "Occultist & Jeweler  ·  Enchanted Rings, Arcane Amulets & Relics",
 				"accent": Color(0.8, 0.5, 1.0),
 				"opts": [
-					["Gamble Mystery Relic (Random Magic/Rare · 1% Legendary)", "%d Gold" % (45 + al * 15)],
+					["Purchase Enchanted Ring (Magic/Rare · 1% Legendary)", "%d Gold" % (42 + al * 14)],
+					["Purchase Arcane Amulet (Magic/Rare · 1% Legendary)", "%d Gold" % (48 + al * 15)],
+					["Gamble Mystery Relic (Any Slot · 1% Legendary)", "%d Gold" % (45 + al * 15)],
 					["Swap Season 16 Meta Build", "Free"],
-					["Save Hero & Settings Progress", "Free"],
 					["Ask Lyra about this Act's Visions", "Story"],
 					["Leave Arcane Lectern", "[ESC]"],
 				],
@@ -441,13 +441,14 @@ func _meta_for_mode() -> Dictionary:
 			}
 		"torin":
 			return {
-				"title": "QUARTERMASTER TORIN",
-				"sub": "Armory & Bounties  ·  Claim kill bounties & hire Sellswords",
+				"title": "QUARTERMASTER TORIN · ARMORY",
+				"sub": "Weapons, Armor, Bounties & Sanctuary Sellswords",
 				"accent": Color(0.5, 0.82, 1.0),
 				"opts": [
 					["Claim Slayer Bounty (%d unclaimed kills)" % unclaimed, "+%d Gold" % (unclaimed * 12)],
 					["Hire Sanctuary Sellsword (%d/2 Active)" % game.count_player_minions("guard"), "50 Gold"],
-					["Purchase Garrison Armor (Random Magic/Rare · 1% Legendary)", "%d Gold" % (40 + al * 12)],
+					["Purchase Garrison Weapon (Magic/Rare · 1% Legendary)", "%d Gold" % (42 + al * 13)],
+					["Purchase Garrison Armor (Magic/Rare · 1% Legendary)", "%d Gold" % (40 + al * 12)],
 					["Ask Torin about the Fallen Garrison", "Story"],
 					["Leave War Chest", "[ESC]"],
 				],
@@ -501,7 +502,7 @@ func _draw() -> void:
 	for i in opts.size():
 		var r: Rect2 = _btn_rect(i)
 		var hov: bool = hover_btn == i
-		var is_story: bool = (i == 3)
+		var is_story: bool = (i == opts.size() - 2)
 		var bcol: Color = acc if hov else (Color(0.55, 0.48, 0.34, 0.9) if is_story else GOLD_DIM)
 		draw_rect(r, Color(0.17, 0.14, 0.2, 0.96) if hov else (Color(0.09, 0.075, 0.11, 0.92) if is_story else Color(0.075, 0.066, 0.088, 0.92)))
 		draw_rect(Rect2(r.position, Vector2(4.0, r.size.y)), acc if (hov or is_story) else GOLD_DIM)

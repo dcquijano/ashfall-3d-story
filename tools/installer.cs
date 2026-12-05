@@ -17,8 +17,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("DCQuijano Studios")]
 [assembly: AssemblyProduct("Ashfall 3D: Dark-Fantasy Story Edition")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 DCQuijano Studios")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 public class SetupForm : Form
 {
@@ -306,7 +306,41 @@ public class SetupForm : Form
             if (File.Exists(vp)) return File.ReadAllText(vp).Trim();
         }
         catch { }
-        return "1.3.0";
+        return "1.4.0";
+    }
+
+    void InitializeGodotImportCache(string dstRoot)
+    {
+        string godot = FindGodot();
+        if (string.IsNullOrEmpty(godot))
+        {
+            Log("Note: Godot 4 not found yet; Ashfall.exe will auto-import on first launch after Godot 4 is installed.");
+            return;
+        }
+        SetProgress(84, "Building 3D shader, texture & script class cache...");
+        Log("Initializing Godot 3D asset & class cache (prevents black screen on first launch)...");
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = godot,
+                Arguments = "--headless --path \"" + dstRoot + "\" --import --quit",
+                WorkingDirectory = dstRoot,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            using (var p = Process.Start(psi))
+            {
+                if (p != null) p.WaitForExit(45000);
+            }
+            bool ok = File.Exists(Path.Combine(dstRoot, ".godot", "global_script_class_cache.cfg"));
+            Log(ok ? "Godot 3D class & asset cache verified OK!" : "Import finished (will verify on launch).");
+        }
+        catch (Exception ex)
+        {
+            Log("Import cache notice: " + ex.Message);
+        }
     }
 
     void BackupHeroSaveBeforePatch(string currentVer)
@@ -536,7 +570,8 @@ public class SetupForm : Form
                 }
 
                 CopyPackageAndWriteManifest(src, dst);
-                SetProgress(88, "Creating shortcuts & Windows registration...");
+                InitializeGodotImportCache(dst);
+                SetProgress(92, "Creating shortcuts & Windows registration...");
                 RegisterShortcutsAndUninstall(dst);
 
                 if (tempDir != null) { try { Directory.Delete(tempDir, true); } catch { } }
@@ -587,6 +622,7 @@ public class SetupForm : Form
                 BackupHeroSaveBeforePatch(localVer);
                 SetProgress(48, "Applying update (preserving Hero Save Files & Stats)...");
                 CopyPackageAndWriteManifest(src, dst);
+                InitializeGodotImportCache(dst);
                 RegisterShortcutsAndUninstall(dst);
                 SetProgress(100, "Ashfall 3D updated to v" + ReadVersion(dst) + "!");
                 Log("Update complete! Your Hero characters, items, gold & stats were safely preserved.");
@@ -666,7 +702,8 @@ public class SetupForm : Form
                     CopyPackageAndWriteManifest(src, dst);
                 }
 
-                SetProgress(90, "Repairing shortcuts, registry & Godot runtime check...");
+                InitializeGodotImportCache(dst);
+                SetProgress(92, "Repairing shortcuts, registry & Godot runtime check...");
                 RegisterShortcutsAndUninstall(dst);
                 string godot = FindGodot();
                 Log(string.IsNullOrEmpty(godot) ? "WARNING: Godot 4 runtime not found! Click 'Check / Install Godot 4'." : "Godot 4 runtime verified: " + godot);

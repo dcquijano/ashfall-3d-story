@@ -424,6 +424,138 @@ func _build_3d_geometry() -> void:
 			add_child(b)
 			_braziers.append(b)
 	_build_biome_scenery()
+	_build_mountain_horizon()
+
+
+func _mountain_h(ang: float, t: float, seed_v: float) -> float:
+	# Multi-octave ridged mountain heightfield (0 near inner edge -> dramatic jagged peaks & valleys across horizon)
+	var ridge1: float = 1.0 - absf(sin(ang * 5.0 + seed_v))
+	var ridge2: float = 1.0 - absf(sin(ang * 11.0 - seed_v * 1.7 + t * 2.4))
+	var ridge3: float = 0.5 + 0.5 * cos(ang * 19.0 + seed_v * 0.9 - t * 3.1)
+	var base_profile: float = sin(clampf(t, 0.0, 1.0) * PI)
+	var shoulder: float = pow(clampf(t, 0.0, 1.0), 0.72) * (1.0 - 0.35 * t)
+	var h: float = (ridge1 * 22.0 + ridge2 * 13.0 + ridge3 * 6.5) * (base_profile * 0.85 + shoulder * 0.55)
+	return maxf(0.0, h)
+
+
+func _build_mountain_horizon() -> void:
+	## Sculpted 360° realistic procedural 3D Mountain Range encircling the playable map (single GPU draw call!).
+	## Vertex-colored by biome elevation strata: valleys, craggy cliff faces, and snow/moss/sandstone/magma peaks.
+	var bid: String = String(theme.get("id", "crypt"))
+	var cx: float = float(W) * TILE * 0.5
+	var cz: float = float(H) * TILE * 0.5
+	var inner_rx: float = float(W) * TILE * 0.52
+	var inner_rz: float = float(H) * TILE * 0.52
+
+	# Biome-specific realistic mountain elevation palettes: [foothill, mid_cliff, high_peak, cap]
+	var c_low: Color
+	var c_mid: Color
+	var c_hi: Color
+	var c_cap: Color
+	match bid:
+		"jungle":
+			c_low = Color(0.08, 0.19, 0.10)
+			c_mid = Color(0.14, 0.28, 0.15)
+			c_hi = Color(0.24, 0.30, 0.22)
+			c_cap = Color(0.46, 0.56, 0.44) # misty emerald jungle ridge peaks
+		"desert":
+			c_low = Color(0.38, 0.26, 0.15)
+			c_mid = Color(0.56, 0.36, 0.20)
+			c_hi = Color(0.74, 0.52, 0.30)
+			c_cap = Color(0.86, 0.72, 0.48) # sun-baked sandstone canyon mesas & peaks
+		"frost":
+			c_low = Color(0.14, 0.20, 0.28)
+			c_mid = Color(0.26, 0.36, 0.48)
+			c_hi = Color(0.62, 0.74, 0.86)
+			c_cap = Color(0.92, 0.96, 1.0) # gleaming snow-capped alpine glaciers
+		"hell":
+			c_low = Color(0.12, 0.08, 0.09)
+			c_mid = Color(0.24, 0.12, 0.11)
+			c_hi = Color(0.46, 0.16, 0.10)
+			c_cap = Color(0.95, 0.38, 0.12) # volcanic obsidian peaks & magma ridges
+		"catacombs":
+			c_low = Color(0.10, 0.14, 0.11)
+			c_mid = Color(0.18, 0.23, 0.19)
+			c_hi = Color(0.30, 0.35, 0.30)
+			c_cap = Color(0.48, 0.54, 0.48)
+		_:
+			c_low = Color(0.13, 0.14, 0.18)
+			c_mid = Color(0.24, 0.25, 0.31)
+			c_hi = Color(0.42, 0.44, 0.52)
+			c_cap = Color(0.76, 0.80, 0.88) # gothic alpine snow-dusted granite range
+
+	var segs_a: int = 96
+	var rings_r: int = 10
+	var seed_v: float = float(floor_num) * 1.37 + float(theme_idx) * 2.13
+	var pts: Array = []
+	var cols: Array = []
+
+	for ri in range(rings_r + 1):
+		var t: float = float(ri) / float(rings_r)
+		var ring_pts: Array = []
+		var ring_cols: Array = []
+		var spread: float = 78.0 * pow(t, 1.12)
+		for ai in range(segs_a + 1):
+			var ang: float = TAU * float(ai) / float(segs_a)
+			var ca: float = cos(ang)
+			var sa: float = sin(ang)
+			# Wrap around rectangular dungeon footprint smoothly using superellipse distance
+			var rect_r: float = 1.0 / maxf(absf(ca) / inner_rx, absf(sa) / inner_rz)
+			var rad: float = rect_r - 3.5 + spread
+			var px: float = cx + ca * rad
+			var pz: float = cz + sa * rad
+			var py: float = -0.25 if ri == 0 else _mountain_h(ang, t, seed_v)
+			if ri == 1:
+				py = minf(py, 5.5) + 1.8 # rugged rocky cliff rim just outside outer wall
+			elif ri == rings_r:
+				py = maxf(4.0, py * 0.55)
+			ring_pts.append(Vector3(px, py, pz))
+			var col: Color
+			if py < 6.0:
+				col = c_low.lerp(c_mid, clampf(py / 6.0, 0.0, 1.0))
+			elif py < 18.0:
+				col = c_mid.lerp(c_hi, clampf((py - 6.0) / 12.0, 0.0, 1.0))
+			else:
+				col = c_hi.lerp(c_cap, clampf((py - 18.0) / 14.0, 0.0, 1.0))
+			ring_cols.append(col)
+		pts.append(ring_pts)
+		cols.append(ring_cols)
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for ri in rings_r:
+		for ai in segs_a:
+			var p00: Vector3 = pts[ri][ai]
+			var p10: Vector3 = pts[ri + 1][ai]
+			var p11: Vector3 = pts[ri + 1][ai + 1]
+			var p01: Vector3 = pts[ri][ai + 1]
+			var c00: Color = cols[ri][ai]
+			var c10: Color = cols[ri + 1][ai]
+			var c11: Color = cols[ri + 1][ai + 1]
+			var c01: Color = cols[ri][ai + 1]
+			st.set_color(c00); st.add_vertex(p00)
+			st.set_color(c10); st.add_vertex(p10)
+			st.set_color(c11); st.add_vertex(p11)
+			st.set_color(c00); st.add_vertex(p00)
+			st.set_color(c11); st.add_vertex(p11)
+			st.set_color(c01); st.add_vertex(p01)
+	st.generate_normals()
+
+	var mmat := StandardMaterial3D.new()
+	mmat.vertex_color_use_as_albedo = true
+	mmat.roughness = 0.88 if bid != "frost" else 0.52
+	mmat.metallic = 0.05
+	mmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	if bid == "hell":
+		mmat.emission_enabled = true
+		mmat.emission = Color(0.45, 0.12, 0.04)
+		mmat.emission_energy_multiplier = 0.35
+
+	var m_mi := MeshInstance3D.new()
+	m_mi.mesh = st.commit()
+	m_mi.material_override = mmat
+	m_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(m_mi)
 
 
 func _build_biome_scenery() -> void:
@@ -882,6 +1014,22 @@ func reveal(pos: Vector3, r: int) -> void:
 			elif _near_floor(x, y):
 				minimap_img.set_pixel(x + MM_PAD, y + MM_PAD, Color(0.24, 0.21, 0.19, 0.92))
 				minimap_dirty = true
+
+
+func reveal_all() -> void:
+	for y in H:
+		for x in W:
+			var i: int = y * W + x
+			if explored[i] == 1:
+				continue
+			explored[i] = 1
+			if grid[i] == 1:
+				minimap_img.set_pixel(x + MM_PAD, y + MM_PAD, Color(0.54, 0.48, 0.41, 0.86))
+				minimap_dirty = true
+			elif _near_floor(x, y):
+				minimap_img.set_pixel(x + MM_PAD, y + MM_PAD, Color(0.24, 0.21, 0.19, 0.92))
+				minimap_dirty = true
+	flush_minimap()
 
 
 func flush_minimap() -> void:

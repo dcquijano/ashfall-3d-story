@@ -24,8 +24,10 @@ var settings_ui: SettingsUI
 var shop: ShopUI
 var creator_ui: CreatorUI
 var waypoint_ui: WaypointUI
+var world_map_ui: WorldMapUI
 var stats_ui: StatsUI
 var skills_ui: SkillsUI
+var sky_mat: ProceduralSkyMaterial
 var sfx: Sfx
 
 var player: Player3D = null
@@ -237,11 +239,18 @@ func _ready() -> void:
 	world.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(world)
 
-	# 3D Environment: ACES Filmic Tonemapping, Real HDR Glow/Bloom, Gothic Fog
+	# 3D Environment: Procedural Biome Sky Horizon + ACES Filmic Tonemapping + Real HDR Bloom + Mountain Mist
 	env_node = WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.02, 0.016, 0.026)
+	sky_mat = ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.05, 0.06, 0.12)
+	sky_mat.sky_horizon_color = Color(0.18, 0.20, 0.30)
+	sky_mat.ground_horizon_color = Color(0.12, 0.13, 0.20)
+	sky_mat.ground_bottom_color = Color(0.04, 0.04, 0.06)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.28, 0.27, 0.36)
 	env.ambient_light_energy = 0.72
@@ -251,8 +260,8 @@ func _ready() -> void:
 	env.glow_bloom = 0.11
 	env.glow_hdr_threshold = 1.45
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.06, 0.055, 0.085)
-	env.fog_density = 0.018
+	env.fog_light_color = Color(0.08, 0.08, 0.13)
+	env.fog_density = 0.0085
 	env_node.environment = env
 	world.add_child(env_node)
 
@@ -276,7 +285,7 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.fov = 38.0
 	camera.near = 0.5
-	camera.far = 120.0
+	camera.far = 260.0
 	world.add_child(camera)
 	camera.make_current()
 
@@ -318,6 +327,10 @@ func _ready() -> void:
 	waypoint_ui = WaypointUI.new()
 	waypoint_ui.game = self
 	ui_layer.add_child(waypoint_ui)
+
+	world_map_ui = WorldMapUI.new()
+	world_map_ui.game = self
+	ui_layer.add_child(world_map_ui)
 
 	stats_ui = StatsUI.new()
 	stats_ui.game = self
@@ -374,7 +387,7 @@ func close_dialogue() -> void:
 
 
 func modal_open() -> bool:
-	return (inv != null and inv.visible) or (settings_ui != null and settings_ui.visible) or (shop != null and shop.visible) or (creator_ui != null and creator_ui.visible) or (waypoint_ui != null and waypoint_ui.visible) or (stats_ui != null and stats_ui.visible) or (skills_ui != null and skills_ui.visible)
+	return (inv != null and inv.visible) or (settings_ui != null and settings_ui.visible) or (shop != null and shop.visible) or (creator_ui != null and creator_ui.visible) or (waypoint_ui != null and waypoint_ui.visible) or (world_map_ui != null and world_map_ui.visible) or (stats_ui != null and stats_ui.visible) or (skills_ui != null and skills_ui.visible)
 
 
 func stop_player_move() -> void:
@@ -574,6 +587,10 @@ func nearest_interactable() -> Dictionary:
 
 
 func handle_hud_click(pos: Vector2) -> bool:
+	if hud.hud_map_rect().has_point(pos):
+		stop_player_move()
+		world_map_ui.toggle()
+		return true
 	if hud.hud_cam_mode_rect().has_point(pos):
 		cycle_cam_mode()
 		return true
@@ -687,6 +704,8 @@ func _start_title() -> void:
 		creator_ui.visible = false
 	if waypoint_ui != null:
 		waypoint_ui.visible = false
+	if world_map_ui != null:
+		world_map_ui.visible = false
 	if stats_ui != null:
 		stats_ui.visible = false
 	if skills_ui != null:
@@ -810,7 +829,13 @@ func build_floor() -> void:
 	var th: Dictionary = dungeon.theme
 	var amb: Color = th["ambient"]
 	env_node.environment.ambient_light_color = amb.lightened(0.28)
-	env_node.environment.fog_light_color = amb.darkened(0.55)
+	env_node.environment.fog_light_color = amb.lerp(th.get("dir_col", amb), 0.35).darkened(0.28)
+	if sky_mat != null:
+		var dc: Color = th.get("dir_col", Color(0.68, 0.74, 0.92))
+		sky_mat.sky_top_color = amb.darkened(0.62)
+		sky_mat.sky_horizon_color = dc.lerp(amb, 0.45).darkened(0.18)
+		sky_mat.ground_horizon_color = amb.darkened(0.32)
+		sky_mat.ground_bottom_color = amb.darkened(0.75)
 	if dir_light != null:
 		dir_light.light_color = th.get("dir_col", Color(0.68, 0.74, 0.92))
 		dir_light.light_energy = float(th.get("dir_e", 0.45))
@@ -1312,6 +1337,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and (event.keycode == KEY_ESCAPE or event.keycode == KEY_H):
 			waypoint_ui.close()
 		return
+	if world_map_ui != null and world_map_ui.visible:
+		if event is InputEventKey and event.pressed and (event.keycode == KEY_ESCAPE or event.keycode == KEY_M):
+			world_map_ui.close()
+		return
 	if stats_ui != null and stats_ui.visible:
 		if event is InputEventKey and event.pressed and (event.keycode == KEY_ESCAPE or event.keycode == KEY_U):
 			stats_ui.close()
@@ -1433,7 +1462,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_cam_dragging = false
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
-			KEY_M:
+			KEY_F9:
 				sfx.toggle_mute()
 			KEY_F11:
 				var fs: bool = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
@@ -1453,6 +1482,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					player.swap_build()
 					return
 			match event.keycode:
+				KEY_M:
+					stop_player_move()
+					world_map_ui.toggle()
 				KEY_I, KEY_B:
 					stop_player_move()
 					inv.toggle()
@@ -1592,6 +1624,18 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	await get_tree().create_timer(0.2).timeout
 	_shot(shots.path_join("cam_2d.png"))
 	cycle_cam_mode() # back to Free 3D
+	# Verify Full Story Map [M] (Floor Blueprint + 6-Realm Mountain Atlas) & Merchant Rings/Amulets/Weapons!
+	world_map_ui.open(0)
+	await get_tree().create_timer(0.2).timeout
+	_shot(shots.path_join("full_map.png"))
+	world_map_ui.open(1)
+	await get_tree().create_timer(0.2).timeout
+	_shot(shots.path_join("story_atlas.png"))
+	world_map_ui.close()
+	shop.open_for("lyra")
+	await get_tree().create_timer(0.18).timeout
+	_shot(shots.path_join("shop_jewelry.png"))
+	shop.close()
 	# Verify Biome Warps (Jungle Ruins + Desert Oasis + Frostpeak) & Camera 360° Rotation!
 	warp_to_floor(2, 1) # Act II Emerald Ruin Jungle
 	await get_tree().create_timer(0.25).timeout

@@ -140,6 +140,10 @@ func hud_cam_mode_rect() -> Rect2:
 	return Rect2(size.x - 256.0, 420.0, 242.0, 24.0)
 
 
+func hud_map_rect() -> Rect2:
+	return Rect2(size.x - 256.0, 448.0, 242.0, 26.0)
+
+
 func hud_tp_rect() -> Rect2:
 	return Rect2(size.x - 256.0, 324.0, 242.0, 28.0)
 
@@ -503,7 +507,7 @@ func _draw_title() -> void:
 
 	draw_rect(Rect2(0, size.y - 38, size.x, 38), Color(0.03, 0.025, 0.035, 0.86))
 	draw_line(Vector2(0, size.y - 38), Vector2(size.x, size.y - 38), Color(0.55, 0.44, 0.28, 0.35), 1.0)
-	_text(Vector2(18, size.y - 14), "LMB Move/Attack · Mouse Free-Cam · [TAB] 3D/2D View · Scroll Zoom · H Portal · J Skills · U Stats · K Wardrobe", 12, Color(0.80, 0.77, 0.72), HORIZONTAL_ALIGNMENT_LEFT)
+	_text(Vector2(18, size.y - 14), "LMB Move/Attack · Mouse Free-Cam · [TAB] 3D/2D · [M] Full Story Map · H Portal · J Skills · U Stats · K Wardrobe", 12, Color(0.80, 0.77, 0.72), HORIZONTAL_ALIGNMENT_LEFT)
 	# Official Creator Credits Button (bottom-right)
 	var crr: Rect2 = title_credits_rect()
 	var crh: bool = crr.has_point(mp)
@@ -887,11 +891,19 @@ func _draw_game() -> void:
 	draw_rect(cmr, cm_col if cmh else Color(cm_col.r, cm_col.g, cm_col.b, 0.65), false, 1.3)
 	_text(cmr.position + Vector2(0, 16), "[TAB] View: %s" % Settings.cam_mode_label(cmode_i), 10, cm_col.lightened(0.18) if cmh else cm_col, HORIZONTAL_ALIGNMENT_CENTER, cmr.size.x, true)
 
-	# Kill Streak / Massacre Counter Plaque (right side below Camera Mode switcher)
+	# Clickable [M] Full Story World Map Button (See All Map & 6-Realm Atlas!)
+	var wmr: Rect2 = hud_map_rect()
+	var wmh: bool = wmr.has_point(mp) and not get_tree().paused
+	draw_rect(wmr, Color(0.16, 0.13, 0.08, 0.95) if wmh else Color(0.06, 0.052, 0.044, 0.90))
+	draw_rect(Rect2(wmr.position, Vector2(4.0, wmr.size.y)), GOLD_HI)
+	draw_rect(wmr, GOLD_HI if wmh else GOLD_DIM, false, 1.4)
+	_text(wmr.position + Vector2(0, 17), "[M] Full Map & Story Atlas", 11, Color(1.0, 0.92, 0.62) if wmh else GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, wmr.size.x, true)
+
+	# Kill Streak / Massacre Counter Plaque (right side below Full Map button)
 	if game.kill_streak >= 3 and game.kill_streak_t > 0.0:
 		var kw: float = 212.0
 		var kh: float = 48.0
-		var kr_m := Rect2(size.x - kw - 14.0, 452.0, kw, kh)
+		var kr_m := Rect2(size.x - kw - 14.0, 482.0, kw, kh)
 		var ka: float = clampf(game.kill_streak_t / 4.6, 0.0, 1.0)
 		_bevel_panel(kr_m, Color(0.14, 0.03, 0.025, 0.9), Color(1.0, 0.45, 0.15, 0.9), Color(1.0, 0.82, 0.35))
 		var tier_lbl: String = "CARNAGE!" if game.kill_streak >= 20 else ("SLAUGHTER!" if game.kill_streak >= 10 else "MASSACRE!")
@@ -985,7 +997,7 @@ func _draw_game() -> void:
 		for pi in 5:
 			var pb: Rect2 = pause_btn_rect(pi)
 			_ornate_btn(pb, pbtns[pi][0], pbtns[pi][1], pbtns[pi][2], pb.has_point(mp), pbtns[pi][3])
-		_text(Vector2(pr_p.position.x, pr_p.end.y - 14), "Click any option or press its hotkey  ·  [M] Mute Audio  ·  [F11] Fullscreen", 11, Color(0.65, 0.64, 0.66), HORIZONTAL_ALIGNMENT_CENTER, pr_p.size.x)
+		_text(Vector2(pr_p.position.x, pr_p.end.y - 14), "Click any option or press its hotkey  ·  [M] Full Map  ·  [F9] Mute Audio  ·  [F11] Fullscreen", 11, Color(0.65, 0.64, 0.66), HORIZONTAL_ALIGNMENT_CENTER, pr_p.size.x)
 
 
 func _draw_target_bar(cx: float) -> void:

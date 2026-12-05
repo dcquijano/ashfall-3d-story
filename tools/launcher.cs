@@ -9,8 +9,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("DCQuijano Studios")]
 [assembly: AssemblyProduct("Ashfall 3D: Dark-Fantasy Story Edition")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 DCQuijano Studios")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 static class AshfallLauncher
 {
@@ -89,6 +89,29 @@ static class AshfallLauncher
                 MessageBoxIcon.Information
             );
             return;
+        }
+
+        // Ensure Godot's global class & asset import cache exists so fresh installs NEVER boot to a black screen!
+        string cacheFile = Path.Combine(appDir, ".godot", "global_script_class_cache.cfg");
+        if (!File.Exists(cacheFile))
+        {
+            try
+            {
+                var imp = new ProcessStartInfo
+                {
+                    FileName = godot,
+                    Arguments = "--headless --path \"" + appDir + "\" --import --quit",
+                    WorkingDirectory = appDir,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+                using (var pImp = Process.Start(imp))
+                {
+                    if (pImp != null) pImp.WaitForExit(35000);
+                }
+            }
+            catch { }
         }
 
         var psi = new ProcessStartInfo

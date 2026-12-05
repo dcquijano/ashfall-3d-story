@@ -5,6 +5,25 @@
 
 ---
 
+## v1.4.0 — Mountains Horizon, Full Story Map, Jewelry/Weapon Shops & Black-Screen Fix (2026-12-05)
+### Installed Copy Black-Screen Fix (100% Resolved!)
+- **AshfallSetup.exe** now automatically initializes Godot's `.godot/global_script_class_cache.cfg` and imported asset cache (`--headless --import --quit`) during Install, Update, and Repair.
+- **Ashfall.exe** also checks for `.godot/global_script_class_cache.cfg` on launch and auto-initializes it once if missing — ensuring installed or unzipped copies NEVER boot to a black screen.
+
+### Realistic 3D Mountains, Biome Sky & Full Story World Map (`[M]`)
+- Added a **360° sculpted procedural 3D mountain range horizon** surrounding every realm with biome elevation strata (alpine snow-dusted granite, misty jungle ridges, sun-baked desert canyon mesas, glacial snow peaks, volcanic magma cones) and dynamic **`ProceduralSkyMaterial`** skies.
+- Added the full-screen **`[M]` Full Map & Story Atlas** (`WorldMapUI`):
+  - **Tab 1 — Full Floor Map ("See All Map")**: Shows the entire current map layout, all NPCs, Shrines, Boss Lair, one-click **Reveal Full Minimap Fog**, and direct click-to-warp pins.
+  - **Tab 2 — 6-Realm Story Atlas**: Illustrated continental map linking all 6 Story Realms across painted mountain ranges with one-click travel.
+
+### Rings, Amulets & Weapons Merchants + Expanded Gear Pool
+- **Mystic Lyra**: Dedicated **Purchase Enchanted Ring** and **Purchase Arcane Amulet** options alongside Mystery Relics.
+- **Quartermaster Torin**: Dedicated **Purchase Garrison Weapon** and **Purchase Garrison Armor** alongside Bounties & Sellswords.
+- **Blacksmith Varek**: Added **Forge Random Weapon** alongside Temper Weapon, Reinforce Armor, and Salvage.
+- Expanded `Items` weapon, ring, and amulet tables with themed fantasy gear and offense/crit-biased jewelry affixes.
+
+---
+
 ## v1.3.0 — Official Release (2026-12-05)
 ### Patch-Safe Additive Hero Saves (Zero Character Resets!)
 - Upgraded Hero Save schema to **v3** (`user://savegame.json`) with **atomic temp-file writes**, automatic rolling backup recovery (`user://savegame.bak.json`), and versioned pre-patch backups (`savegame_backup_v<ver>.json`).

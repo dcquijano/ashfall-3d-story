@@ -5,6 +5,28 @@
 
 ---
 
+## v1.6.0 — Muscular 3D Humans & Mobs, Costume Fix, Realistic NPC Houses, Mounts & Pets, Crystals & 1% Legendary Loot Overhaul (2026-12-05)
+### Costume Fix & Realistic Muscular 3D Humans (All 8 Heroes, NPCs & Mobs)
+- Fixed the **Frostborne Warlord costume bug** (replaced oversized bright-white cone collar & dome with a snug weathered wolf-pelt mantle and open-face Nordic Viking frost helm, and fixed oversized white collar rings on Mayor Aldric & Royal Noble).
+- Fixed **detached floating weapons** (including the Barbarian Waraxe head, Rogue daggers, Paladin flail, Spiritborn glaive & mob weapons) by anchoring every weapon cleanly along a local hand-gripped `_weapon_root`.
+- Upgraded all **8 Heroes, 8 NPCs, Town Guards, and Humanoid Mobs** with sculpted 3D human musculature (dual pectoral curves, abdominal core, trapezius, deltoids, sculpted biceps/quads/calves, exposed muscular arms for Barbarian, Spiritborn, Blacksmith Varek & Blood Marauders).
+- Added **3 new realistic 3D monster archetypes**: **Blood Marauder** (muscular dual-axe raider), **Dread Knight** (horned obsidian greathelm & burning greatsword), and **Blight Shaman** (antlered totem caster).
+
+### Realistic 3D NPC Houses, Blacksmith Weapon Racks, Stables & Richer Map
+- Upgraded every Sanctuary NPC's building into a detailed, PBR-textured half-timbered 3D house/workshop with X-bracing, mullioned glowing windows, stone steps, hanging wrought-iron lanterns, and randomized exterior props (barrels, crates, firewood).
+- Added a **3D Forge Furnace, Quenching Barrel & Forged Weapon/Shield Display Rack** at Blacksmith Varek's smithy, **Royal Mount Stables with a live tethered 3D Warhorse** beside Quartermaster Torin, **orbiting Arcane Crystals** at Mystic Lyra's spire, **Elixir Shelves** at Alchemist Seraphina's cottage, and radial flagstone walkways + wrought-iron street lamps across Ashfall Town.
+
+### Rideable 3D Mounts, 8 Companion 3D Pets & Arcane Crystal Random Stats
+- Added **6 Rideable 3D Mounts with Stats** in Quartermaster Torin's Royal Mount Stables (*Ashfall Warhorse, Sunscorch Strider, Frostfang Direwolf, Emerald Stalker, Obsidian Nightmare, Celestial Winged Steed*) — press **`[R]`** or click the HUD Mount button to ride with galloping 3D mount animations!
+- Added **8 Collectible 3D Companion Pets with Stats** (*Sanctuary Hound, Cinder Fox, Glacier Owl, Shadow Raven, Emerald Panther Cub, Pharaoh's Scarab, Abyssal Familiar, Ember Wyrmling*) that follow your Hero in 3D and boost combat stats & gold pickup range.
+- Added **Arcane Crystals** (buyable with Gold in Shop or `[U] Custom Hero Stats`, and dropped by monsters/elites/bosses) to **roll permanent random bonus stats** (Uncommon/Rare/Epic/Legendary tiers) and **Crystal-Reforge** equipped Weapon/Ring/Amulet affixes!
+
+### 1.0% Legendary Kill Drop Rate & Prominent Uncommon Loot Display
+- Tuned monster kill drops to an exact **1.0% Legendary** drop rate (`+10% Rare, +27% Uncommon, +4% Arcane Crystal`), promoted Tier 1 to vibrant **Emerald Green Uncommon** with bright 3D light beams, crisp `[Uncommon]`, `[Rare]`, and `[LEGENDARY]` floating ground nameplates, and a live Drop Rates display across Shops and Satchel (`[I]`).
+- Upgraded Save Schema to **v5** (100% additive — preserves existing saves, items, story, gold & stats while adding Mounts, Pets & Crystals).
+
+---
+
 ## v1.5.1 — Full Story/Level/Gold/Stats Auto-Save & Window Focus Stability Fix (2026-12-05)
 ### Window Focus Stability (Clicking Chrome / Other Apps Outside Game)
 - Added `NOTIFICATION_APPLICATION_FOCUS_OUT` / `NOTIFICATION_WM_WINDOW_FOCUS_OUT` & `NOTIFICATION_WM_CLOSE_REQUEST` handling in `main3d.gd`: clicking Google Chrome or any outside window now keeps Ashfall 3D cleanly open and stable, pauses Free-Mouse camera & movement cleanly, and auto-saves your Hero before switching focus or closing via `[X]`.

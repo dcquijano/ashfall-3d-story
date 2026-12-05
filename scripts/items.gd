@@ -5,8 +5,12 @@ extends RefCounted
 const SLOTS: Array = ["weapon", "helm", "chest", "boots", "ring", "amulet"]
 const SLOT_LABEL: Dictionary = {"weapon": "Weapon", "helm": "Helm", "chest": "Chest Armor", "boots": "Boots", "ring": "Ring", "amulet": "Amulet"}
 const SLOT_GLYPH: Dictionary = {"weapon": "W", "helm": "H", "chest": "C", "boots": "B", "ring": "R", "amulet": "A"}
-const RARITY_NAMES: Array = ["Common", "Magic", "Rare", "Legendary"]
-const RARITY_COLORS: Array = [Color(0.8, 0.8, 0.8), Color(0.4, 0.6, 1.0), Color(1.0, 0.86, 0.28), Color(1.0, 0.5, 0.12)]
+const RARITY_NAMES: Array = ["Common", "Uncommon", "Rare", "Legendary"]
+const RARITY_COLORS: Array = [Color(0.82, 0.82, 0.86), Color(0.28, 0.96, 0.48), Color(1.0, 0.86, 0.24), Color(1.0, 0.46, 0.10)]
+const MONSTER_LEGENDARY_RATE: float = 0.01
+const MONSTER_RARE_RATE: float = 0.10
+const MONSTER_UNCOMMON_RATE: float = 0.27
+const MONSTER_CRYSTAL_RATE: float = 0.04
 
 const BASE_NAMES: Dictionary = {
 	"weapon": ["Runeblade", "Greatsword", "Obsidian Waraxe", "Archmage Staff", "Recurve Warbow", "Bone Scythe", "Dawn Flail", "Emerald Glaive", "Abyssal Focus", "Twin Daggers"],
@@ -65,10 +69,10 @@ const ASPECTS: Dictionary = {
 static func generate(ilvl: int, boost: float = 0.0, force_rarity: int = -1, force_slot: String = "") -> Dictionary:
 	var rarity: int = force_rarity
 	if rarity < 0:
-		# Strict 1% Legendary chance; Normal/Common items never drop as loot — all drops are random Magic/Rare/1% Legendary
+		# Exact 1.0% Legendary chance; Uncommon & Rare fill the rest (no plain Common junk drops!)
 		var r: float = randf()
-		var leg: float = 0.01
-		var rare: float = clampf(0.24 + 0.14 * boost, 0.24, 0.46)
+		var leg: float = MONSTER_LEGENDARY_RATE
+		var rare: float = clampf(0.25 + 0.12 * boost, 0.25, 0.44)
 		if r < leg:
 			rarity = 3
 		elif r < leg + rare:
@@ -127,6 +131,38 @@ static func generate(ilvl: int, boost: float = 0.0, force_rarity: int = -1, forc
 			var ln: Array = LEGENDARY_NAMES[slot]
 			item["name"] = ln[randi() % ln.size()]
 	return item
+
+static func reroll_affixes(item: Dictionary) -> Dictionary:
+	## Uses an Arcane Crystal to reroll all random affixes on an item with boosted rolls (+12% potency!).
+	if item.is_empty():
+		return item
+	var slot: String = String(item.get("slot", "weapon"))
+	var rarity: int = clampi(int(item.get("rarity", 1)), 1, 3)
+	var ilvl: int = maxi(1, int(item.get("ilvl", 1)))
+	var sc: float = (1.0 + (ilvl - 1) * 0.09) * 1.12
+	var n_aff: int = maxi(2, (item.get("affixes", []) as Array).size())
+	if rarity >= 2:
+		n_aff = maxi(3, n_aff)
+	if rarity >= 3:
+		n_aff = 4
+	var ids: Array = AFFIXES.keys()
+	if slot in ["ring", "amulet"]:
+		ids = ["crit", "critdmg", "dmg", "aspd", "life", "rregen", "mspd", "lifekill"]
+	ids.shuffle()
+	var out_aff: Array = []
+	for i in mini(n_aff, ids.size()):
+		var id: String = ids[i]
+		var d: Dictionary = AFFIXES[id]
+		var v: float = randf_range(d["lo"], d["hi"]) * sc * (1.0 + rarity * 0.08)
+		v = snappedf(v, 0.1) if d["dec"] else roundf(v)
+		out_aff.append({"id": id, "val": maxf(v, 0.1 if d["dec"] else 1.0)})
+	item["affixes"] = out_aff
+	return item
+
+
+static func drop_rates_summary() -> String:
+	return "Kill Drops: Uncommon 27% · Rare 10% · Legendary 1.0% · Crystal 4%"
+
 
 static func value(item: Dictionary) -> int:
 	var r: int = item["rarity"]

@@ -430,6 +430,13 @@ const ENEMIES: Dictionary = {
 	"cultist": {"name": "Cultist", "hp": 34.0, "dmg": 12.0, "speed": 72.0, "radius": 13.0, "xp": 16.0, "ai": "ranged",
 		"range": 430.0, "keep": 280.0, "cd": 2.6, "windup": 0.6, "pspeed": 250.0, "shots": 3, "spread": 0.22,
 		"pkind": "fire", "color": Color(0.52, 0.22, 0.62), "pcolor": Color(0.75, 0.3, 1.0)},
+	"marauder": {"name": "Blood Marauder", "hp": 54.0, "dmg": 11.0, "speed": 124.0, "radius": 15.0, "xp": 16.0, "ai": "melee",
+		"range": 34.0, "cd": 1.05, "windup": 0.32, "color": Color(0.68, 0.22, 0.18)},
+	"knight": {"name": "Dread Knight", "hp": 112.0, "dmg": 16.0, "speed": 76.0, "radius": 18.0, "xp": 26.0, "ai": "slam",
+		"range": 46.0, "cd": 1.9, "windup": 0.68, "slam": 76.0, "color": Color(0.28, 0.26, 0.36)},
+	"shaman": {"name": "Blight Shaman", "hp": 42.0, "dmg": 13.0, "speed": 78.0, "radius": 14.0, "xp": 18.0, "ai": "ranged",
+		"range": 410.0, "keep": 255.0, "cd": 2.3, "windup": 0.52, "pspeed": 290.0, "shots": 2, "spread": 0.18,
+		"pkind": "fire", "color": Color(0.22, 0.56, 0.32), "pcolor": Color(0.36, 0.96, 0.45)},
 	"boss": {"name": "Boss", "hp": 850.0, "dmg": 20.0, "speed": 88.0, "radius": 30.0, "xp": 220.0, "ai": "boss",
 		"range": 70.0, "cd": 1.4, "windup": 0.6, "color": Color(0.85, 0.85, 0.75)},
 	"barrel": {"name": "Barrel", "hp": 8.0, "dmg": 0.0, "speed": 0.0, "radius": 14.0, "xp": 0.0, "ai": "prop",
@@ -440,8 +447,117 @@ const ENEMIES: Dictionary = {
 
 # [kind, min_floor, weight]
 const SPAWN_TABLE: Array = [
-	["skeleton", 1, 10.0], ["ghoul", 1, 6.0], ["archer", 2, 5.0], ["brute", 2, 3.0], ["cultist", 3, 5.0],
-	["brute", 4, 3.0], ["ghoul", 4, 4.0],
+	["skeleton", 1, 9.0], ["ghoul", 1, 5.0], ["marauder", 1, 6.0], ["archer", 1, 4.0],
+	["brute", 2, 3.0], ["knight", 2, 4.0], ["shaman", 2, 4.0], ["cultist", 3, 5.0],
+	["knight", 4, 4.0], ["marauder", 3, 4.0],
+]
+
+# Rideable 3D Mounts (Shop -> Quartermaster Torin's Royal Stables · Toggle Riding with [R]!)
+# Combat stats apply passively once equipped; riding adds the full Move Speed burst & 3D steed!
+const MOUNT_ORDER: Array = ["warhorse", "desert_steed", "frost_wolf", "jungle_panther", "nightmare", "celestial_pegasus"]
+const MOUNTS: Dictionary = {
+	"warhorse": {
+		"name": "Ashfall Warhorse", "rarity": 1, "gold": 120, "crystals": 0, "shape": "horse",
+		"coat": Color(0.42, 0.26, 0.15), "mane": Color(0.14, 0.10, 0.08), "armor": Color(0.55, 0.56, 0.62), "glow": Color(0.95, 0.78, 0.32),
+		"stats": {"mspd": 24.0, "life": 25.0, "armor": 12.0},
+		"desc": "+24% Ride Speed · +25 Life · +12 Armor",
+	},
+	"desert_steed": {
+		"name": "Sunscorch Strider", "rarity": 1, "gold": 180, "crystals": 0, "shape": "horse",
+		"coat": Color(0.76, 0.60, 0.36), "mane": Color(0.52, 0.36, 0.18), "armor": Color(0.86, 0.68, 0.24), "glow": Color(1.0, 0.78, 0.26),
+		"stats": {"mspd": 28.0, "armor": 22.0, "goldfind": 14.0},
+		"desc": "+28% Ride Speed · +22 Armor · +14% Gold Find",
+	},
+	"frost_wolf": {
+		"name": "Frostfang Direwolf", "rarity": 2, "gold": 260, "crystals": 0, "shape": "wolf",
+		"coat": Color(0.68, 0.76, 0.84), "mane": Color(0.88, 0.94, 1.0), "armor": Color(0.32, 0.52, 0.72), "glow": Color(0.38, 0.88, 1.0),
+		"stats": {"mspd": 32.0, "dmg": 12.0, "crit": 5.0},
+		"desc": "+32% Ride Speed · +12% Damage · +5% Crit",
+	},
+	"jungle_panther": {
+		"name": "Emerald Stalker", "rarity": 2, "gold": 320, "crystals": 0, "shape": "panther",
+		"coat": Color(0.10, 0.18, 0.14), "mane": Color(0.18, 0.44, 0.26), "armor": Color(0.28, 0.76, 0.44), "glow": Color(0.34, 1.0, 0.56),
+		"stats": {"mspd": 36.0, "aspd": 14.0, "crit": 6.0},
+		"desc": "+36% Ride Speed · +14% Atk Spd · +6% Crit",
+	},
+	"nightmare": {
+		"name": "Obsidian Nightmare", "rarity": 2, "gold": 480, "crystals": 0, "shape": "horse",
+		"coat": Color(0.11, 0.09, 0.12), "mane": Color(1.0, 0.38, 0.10), "armor": Color(0.28, 0.12, 0.12), "glow": Color(1.0, 0.36, 0.08),
+		"stats": {"mspd": 40.0, "dmg": 18.0, "life": 50.0, "critdmg": 20.0},
+		"desc": "+40% Ride Speed · +18% Dmg · +50 Life · +20% Crit Dmg",
+	},
+	"celestial_pegasus": {
+		"name": "Celestial Winged Steed", "rarity": 3, "gold": 750, "crystals": 4, "shape": "pegasus",
+		"coat": Color(0.92, 0.90, 0.85), "mane": Color(0.98, 0.82, 0.34), "armor": Color(0.94, 0.76, 0.28), "glow": Color(1.0, 0.92, 0.52),
+		"stats": {"mspd": 48.0, "dmg": 24.0, "crit": 9.0, "life": 75.0, "goldfind": 20.0},
+		"desc": "+48% Ride Speed · +24% Dmg · +9% Crit · +75 Life · +20% Gold",
+	},
+}
+
+# Collectible 3D Companion Pets (Shop -> Torin / Seraphina / Lyra · Follows Hero in 3D & Grants Stats!)
+const PET_ORDER: Array = ["hound", "ember_fox", "frost_owl", "shadow_raven", "jungle_cub", "gold_scarab", "abyss_imp", "mini_dragon"]
+const PETS: Dictionary = {
+	"hound": {
+		"name": "Sanctuary Hound", "rarity": 1, "gold": 90, "crystals": 0, "shape": "quad", "fly": false,
+		"col": Color(0.54, 0.38, 0.24), "accent": Color(0.88, 0.70, 0.28), "glow": Color(1.0, 0.84, 0.38),
+		"stats": {"goldfind": 14.0, "life": 28.0},
+		"desc": "+14% Gold & XP · +28 Max Life · Auto-Magnet Gold",
+	},
+	"ember_fox": {
+		"name": "Cinder Fox", "rarity": 1, "gold": 140, "crystals": 0, "shape": "quad", "fly": false,
+		"col": Color(0.86, 0.34, 0.14), "accent": Color(1.0, 0.74, 0.30), "glow": Color(1.0, 0.48, 0.14),
+		"stats": {"dmg": 10.0, "mspd": 7.0},
+		"desc": "+10% Damage · +7% Move Speed",
+	},
+	"frost_owl": {
+		"name": "Glacier Owl", "rarity": 2, "gold": 190, "crystals": 0, "shape": "bird", "fly": true,
+		"col": Color(0.82, 0.90, 0.96), "accent": Color(0.42, 0.76, 0.96), "glow": Color(0.38, 0.88, 1.0),
+		"stats": {"crit": 6.0, "rregen": 2.2},
+		"desc": "+6% Crit Chance · +2.2 Resource/s",
+	},
+	"shadow_raven": {
+		"name": "Shadow Raven", "rarity": 2, "gold": 220, "crystals": 0, "shape": "bird", "fly": true,
+		"col": Color(0.12, 0.12, 0.18), "accent": Color(0.55, 0.24, 0.82), "glow": Color(0.82, 0.38, 1.0),
+		"stats": {"critdmg": 22.0, "aspd": 10.0},
+		"desc": "+22% Crit Damage · +10% Attack Speed",
+	},
+	"jungle_cub": {
+		"name": "Emerald Panther Cub", "rarity": 2, "gold": 260, "crystals": 0, "shape": "quad", "fly": false,
+		"col": Color(0.14, 0.34, 0.22), "accent": Color(0.36, 0.92, 0.52), "glow": Color(0.32, 1.0, 0.56),
+		"stats": {"dmg": 13.0, "lifekill": 5.0},
+		"desc": "+13% Damage · +5 Life on Kill",
+	},
+	"gold_scarab": {
+		"name": "Pharaoh's Scarab", "rarity": 2, "gold": 300, "crystals": 0, "shape": "scarab", "fly": true,
+		"col": Color(0.92, 0.74, 0.24), "accent": Color(0.22, 0.84, 0.92), "glow": Color(1.0, 0.86, 0.32),
+		"stats": {"goldfind": 30.0, "armor": 22.0},
+		"desc": "+30% Gold & XP · +22 Armor",
+	},
+	"abyss_imp": {
+		"name": "Abyssal Familiar", "rarity": 2, "gold": 380, "crystals": 0, "shape": "imp", "fly": true,
+		"col": Color(0.46, 0.14, 0.54), "accent": Color(0.95, 0.32, 0.62), "glow": Color(0.98, 0.28, 0.74),
+		"stats": {"dmg": 16.0, "crit": 7.0, "minion": 20.0},
+		"desc": "+16% Damage · +7% Crit · +20% Minion Dmg",
+	},
+	"mini_dragon": {
+		"name": "Ember Wyrmling", "rarity": 3, "gold": 650, "crystals": 3, "shape": "dragon", "fly": true,
+		"col": Color(0.76, 0.16, 0.14), "accent": Color(1.0, 0.72, 0.24), "glow": Color(1.0, 0.45, 0.12),
+		"stats": {"dmg": 22.0, "crit": 9.0, "life": 60.0, "goldfind": 22.0},
+		"desc": "+22% Dmg · +9% Crit · +60 Life · +22% Gold & XP",
+	},
+}
+
+const CRYSTAL_PRICE_SINGLE: int = 60
+const CRYSTAL_PRICE_PACK5: int = 250
+const CRYSTAL_STAT_POOL: Array = [
+	{"id": "dmg", "label": "Damage", "fmt": "+{v}% Damage", "lo": 4.0, "hi": 9.0, "dec": false},
+	{"id": "life", "label": "Max Life", "fmt": "+{v} Max Life", "lo": 16.0, "hi": 34.0, "dec": false},
+	{"id": "armor", "label": "Armor", "fmt": "+{v} Armor", "lo": 8.0, "hi": 18.0, "dec": false},
+	{"id": "crit", "label": "Crit Chance", "fmt": "+{v}% Crit Chance", "lo": 1.2, "hi": 3.0, "dec": true},
+	{"id": "critdmg", "label": "Crit Damage", "fmt": "+{v}% Crit Damage", "lo": 8.0, "hi": 18.0, "dec": false},
+	{"id": "aspd", "label": "Attack Speed", "fmt": "+{v}% Attack Speed", "lo": 2.5, "hi": 6.0, "dec": true},
+	{"id": "mspd", "label": "Move Speed", "fmt": "+{v}% Move Speed", "lo": 2.0, "hi": 5.0, "dec": true},
+	{"id": "goldfind", "label": "Gold & XP Find", "fmt": "+{v}% Gold & XP", "lo": 5.0, "hi": 12.0, "dec": false},
 ]
 
 const ELITE_AFFIXES: Array = ["Fast", "Vampiric", "Explosive", "Frenzied", "Tough"]

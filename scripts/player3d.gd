@@ -22,6 +22,14 @@ var xp_next: float = 60.0
 var hp: float = 100.0
 var res: float = 0.0
 var gold: int = 0
+var crystals: int = 1
+var crystal_bonuses: Dictionary = {}
+var crystal_rolls: int = 0
+var owned_mounts: Array = []
+var equipped_mount: String = ""
+var mounted: bool = false
+var owned_pets: Array = []
+var equipped_pet: String = ""
 var potions: int = 3
 var potion_cd: float = 0.0
 var dodge_cd: float = 0.0
@@ -99,6 +107,14 @@ func setup(g, id: String, b_idx: int = 0, app_override: Dictionary = {}, stats_o
 	xp = 0.0
 	xp_next = 60.0
 	gold = 0
+	crystals = 1
+	crystal_bonuses = {}
+	crystal_rolls = 0
+	owned_mounts = []
+	equipped_mount = ""
+	mounted = false
+	owned_pets = []
+	equipped_pet = ""
 	potions = 3
 	equipment = {}
 	bag = []
@@ -158,6 +174,8 @@ func apply_appearance(new_app: Dictionary) -> void:
 	hero_name = appearance["hero_name"]
 	if rig != null:
 		rig.build_hero(cls_id, appearance)
+		if mounted and equipped_mount != "":
+			rig.set_mount(equipped_mount)
 	if base_aura != null:
 		var cost: Dictionary = HeroCustom.COSTUMES[int(appearance["costume"])]
 		var acol: Color = cls["res_color"] if (cost["glow"] as Color).a < 0.05 else cost["glow"]
@@ -174,6 +192,102 @@ func _b(key: String) -> float:
 
 func _cs(key: String) -> float:
 	return float(custom_stats.get(key, 0))
+
+
+func _extra_stat(key: String) -> float:
+	## Sums real stat bonuses from Equipped Mount + Equipped 3D Pet + Permanent Crystal Random Rolls!
+	var v: float = float(crystal_bonuses.get(key, 0.0))
+	if equipped_mount != "" and Data.MOUNTS.has(equipped_mount):
+		var mst: Dictionary = Data.MOUNTS[equipped_mount]["stats"]
+		if key == "mspd":
+			# Full speed boost while riding, 35% bond speed bonus while on foot!
+			v += float(mst.get("mspd", 0.0)) * (1.0 if mounted else 0.35)
+		else:
+			v += float(mst.get(key, 0.0))
+	if equipped_pet != "" and Data.PETS.has(equipped_pet):
+		var pst: Dictionary = Data.PETS[equipped_pet]["stats"]
+		v += float(pst.get(key, 0.0))
+	return v
+
+
+func equip_mount(mid: String, auto_ride: bool = true) -> void:
+	if mid != "" and not Data.MOUNTS.has(mid):
+		return
+	if mid != "" and not owned_mounts.has(mid):
+		owned_mounts.append(mid)
+	equipped_mount = mid
+	mounted = (mid != "" and auto_ride)
+	if rig != null:
+		rig.set_mount(equipped_mount if mounted else "")
+	recalc()
+	if game != null:
+		game.request_autosave()
+
+
+func toggle_mount() -> void:
+	if equipped_mount == "":
+		if not owned_mounts.is_empty():
+			equipped_mount = String(owned_mounts[0])
+		else:
+			if game != null and game.hud != null:
+				game.hud.log_msg("No Mount owned yet! Visit Quartermaster Torin's Stables.", Color(1.0, 0.82, 0.42))
+			return
+	mounted = not mounted
+	if rig != null:
+		rig.set_mount(equipped_mount if mounted else "")
+	recalc()
+	if game != null:
+		game.sfx.play("buff", -5.0, 1.15 if mounted else 0.85)
+		var md: Dictionary = Data.MOUNTS.get(equipped_mount, {})
+		var mc: Color = md.get("glow", Color(1.0, 0.84, 0.36))
+		game.vfx.ring(position, 0.4, 3.2, 0.35, mc)
+		game.hud.log_msg(("Mounted %s! (+%d%% Speed)" % [md.get("name", "Mount"), int(md.get("stats", {}).get("mspd", 24))]) if mounted else "Dismounted %s" % md.get("name", "Mount"), mc)
+		game.request_autosave()
+
+
+func equip_pet(pid: String) -> void:
+	if pid != "" and not Data.PETS.has(pid):
+		return
+	if pid != "" and not owned_pets.has(pid):
+		owned_pets.append(pid)
+	equipped_pet = pid
+	recalc()
+	if game != null:
+		game.sync_pet_companion()
+		game.request_autosave()
+
+
+func roll_crystal_stat() -> Dictionary:
+	## Spends 1 Arcane Crystal to permanently roll a randomized bonus stat (Uncommon / Rare / Epic / Legendary)!
+	if crystals <= 0:
+		return {}
+	crystals -= 1
+	crystal_rolls += 1
+	var r: float = randf()
+	var tier_idx: int = 1
+	var tier_name: String = "Uncommon"
+	var mult: float = 1.0
+	var col: Color = Items.RARITY_COLORS[1]
+	if r < 0.02:
+		tier_idx = 3; tier_name = "Legendary"; mult = 2.4; col = Items.RARITY_COLORS[3]
+	elif r < 0.12:
+		tier_idx = 2; tier_name = "Epic"; mult = 1.75; col = Color(0.84, 0.46, 1.0)
+	elif r < 0.40:
+		tier_idx = 2; tier_name = "Rare"; mult = 1.35; col = Items.RARITY_COLORS[2]
+	var pick: Dictionary = Data.CRYSTAL_STAT_POOL[randi() % Data.CRYSTAL_STAT_POOL.size()]
+	var sid: String = String(pick["id"])
+	var val: float = randf_range(float(pick["lo"]), float(pick["hi"])) * mult
+	val = snappedf(val, 0.1) if bool(pick["dec"]) else roundf(val)
+	crystal_bonuses[sid] = float(crystal_bonuses.get(sid, 0.0)) + val
+	recalc()
+	var vs: String = ("%.1f" % val) if bool(pick["dec"]) else ("%d" % int(roundf(val)))
+	var text_s: String = String(pick["fmt"]).replace("{v}", vs)
+	if game != null:
+		game.sfx.play("legendary" if tier_idx == 3 else "levelup", -4.0)
+		game.vfx.ring(position, 0.4, 4.2, 0.45, col)
+		game.hud.log_msg("Crystal Roll [%s]: %s!" % [tier_name, text_s], col)
+		game.save_all(false)
+	return {"tier": tier_name, "tier_idx": tier_idx, "text": text_s, "color": col, "id": sid, "val": val}
 
 
 func spend_stat(key: String, amt: int = 1) -> bool:
@@ -219,7 +333,7 @@ func apply_stat_preset(idx: int) -> void:
 
 
 func gold_xp_mult() -> float:
-	return 1.0 + _cs("fort") * 0.02
+	return 1.0 + _cs("fort") * 0.02 + _extra_stat("goldfind") / 100.0
 
 
 func skill_rank(sid: String) -> int:
@@ -285,14 +399,14 @@ func assign_skill(slot_idx: int, sid: String) -> bool:
 
 
 func life_on_kill_total() -> float:
-	return float(stats["lifekill"]) + _b("lifekill") + _cs("vit") * 0.6
+	return float(stats["lifekill"]) + _b("lifekill") + _cs("vit") * 0.6 + _extra_stat("lifekill")
 
 
 func recalc() -> void:
 	stats = Items.totals(equipment)
 	var ratio: float = hp / max_hp if max_hp > 0.0 else 1.0
 	var town_hp: float = 1.0 + float(maxi(0, game.town_rank - 1)) * 0.05 if game != null else 1.0
-	max_hp = (float(cls["hp"]) + (level - 1) * 16.0 + float(stats["life"]) + _b("life") + _cs("vit") * 18.0) * town_hp
+	max_hp = (float(cls["hp"]) + (level - 1) * 16.0 + float(stats["life"]) + _b("life") + _cs("vit") * 18.0 + _extra_stat("life")) * town_hp
 	max_res = float(cls["res"]) + float(stats["res"]) + _cs("int") * 3.0
 	if hp > 0.0:
 		hp = minf(max_hp, maxf(1.0, max_hp * ratio))
@@ -310,7 +424,7 @@ func avg_damage() -> float:
 
 
 func dmg_mult() -> float:
-	var m: float = 1.0 + (float(stats["dmg"]) + _b("dmg") + _cs("str") * 3.0 + _cs("int") * 2.5) / 100.0
+	var m: float = 1.0 + (float(stats["dmg"]) + _b("dmg") + _cs("str") * 3.0 + _cs("int") * 2.5 + _extra_stat("dmg")) / 100.0
 	if has_aspect("gravitational"):
 		m *= 1.2
 	if buffs.has("warcry"):
@@ -325,7 +439,7 @@ func dmg_mult() -> float:
 
 
 func minion_dmg_mult() -> float:
-	var m: float = 1.0 + (float(stats["minion"]) + _b("minion") + _cs("int") * 3.5) / 100.0
+	var m: float = 1.0 + (float(stats["minion"]) + _b("minion") + _cs("int") * 3.5 + _extra_stat("minion")) / 100.0
 	if has_aspect("mortacrux"):
 		m *= 1.5
 	return m
@@ -336,18 +450,18 @@ func max_minion_bonus() -> int:
 
 
 func crit_chance() -> float:
-	return minf(85.0, 5.0 + float(stats["crit"]) + _b("crit") + _cs("dex") * 1.2)
+	return minf(85.0, 5.0 + float(stats["crit"]) + _b("crit") + _cs("dex") * 1.2 + _extra_stat("crit"))
 
 
 func crit_mult() -> float:
-	var cm: float = 1.5 + (float(stats["critdmg"]) + _b("critdmg") + _cs("will") * 4.0) / 100.0
+	var cm: float = 1.5 + (float(stats["critdmg"]) + _b("critdmg") + _cs("will") * 4.0 + _extra_stat("critdmg")) / 100.0
 	if has_aspect("trampled"):
 		cm += 0.3
 	return cm
 
 
 func armor() -> float:
-	var a: float = float(stats["armor"]) + _b("armor") + level * 2.0 + _cs("str") * 4.0 + _cs("fort") * 8.0
+	var a: float = float(stats["armor"]) + _b("armor") + level * 2.0 + _cs("str") * 4.0 + _cs("fort") * 8.0 + _extra_stat("armor")
 	if buffs.has("warcry"):
 		a += 40.0
 	if buffs.has("bulwark"):
@@ -380,7 +494,7 @@ func cd_mult() -> float:
 
 
 func aspd_mult() -> float:
-	var m: float = 1.0 + (float(stats["aspd"]) + _b("aspd") + _cs("dex") * 2.0) / 100.0
+	var m: float = 1.0 + (float(stats["aspd"]) + _b("aspd") + _cs("dex") * 2.0 + _extra_stat("aspd")) / 100.0
 	if buffs.has("haste"):
 		m *= 1.4
 	if buffs.has("elixir_fury"):
@@ -389,7 +503,7 @@ func aspd_mult() -> float:
 
 
 func move_speed() -> float:
-	var m: float = float(cls["speed"]) * S * 1.08 * (1.0 + (float(stats["mspd"]) + _b("mspd") + _cs("dex") * 1.2) / 100.0)
+	var m: float = float(cls["speed"]) * S * 1.08 * (1.0 + (float(stats["mspd"]) + _b("mspd") + _cs("dex") * 1.2 + _extra_stat("mspd")) / 100.0)
 	if has_aspect("trampled"):
 		m *= 1.18
 	if buffs.has("haste"):
@@ -583,7 +697,7 @@ func _tick(delta: float) -> void:
 		if buffs[k] <= 0.0:
 			buffs.erase(k)
 	_tick_auras(delta)
-	res = minf(max_res, res + (float(cls["regen"]) + float(stats["rregen"]) + _b("rregen") + _cs("int") * 0.35) * delta)
+	res = minf(max_res, res + (float(cls["regen"]) + float(stats["rregen"]) + _b("rregen") + _cs("int") * 0.35 + _extra_stat("rregen")) * delta)
 	if hp < max_hp:
 		var hreg: float = 0.022 if buffs.has("blessing_light") else 0.004
 		hp = minf(max_hp, hp + max_hp * hreg * delta)

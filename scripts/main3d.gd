@@ -36,6 +36,7 @@ var minions: Array = []
 var shrines: Array = []
 var npcs: Array = []
 var guards: Array = []
+var pet_companion = null
 var item_pickups: Array = []
 var _title_cleaned: bool = false
 var waypoint = null
@@ -166,24 +167,35 @@ class Overlay3D extends Control:
 					var ssp: Vector2 = cam.unproject_position(shp)
 					draw_string_outline(f, Vector2(ssp.x - 110, ssp.y), sh.shrine_name, HORIZONTAL_ALIGNMENT_CENTER, 220, 13, 4, Color(0, 0, 0, 0.92))
 					draw_string(f, Vector2(ssp.x - 110, ssp.y), sh.shrine_name, HORIZONTAL_ALIGNMENT_CENTER, 220, 13, sh.color)
-		# Loot labels on ground (tracked directly to avoid per-frame child array allocation)
+		# Active 3D Companion Pet Label
+		if game.pet_companion != null and is_instance_valid(game.pet_companion):
+			var petp: Vector3 = game.pet_companion.position + Vector3(0, 1.55, 0)
+			if not cam.is_position_behind(petp):
+				var psp_c: Vector2 = cam.unproject_position(petp)
+				draw_string_outline(f, Vector2(psp_c.x - 90, psp_c.y), game.pet_companion.display_name, HORIZONTAL_ALIGNMENT_CENTER, 180, 11, 3, Color(0, 0, 0, 0.9))
+				draw_string(f, Vector2(psp_c.x - 90, psp_c.y), game.pet_companion.display_name, HORIZONTAL_ALIGNMENT_CENTER, 180, 11, game.pet_companion.accent)
+		# Loot labels on ground (clear Rarity prefix: [Uncommon], [Rare], [LEGENDARY]!)
 		for i in range(game.item_pickups.size() - 1, -1, -1):
 			var c = game.item_pickups[i]
 			if not is_instance_valid(c):
 				game.item_pickups.remove_at(i)
 				continue
-			if int(c.item["rarity"]) >= 1:
-				var lp: Vector3 = c.position + Vector3(0, 1.35, 0)
+			var r_lv: int = int(c.item.get("rarity", 0))
+			if r_lv >= 1:
+				var lp: Vector3 = c.position + Vector3(0, 1.42 if r_lv < 3 else 1.72, 0)
 				if cam.is_position_behind(lp):
 					continue
 				var lsp: Vector2 = cam.unproject_position(lp)
-				var col: Color = Items.RARITY_COLORS[c.item["rarity"]]
-				var nm: String = c.item["name"]
-				var tw: float = f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 14.0
-				var pr := Rect2(lsp.x - tw * 0.5, lsp.y - 16, tw, 18)
-				draw_rect(pr, Color(0.03, 0.025, 0.04, 0.86))
-				draw_rect(pr, Color(col.r, col.g, col.b, 0.78), false, 1.2)
-				draw_string(f, Vector2(pr.position.x, pr.position.y + 13), nm, HORIZONTAL_ALIGNMENT_CENTER, tw, 13, col)
+				var col: Color = Items.RARITY_COLORS[r_lv]
+				var rtag: String = "LEGENDARY" if r_lv == 3 else Items.RARITY_NAMES[r_lv]
+				var nm: String = "[%s] %s" % [rtag, c.item["name"]]
+				var fsz: int = 14 if r_lv == 3 else 13
+				var tw: float = f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x + 18.0
+				var pr := Rect2(lsp.x - tw * 0.5, lsp.y - 18, tw, 21 if r_lv == 3 else 19)
+				draw_rect(pr, Color(0.06, 0.03, 0.015, 0.92) if r_lv == 3 else Color(0.025, 0.035, 0.035, 0.88))
+				draw_rect(Rect2(pr.position, Vector2(4.0, pr.size.y)), col)
+				draw_rect(pr, Color(col.r, col.g, col.b, 0.92 if r_lv == 3 else 0.82), false, 1.8 if r_lv == 3 else 1.3)
+				draw_string(f, Vector2(pr.position.x + 2, pr.position.y + (15 if r_lv == 3 else 14)), nm, HORIZONTAL_ALIGNMENT_CENTER, tw, fsz, col.lightened(0.12))
 		# Waypoint & Town Portal world labels
 		if game.waypoint != null and is_instance_valid(game.waypoint):
 			var wpp: Vector3 = game.waypoint.position + Vector3(0, 2.35, 0)
@@ -624,6 +636,14 @@ func nearest_interactable() -> Dictionary:
 
 
 func handle_hud_click(pos: Vector2) -> bool:
+	if hud.hud_mount_rect().has_point(pos):
+		stop_player_move()
+		if player != null and player.equipped_mount != "":
+			player.toggle_mount()
+		else:
+			shop.return_mode = "torin"
+			shop.open_for("mounts")
+		return true
 	if hud.hud_map_rect().has_point(pos):
 		stop_player_move()
 		world_map_ui.toggle()
@@ -733,6 +753,9 @@ func on_shrine_activated(sh) -> void:
 
 func _start_title() -> void:
 	get_tree().paused = false
+	if pet_companion != null and is_instance_valid(pet_companion):
+		pet_companion.queue_free()
+		pet_companion = null
 	inv.visible = false
 	if settings_ui != null:
 		settings_ui.visible = false
@@ -838,6 +861,17 @@ func continue_saved_hero() -> void:
 	sfx.play("levelup", -5.0)
 
 
+func sync_pet_companion() -> void:
+	if pet_companion != null and is_instance_valid(pet_companion):
+		pet_companion.queue_free()
+		pet_companion = null
+	if player == null or player.equipped_pet == "" or not Data.PETS.has(player.equipped_pet):
+		return
+	pet_companion = WorldObjs3D.PetCompanion3D.new()
+	pet_companion.setup(self, player.equipped_pet, player.position + Vector3(1.2, 0.0, -0.8))
+	entities.add_child(pet_companion)
+
+
 func build_floor(restoring_save: bool = false) -> void:
 	var saved_shrines: int = shrines_done if restoring_save else 0
 	var saved_boss_slain: bool = boss_slain if restoring_save else false
@@ -892,6 +926,9 @@ func build_floor(restoring_save: bool = false) -> void:
 	player.target = null
 	player.lmb = false
 	player.reset_reveal_cache()
+	if player.rig != null:
+		player.rig.set_mount(player.equipped_mount if (player.mounted and player.equipped_mount != "") else "")
+	sync_pet_companion()
 	mayor_grant_claimed = saved_grant
 	for m in minions:
 		var a: float = randf() * TAU
@@ -908,14 +945,14 @@ func build_floor(restoring_save: bool = false) -> void:
 	waypoint.setup(self, town_waypoint_pos())
 	entities.add_child(waypoint)
 	var npc_specs: Array = [
-		["mayor", Vector3(0.0, 0.0, -5.8), 0.0],
-		["garrick", Vector3(-6.2, 0.0, -4.4), 0.45],
-		["rowan", Vector3(6.0, 0.0, -4.4), -0.45],
-		["varek", Vector3(-8.0, 0.0, 0.8), PI * 0.5],
-		["isolde", Vector3(7.6, 0.0, 1.4), -PI * 0.5],
-		["seraphina", Vector3(-5.2, 0.0, 4.8), PI - 0.35],
-		["lyra", Vector3(5.2, 0.0, 4.8), -PI + 0.35],
-		["torin", Vector3(0.0, 0.0, 7.6), PI],
+		["mayor", Vector3(0.0, 0.0, -6.3), 0.0],
+		["garrick", Vector3(-6.8, 0.0, -4.8), 0.45],
+		["rowan", Vector3(6.6, 0.0, -4.8), -0.45],
+		["varek", Vector3(-8.4, 0.0, 0.8), PI * 0.5],
+		["isolde", Vector3(8.2, 0.0, 1.4), -PI * 0.5],
+		["seraphina", Vector3(-5.8, 0.0, 5.2), PI - 0.35],
+		["lyra", Vector3(5.8, 0.0, 5.2), -PI + 0.35],
+		["torin", Vector3(0.0, 0.0, 8.0), PI],
 	]
 	for sp in npc_specs:
 		var n := WorldObjs3D.SanctuaryNpc3D.new()
@@ -1242,6 +1279,7 @@ func _drop_loot(e) -> void:
 			_spawn_gold(pos, randi_range(8, 16) * al)
 		for _i in 2:
 			_spawn_potion(pos)
+		_spawn_crystal(pos, randi_range(1, 2))
 		_spawn_item(pos, Items.generate(al, 1.4))
 		_spawn_item(pos, Items.generate(al, 1.2))
 		_spawn_item(pos, Items.generate(al, 1.0))
@@ -1250,15 +1288,32 @@ func _drop_loot(e) -> void:
 		for _i in 3:
 			_spawn_gold(pos, randi_range(3, 7) * al)
 		_spawn_item(pos, Items.generate(al, 0.9))
+		if randf() < 0.25:
+			_spawn_crystal(pos, 1)
 		if randf() < 0.35:
 			_spawn_potion(pos)
 		return
-	if randf() < 0.6:
-		_spawn_gold(pos, randi_range(1, 5) * al)
-	if randf() < 0.14:
-		_spawn_item(pos, Items.generate(al, 0.0))
-	if randf() < 0.08:
+	# Normal monster kill drop table: exact 1.0% Legendary, 10% Rare, 27% Uncommon, 4% Arcane Crystal!
+	if randf() < 0.65:
+		_spawn_gold(pos, randi_range(2, 6) * al)
+	var r_loot: float = randf()
+	if r_loot < Items.MONSTER_LEGENDARY_RATE:
+		_spawn_item(pos, Items.generate(al, 1.0, 3))
+		hud.show_banner("LEGENDARY DROP! (1.0%)", "A mythic relic fell from a slain foe!", true)
+	elif r_loot < Items.MONSTER_LEGENDARY_RATE + Items.MONSTER_RARE_RATE:
+		_spawn_item(pos, Items.generate(al, 0.5, 2))
+	elif r_loot < Items.MONSTER_LEGENDARY_RATE + Items.MONSTER_RARE_RATE + Items.MONSTER_UNCOMMON_RATE:
+		_spawn_item(pos, Items.generate(al, 0.0, 1))
+	if randf() < Items.MONSTER_CRYSTAL_RATE:
+		_spawn_crystal(pos, 1)
+	if randf() < 0.09:
 		_spawn_potion(pos)
+
+
+func _spawn_crystal(pos: Vector3, amount: int = 1) -> void:
+	var p := WorldObjs3D.Pickup3D.new()
+	p.setup(self, pos, "crystal", maxi(1, amount))
+	entities.add_child(p)
 
 
 func _spawn_item(pos: Vector3, item: Dictionary) -> void:
@@ -1267,7 +1322,10 @@ func _spawn_item(pos: Vector3, item: Dictionary) -> void:
 	entities.add_child(p)
 	item_pickups.append(p)
 	if int(item["rarity"]) == 3:
-		vfx.ring(pos, 0.4, 3.6, 0.8, Color(1.0, 0.5, 0.1))
+		vfx.ring(pos, 0.4, 4.2, 0.85, Color(1.0, 0.48, 0.1))
+		sfx.play("legendary", -2.0)
+	elif int(item["rarity"]) == 1:
+		vfx.ring(pos, 0.2, 2.0, 0.35, Items.RARITY_COLORS[1])
 
 
 func _spawn_gold(pos: Vector3, amount: int) -> void:
@@ -1572,6 +1630,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					creator_ui.open_wardrobe()
 				KEY_H:
 					toggle_town_portal()
+				KEY_R:
+					if player != null:
+						player.toggle_mount()
 				KEY_TAB:
 					cycle_cam_mode()
 				KEY_V, KEY_HOME:
@@ -1677,9 +1738,13 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	for _k in 1000:
 		var it_t: Dictionary = Items.generate(3, 0.0)
 		r_cnt[int(it_t["rarity"])] += 1
-	# Verify Additive Patch-Safe Save Migration (Story, Level, Gold, Stats & Items ALL preserved without reset!)
+	# Verify Additive Patch-Safe Save Schema v5 (Mounts, Pets, Crystals, Random Stats, Story, Level, Gold & Items ALL preserved!)
 	player.level = 4
 	player.gold = 777
+	player.crystals = 3
+	var cry_res: Dictionary = player.roll_crystal_stat()
+	player.equip_mount("frost_wolf", true)
+	player.equip_pet("mini_dragon")
 	shrines_done = 1
 	completed_acts = [1]
 	player.bag.append(Items.generate(3, 1.0, 2, "ring"))
@@ -1689,11 +1754,40 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	_start_title()
 	await get_tree().create_timer(0.25).timeout
 	_shot(shots.path_join("title_saved.png"))
-	# Verify Continue Saved Hero preserves ALL story, level, gold, items, stats & skills without reset
+	# Verify Continue Saved Hero preserves ALL story, level, gold, crystals, mounts, pets, items, stats & skills without reset
 	continue_saved_hero()
 	await get_tree().create_timer(0.25).timeout
 	close_dialogue()
-	var save_preserved: bool = (player.level == 4 and player.gold == 777 and shrines_done == 1 and completed_acts.has(1) and player.bag.size() == pre_bag_n)
+	var save_preserved: bool = (player.level == 4 and player.gold == 777 and player.crystals == 2 and player.crystal_rolls == 1 and not cry_res.is_empty() and player.equipped_mount == "frost_wolf" and player.equipped_pet == "mini_dragon" and shrines_done == 1 and completed_acts.has(1) and player.bag.size() == pre_bag_n)
+	# Verify Mount Stables, Pet Menagerie & Arcane Crystal Shop screens!
+	shop.open_for("mounts")
+	await get_tree().create_timer(0.18).timeout
+	_shot(shots.path_join("shop_mounts.png"))
+	shop.open_for("pets")
+	await get_tree().create_timer(0.18).timeout
+	_shot(shots.path_join("shop_pets.png"))
+	shop.open_for("crystals")
+	await get_tree().create_timer(0.18).timeout
+	_shot(shots.path_join("shop_crystals.png"))
+	shop.close()
+	# Verify Fixed Frostborne Costume + Muscular Barbarian + Connected Battleaxe + Ground Uncommon/Legendary Drops + Mount & Pet!
+	var frost_app: Dictionary = player.appearance.duplicate(true)
+	frost_app["costume"] = 4 # Frostborne Warlord (formerly white cone bug!)
+	frost_app["muscle"] = 3
+	frost_app["show_helm"] = true
+	player.cls_id = "barbarian"
+	player.cls = Data.CLASSES["barbarian"]
+	player.apply_appearance(frost_app)
+	_spawn_item(player.position + Vector3(-1.8, 0.0, 1.4), Items.generate(3, 0.0, 1, "weapon"))
+	_spawn_item(player.position + Vector3(1.8, 0.0, 1.4), Items.generate(3, 1.0, 3, "weapon"))
+	cam_zoom_mult = 0.58
+	cam_yaw = 0.25
+	await get_tree().create_timer(0.35).timeout
+	_shot(shots.path_join("hero_frostborne_mount_pet_loot.png"))
+	player.toggle_mount()
+	await get_tree().create_timer(0.25).timeout
+	_shot(shots.path_join("hero_frostborne_fixed_axe.png"))
+	reset_camera()
 	# Verify Camera Mode cycling (Free 3D -> 3D Iso -> 2D Top-Down -> Free 3D)
 	cycle_cam_mode() # 3D Iso
 	cycle_cam_mode() # 2D Top-Down

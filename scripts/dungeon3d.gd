@@ -679,14 +679,27 @@ func _build_biome_scenery() -> void:
 					ls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					prop.add_child(ls)
 				_:
-					# Gothic Broken Ruin Column (Crypt & Catacombs)
-					var col := MeshInstance3D.new()
-					col.mesh = _cyl_s.call(0.32, 0.36, randf_range(1.6, 2.7), 8)
-					col.position.y = 1.1
-					col.material_override = moss_st if bid == "catacombs" else crypt_st
-					col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					prop.add_child(col)
-					_tbox(prop, Vector3(0.9, 0.22, 0.9), moss_st if bid == "catacombs" else crypt_st, Vector3(0, 0.11, 0))
+					# Gothic Broken Ruin Column + Ancient Stone Warrior Statue / Fallen War Banner!
+					if k == 0 and i % 2 == 0:
+						# Carved Ancient Stone Statue Pedestal
+						_tbox(prop, Vector3(1.05, 0.45, 1.05), crypt_st, Vector3(0, 0.22, 0))
+						_tbox(prop, Vector3(0.76, 1.15, 0.76), moss_st if bid == "catacombs" else crypt_st, Vector3(0, 1.02, 0))
+						var st_b := MeshInstance3D.new()
+						st_b.mesh = _cyl_s.call(0.28, 0.34, 1.25, 8)
+						st_b.position.y = 2.22; st_b.material_override = crypt_st; st_b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(st_b)
+						var st_h := MeshInstance3D.new()
+						st_h.mesh = _sph_s.call(0.24)
+						st_h.position.y = 3.05; st_h.material_override = crypt_st; st_h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(st_h)
+					else:
+						var col := MeshInstance3D.new()
+						col.mesh = _cyl_s.call(0.32, 0.36, randf_range(1.6, 2.7), 8)
+						col.position.y = 1.1
+						col.material_override = moss_st if bid == "catacombs" else crypt_st
+						col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(col)
+						_tbox(prop, Vector3(0.9, 0.22, 0.9), moss_st if bid == "catacombs" else crypt_st, Vector3(0, 0.11, 0))
 
 
 func _tmat(c: Color, met: float = 0.08, rough: float = 0.84, em: Color = Color.BLACK, eme: float = 0.0) -> StandardMaterial3D:
@@ -742,6 +755,30 @@ func _build_town_fortifications() -> void:
 	ring_mi.material_override = plaza_m
 	ring_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	town.add_child(ring_mi)
+
+	# 1b. Radial Carved Flagstone Walkways + Warm Medieval Town Lamp Posts around the Sanctuary Plaza!
+	var flag_m := _tmat(Color(0.28, 0.26, 0.30), 0.08, 0.84)
+	var wood_m := _tmat(Color(0.24, 0.15, 0.09), 0.05, 0.88)
+	var lamp_g := _tmat(Color(1.0, 0.80, 0.34), 0.05, 0.16, Color(1.0, 0.72, 0.22), 1.75)
+	for ri_a in 8:
+		var ang: float = TAU * float(ri_a) / 8.0
+		for st_k in range(1, 5):
+			var dist_s: float = 4.9 + float(st_k) * 1.15
+			var sp := Vector3(center.x + cos(ang) * dist_s, 0.015, center.z + sin(ang) * dist_s)
+			_tbox(town, Vector3(0.92, 0.03, 0.68), flag_m, sp, Vector3(0, -ang + randf_range(-0.08, 0.08), 0))
+		if ri_a % 2 == 1:
+			# Wrought-iron Sanctuary Lamp Post at diagonal plaza corners
+			var lp := Vector3(center.x + cos(ang) * 5.2, 0.0, center.z + sin(ang) * 5.2)
+			_tbox(town, Vector3(0.26, 0.28, 0.26), stone_dark, lp + Vector3(0, 0.14, 0))
+			_tbox(town, Vector3(0.10, 2.65, 0.10), iron_m, lp + Vector3(0, 1.45, 0))
+			_tbox(town, Vector3(0.46, 0.07, 0.07), iron_m, lp + Vector3(-cos(ang) * 0.20, 2.70, -sin(ang) * 0.20), Vector3(0, -ang, 0))
+			_tbox(town, Vector3(0.20, 0.28, 0.20), lamp_g, lp + Vector3(-cos(ang) * 0.36, 2.52, -sin(ang) * 0.36))
+	# Rustic supply barrels & timber market cart parked near town outskirts
+	for bi_c in [[Vector3(center.x - 10.2, 0, center.z + 5.8), 0.35], [Vector3(center.x + 10.2, 0, center.z + 5.8), -0.42]]:
+		var cp: Vector3 = bi_c[0]
+		if can_stand(cp, 0.6):
+			_tbox(town, Vector3(1.15, 0.42, 0.68), wood_m, cp + Vector3(0, 0.38, 0), Vector3(0, float(bi_c[1]), 0))
+			_tbox(town, Vector3(0.36, 0.36, 0.36), stone_m, cp + Vector3(0.18, 0.72, 0), Vector3(0, 0.2, 0))
 
 	# 2. Four Towering 3D Stone Watchtowers on the Corners of Ashfall Town
 	var corners: Array = [

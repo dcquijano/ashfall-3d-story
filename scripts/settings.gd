@@ -7,12 +7,12 @@ const CFG_PATH: String = "user://settings.cfg"
 const SAVE_PATH: String = "user://savegame.json"
 const SAVE_BAK_PATH: String = "user://savegame.bak.json"
 const SAVE_TMP_PATH: String = "user://savegame.tmp.json"
-const SAVE_SCHEMA: int = 4
+const SAVE_SCHEMA: int = 5
 const BUILD_CHANNEL: String = "Release"
 
 static var test_mode: bool = false
 static var _applied_window_mode: int = -1
-static var game_version: String = "1.5.1"
+static var game_version: String = "1.6.0"
 
 
 static func _cfg_path() -> String:
@@ -373,6 +373,14 @@ static func save_hero(game) -> bool:
 	payload["xp"] = p.xp
 	payload["xp_next"] = p.xp_next
 	payload["gold"] = p.gold
+	payload["crystals"] = p.crystals
+	payload["crystal_bonuses"] = p.crystal_bonuses.duplicate(true)
+	payload["crystal_rolls"] = p.crystal_rolls
+	payload["owned_mounts"] = p.owned_mounts.duplicate()
+	payload["equipped_mount"] = p.equipped_mount
+	payload["mounted"] = p.mounted
+	payload["owned_pets"] = p.owned_pets.duplicate()
+	payload["equipped_pet"] = p.equipped_pet
 	payload["potions"] = p.potions
 	payload["floor_n"] = game.floor_n
 	payload["biome_override"] = game.biome_override
@@ -425,6 +433,30 @@ static func load_hero_into(game, p) -> Dictionary:
 	p.xp = maxf(0.0, float(s.get("xp", 0.0)))
 	p.xp_next = maxf(60.0, float(s.get("xp_next", 60.0 * pow(p.level, 1.4))))
 	p.gold = maxi(0, int(s.get("gold", 0)))
+	# Additive v1.6.0 Mounts, Pets & Arcane Crystal Random Stats (never wipes existing saves; grants 1 welcome Crystal on first upgrade!)
+	p.crystals = maxi(0, int(s.get("crystals", 1)))
+	p.crystal_bonuses = {}
+	if s.get("crystal_bonuses") is Dictionary:
+		for ck in (s["crystal_bonuses"] as Dictionary).keys():
+			p.crystal_bonuses[String(ck)] = float(s["crystal_bonuses"][ck])
+	p.crystal_rolls = maxi(0, int(s.get("crystal_rolls", 0)))
+	p.owned_mounts = []
+	if s.get("owned_mounts") is Array:
+		for mid_s in s["owned_mounts"]:
+			var ms: String = String(mid_s)
+			if Data.MOUNTS.has(ms) and not p.owned_mounts.has(ms):
+				p.owned_mounts.append(ms)
+	var eq_m: String = String(s.get("equipped_mount", ""))
+	p.equipped_mount = eq_m if Data.MOUNTS.has(eq_m) else ""
+	p.mounted = bool(s.get("mounted", false)) and p.equipped_mount != ""
+	p.owned_pets = []
+	if s.get("owned_pets") is Array:
+		for pid_s in s["owned_pets"]:
+			var ps: String = String(pid_s)
+			if Data.PETS.has(ps) and not p.owned_pets.has(ps):
+				p.owned_pets.append(ps)
+	var eq_p: String = String(s.get("equipped_pet", ""))
+	p.equipped_pet = eq_p if Data.PETS.has(eq_p) else ""
 	p.potions = clampi(int(s.get("potions", 3)), 0, 9)
 	p.custom_stats = s["custom_stats"]
 	var expected_pts: int = HeroCustom.STARTING_STAT_POINTS + maxi(0, p.level - 1) * HeroCustom.LEVEL_STAT_POINTS

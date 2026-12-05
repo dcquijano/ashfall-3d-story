@@ -158,7 +158,7 @@ const NPC_STORY: Dictionary = {
 		{"title": "Mayor Aldric · Act VI (Hellfire Depths)", "text": "The floorboards of my Town Hall tremble from the molten furnace beneath us. Destroy Azmodrak's Abyssal Anchors and end the Cinder Tyrant — all six realms depend on your blade!"},
 	],
 	"varek": [
-		{"title": "Blacksmith Varek · Crypt Steel", "text": "I forged High Warden Malgrath's greatsword twenty winters ago. Normal iron chips against his cursed ribs — let me temper your blade and reinforce your armor."},
+		{"title": "Blacksmith Varek · Crypt Steel", "text": "I forged High Warden Malgrath's greatsword twenty winters ago. Normal iron chips against his cursed ribs — check my weapon rack, temper your blade, or spend an Arcane Crystal to reforge its random affixes!"},
 		{"title": "Blacksmith Varek · Jungle Machetes", "text": "Thick jungle vines and emerald chitin dull an untempered edge in minutes. Bring me your weapon — I'll hone a keen bevel that slices clean through Xolthar's canopy beasts."},
 		{"title": "Blacksmith Varek · Desert Temper", "text": "Fine desert sand grinds into every plate joint! Let me oil your gauntlets and fold oasis brass into your steel before you cross swords with Pharaoh Serek."},
 		{"title": "Blacksmith Varek · Abbey Silver", "text": "The Bonewood blight eats straight through untreated iron. I'll fold cold-quenched abbey silver into your blade so Vorkha's venom slides harmlessly off."},
@@ -166,7 +166,7 @@ const NPC_STORY: Dictionary = {
 		{"title": "Blacksmith Varek · Crucible of Ashfall", "text": "Smell that sulfur? We're standing above Azmodrak's own furnace. There's no finer heat in the world to forge a tyrant-slaying legend!"},
 	],
 	"lyra": [
-		{"title": "Mystic Lyra · Reliquary Echoes", "text": "The two Cursed Reliquaries below are necromantic resonators anchoring Malgrath's soul. Shatter them and feel the threads snap in the dark."},
+		{"title": "Mystic Lyra · Reliquary Echoes", "text": "The two Cursed Reliquaries below are necromantic resonators anchoring Malgrath's soul. Shatter them, gather Arcane Crystals from fallen foes or my shop, and roll permanent random Crystal Stats to surpass mortal limits."},
 		{"title": "Mystic Lyra · Emerald Idols", "text": "I feel ancient solar magic humming beneath the jungle canopy. Purify both Overgrown Sun Idols and my mystic relics will surge with primal light."},
 		{"title": "Mystic Lyra · Desert Mirages", "text": "Pharaoh Serek hides his true power behind sandstone illusions bound to twin Solar Obelisks. Unseal them and reveal his gilded heart."},
 		{"title": "Mystic Lyra · Blighted Hymns", "text": "Vorkha was once an Abbey cantor whose hymns turned septic. Her Blighted Altars pulse to that broken melody — silence them both."},
@@ -182,7 +182,7 @@ const NPC_STORY: Dictionary = {
 		{"title": "Alchemist Seraphina · Brimstone Elixir", "text": "Brimstone ash boils ordinary potions dry. I've infused these flasks with Frostpeak moss so they endure Azmodrak's inferno."},
 	],
 	"torin": [
-		{"title": "Quartermaster Torin · Crypt Bounties", "text": "Twelve watchmen marched into the crypt when the midnight bell rang. Every skeleton you put down earns gold from our war chest."},
+		{"title": "Quartermaster Torin · Stables & Bounties", "text": "Twelve watchmen marched into the crypt when the midnight bell rang. Claim gold bounties for every monster slain, adopt a loyal 3D Companion Pet, or saddle a Warhorse, Direwolf, or Celestial Steed from my Royal Stables — press [R] to ride anytime!"},
 		{"title": "Quartermaster Torin · Jungle Expedition", "text": "My rangers cleared a perimeter through the Emerald Jungle ruins — hire a Sanctuary Sellsword to guard your flank among the vines."},
 		{"title": "Quartermaster Torin · Desert Campaign", "text": "Sandstorms hide ambushes behind every sandstone obelisk! Claim your kill bounties and keep a sellsword shield beside you."},
 		{"title": "Quartermaster Torin · Catacomb Watch", "text": "Bonewood tunnels are tight and unforgiving. Gear up at my weapon rack and claim every coin on the bounty board."},

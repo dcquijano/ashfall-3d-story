@@ -144,6 +144,10 @@ func hud_map_rect() -> Rect2:
 	return Rect2(size.x - 256.0, 448.0, 242.0, 26.0)
 
 
+func hud_mount_rect() -> Rect2:
+	return Rect2(size.x - 256.0, 478.0, 242.0, 26.0)
+
+
 func hud_tp_rect() -> Rect2:
 	return Rect2(size.x - 256.0, 324.0, 242.0, 28.0)
 
@@ -719,11 +723,11 @@ func _draw_game() -> void:
 	var btier: String = p.build["tier"]
 	var btc: Color = Data.TIER_COLORS.get(btier, GOLD_HI)
 	_text(Vector2(x0, y0 - 8), "%s  ·  Lv %d %s [%s]" % [p.hero_name, p.level, p.cls["name"], btier], 13, btc, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
-	# Gold coin emblem + readout
-	var gc := Vector2(x0 + bar_w - 64.0, y0 - 13.0)
-	draw_circle(gc, 5.0, Color(0.95, 0.78, 0.25))
-	draw_arc(gc, 5.0, 0, TAU, 14, Color(0.55, 0.38, 0.1), 1.2)
-	_text(Vector2(x0, y0 - 8), "%d Gold" % p.gold, 13, Color(0.98, 0.84, 0.44), HORIZONTAL_ALIGNMENT_RIGHT, bar_w, true)
+	# Gold & Crystal readout inside console
+	var gc := Vector2(x0 + bar_w - 132.0, y0 - 13.0)
+	draw_circle(gc, 4.5, Color(0.95, 0.78, 0.25))
+	draw_arc(gc, 4.5, 0, TAU, 14, Color(0.55, 0.38, 0.1), 1.2)
+	_text(Vector2(x0, y0 - 8), "%d Gold  ·  %d Cry" % [p.gold, p.crystals], 12, Color(0.98, 0.86, 0.48), HORIZONTAL_ALIGNMENT_RIGHT, bar_w, true)
 
 	# Structured Active Buff & Minion Plaques above console
 	var badges: Array = []
@@ -833,7 +837,7 @@ func _draw_game() -> void:
 	var res_c: Color = p.cls["res_color"]
 	draw_rect(mr_r, Color(0.03, 0.04, 0.06, 0.95))
 	draw_rect(Rect2(mr_r.position, Vector2(mr_r.size.x * clampf(p.res / maxf(p.max_res, 1.0), 0.0, 1.0), mr_r.size.y)), res_c)
-	_text(tl_r.position + Vector2(84, 79), "%s  ·  Kills %d  ·  %d Gold" % [th["name"], game.kills, p.gold], 11, Color(0.82, 0.8, 0.76))
+	_text(tl_r.position + Vector2(84, 79), "%s  ·  %d Gold  ·  %d Cry" % [th["name"], p.gold, p.crystals], 10, Color(0.84, 0.84, 0.80))
 	# 7 High-Contrast Clickable Gothic HUD Quick Buttons (including [U] Stat with live unspent points glow!)
 	var qbtns: Array = ["[I] Bag", "[U] Stat", "[T] Bld", "[K] Look", "[F5] Sv", "[O] Opt", "[ESC]"]
 	for bi in 7:
@@ -900,11 +904,22 @@ func _draw_game() -> void:
 	draw_rect(wmr, GOLD_HI if wmh else GOLD_DIM, false, 1.4)
 	_text(wmr.position + Vector2(0, 17), "[M] Full Map & Story Atlas", 11, Color(1.0, 0.92, 0.62) if wmh else GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, wmr.size.x, true)
 
-	# Kill Streak / Massacre Counter Plaque (right side below Full Map button)
+	# Clickable [R] Mount Toggle / Royal Stables Shortcut Button!
+	var mtr: Rect2 = hud_mount_rect()
+	var mth: bool = mtr.has_point(mp) and not get_tree().paused
+	var has_mt: bool = (p.equipped_mount != "" and Data.MOUNTS.has(p.equipped_mount))
+	var mt_col: Color = Color(0.42, 1.0, 0.58) if (has_mt and p.mounted) else (Color(1.0, 0.82, 0.38) if has_mt else Color(0.68, 0.76, 0.86))
+	var mt_lbl: String = ("[R] Riding: %s" % Data.MOUNTS[p.equipped_mount]["name"]) if (has_mt and p.mounted) else (("[R] Mount: %s" % Data.MOUNTS[p.equipped_mount]["name"]) if has_mt else "[R] Mount Stables & Pets")
+	draw_rect(mtr, Color(0.10, 0.20, 0.14, 0.95) if (has_mt and p.mounted) else (Color(0.16, 0.14, 0.10, 0.94) if mth else Color(0.055, 0.05, 0.068, 0.88)))
+	draw_rect(Rect2(mtr.position, Vector2(4.0, mtr.size.y)), mt_col)
+	draw_rect(mtr, mt_col if (mth or p.mounted) else Color(mt_col.r, mt_col.g, mt_col.b, 0.6), false, 1.4)
+	_text(mtr.position + Vector2(0, 17), mt_lbl, 10, mt_col.lightened(0.14), HORIZONTAL_ALIGNMENT_CENTER, mtr.size.x, true)
+
+	# Kill Streak / Massacre Counter Plaque (right side below Mount button)
 	if game.kill_streak >= 3 and game.kill_streak_t > 0.0:
 		var kw: float = 212.0
 		var kh: float = 48.0
-		var kr_m := Rect2(size.x - kw - 14.0, 482.0, kw, kh)
+		var kr_m := Rect2(size.x - kw - 14.0, 512.0, kw, kh)
 		var ka: float = clampf(game.kill_streak_t / 4.6, 0.0, 1.0)
 		_bevel_panel(kr_m, Color(0.14, 0.03, 0.025, 0.9), Color(1.0, 0.45, 0.15, 0.9), Color(1.0, 0.82, 0.35))
 		var tier_lbl: String = "CARNAGE!" if game.kill_streak >= 20 else ("SLAUGHTER!" if game.kill_streak >= 10 else "MASSACRE!")

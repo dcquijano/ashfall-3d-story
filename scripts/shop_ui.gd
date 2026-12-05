@@ -4,12 +4,13 @@ extends Control
 ## Blacksmith Varek, Mystic Lyra, Alchemist Seraphina, Quartermaster Torin, and Sister Isolde.
 
 var game
-var mode: String = "varek" # mayor | varek | lyra | seraphina | torin | isolde | garrick
+var mode: String = "varek" # mayor | varek | lyra | seraphina | torin | isolde | garrick | mounts | pets | crystals
+var return_mode: String = "torin"
 var hover_btn: int = -1
 var msg: String = ""
 var msg_col: Color = Color(0.95, 0.86, 0.55)
 
-const PANEL := Vector2(616, 502)
+const PANEL := Vector2(688, 566)
 const IRON_DARK := Color(0.05, 0.044, 0.058, 0.98)
 const GOLD_DIM := Color(0.48, 0.38, 0.22, 0.94)
 const GOLD_HI := Color(0.88, 0.74, 0.44, 0.98)
@@ -45,10 +46,31 @@ func _center() -> void:
 
 
 func _btn_rect(i: int) -> Rect2:
-	return Rect2(26, 114 + i * 56, PANEL.x - 52, 46)
+	if mode == "mounts":
+		# 2-column grid of 6 Rideable Mounts + Back/Close row at bottom
+		if i < Data.MOUNT_ORDER.size():
+			var col_i: int = i % 2
+			var row_i: int = i / 2
+			return Rect2(22.0 + col_i * 326.0, 112.0 + row_i * 112.0, 316.0, 102.0)
+		return Rect2(22.0 + (i - Data.MOUNT_ORDER.size()) * 326.0, PANEL.y - 84.0, 316.0, 42.0)
+	if mode == "pets":
+		# 2-column grid of 8 Companion Pets + Back/Close row at bottom
+		if i < Data.PET_ORDER.size():
+			var col_i: int = i % 2
+			var row_i: int = i / 2
+			return Rect2(22.0 + col_i * 326.0, 110.0 + row_i * 88.0, 316.0, 80.0)
+		return Rect2(22.0 + (i - Data.PET_ORDER.size()) * 326.0, PANEL.y - 84.0, 316.0, 42.0)
+	var n_opts: int = _opt_count()
+	var step_y: float = 52.0 if n_opts >= 7 else 56.0
+	var btn_h: float = 44.0 if n_opts >= 7 else 46.0
+	return Rect2(26, 112 + i * step_y, PANEL.x - 52, btn_h)
 
 
 func _opt_count() -> int:
+	if mode == "mounts":
+		return Data.MOUNT_ORDER.size() + 2
+	if mode == "pets":
+		return Data.PET_ORDER.size() + 2
 	return (_meta_for_mode()["opts"] as Array).size()
 
 
@@ -105,6 +127,147 @@ func _buy_slot_gear(p, slot_id: String, cost: int, label_prefix: String, boost: 
 func _action(i: int) -> void:
 	var p = game.player
 	if p == null:
+		return
+	if mode == "mounts":
+		if i == Data.MOUNT_ORDER.size():
+			mode = return_mode; msg = ""; game.sfx.play("click"); return
+		if i == Data.MOUNT_ORDER.size() + 1:
+			close(); return
+		var mid: String = Data.MOUNT_ORDER[i]
+		var md: Dictionary = Data.MOUNTS[mid]
+		if p.owned_mounts.has(mid):
+			if p.equipped_mount == mid:
+				p.toggle_mount()
+				msg = ("%s Mounted! Press [R] anytime to ride/dismount." if p.mounted else "Dismounted %s.") % md["name"]
+			else:
+				p.equip_mount(mid, true)
+				game.sfx.play("buff")
+				msg = "Equipped & Mounted %s! (%s)" % [md["name"], md["desc"]]
+			msg_col = Items.RARITY_COLORS[int(md["rarity"])]
+		else:
+			var g_cost: int = int(md["gold"])
+			var c_cost: int = int(md["crystals"])
+			if c_cost > 0 and p.crystals >= c_cost and p.gold < g_cost:
+				p.crystals -= c_cost
+				p.equip_mount(mid, true)
+				game.sfx.play("legendary")
+				msg = "Unlocked %s with %d Crystals! Press [R] to Ride!" % [md["name"], c_cost]
+				msg_col = Items.RARITY_COLORS[int(md["rarity"])]
+				game.save_all(false)
+			elif p.gold < g_cost:
+				msg = ("Need %d Gold (or %d Crystals) for %s." % [g_cost, c_cost, md["name"]]) if c_cost > 0 else ("Need %d Gold for %s." % [g_cost, md["name"]])
+				msg_col = Color(1.0, 0.38, 0.35)
+			else:
+				p.gold -= g_cost
+				p.equip_mount(mid, true)
+				game.sfx.play("legendary" if int(md["rarity"]) == 3 else "levelup", -3.0)
+				game.vfx.ring(p.position, 0.5, 4.2, 0.5, md["glow"])
+				msg = "Purchased & Mounted %s! (%s)" % [md["name"], md["desc"]]
+				msg_col = Items.RARITY_COLORS[int(md["rarity"])]
+				game.save_all(false)
+		return
+	if mode == "pets":
+		if i == Data.PET_ORDER.size():
+			mode = return_mode; msg = ""; game.sfx.play("click"); return
+		if i == Data.PET_ORDER.size() + 1:
+			close(); return
+		var pid: String = Data.PET_ORDER[i]
+		var pd: Dictionary = Data.PETS[pid]
+		if p.owned_pets.has(pid):
+			p.equip_pet(pid)
+			game.sfx.play("buff")
+			msg = "Active 3D Pet: %s (%s)" % [pd["name"], pd["desc"]]
+			msg_col = Items.RARITY_COLORS[int(pd["rarity"])]
+		else:
+			var g_cost: int = int(pd["gold"])
+			var c_cost: int = int(pd["crystals"])
+			if c_cost > 0 and p.crystals >= c_cost and p.gold < g_cost:
+				p.crystals -= c_cost
+				p.equip_pet(pid)
+				game.sfx.play("legendary")
+				msg = "Adopted %s with %d Crystals! (%s)" % [pd["name"], c_cost, pd["desc"]]
+				msg_col = Items.RARITY_COLORS[int(pd["rarity"])]
+				game.save_all(false)
+			elif p.gold < g_cost:
+				msg = ("Need %d Gold (or %d Crystals) for %s." % [g_cost, c_cost, pd["name"]]) if c_cost > 0 else ("Need %d Gold for %s." % [g_cost, pd["name"]])
+				msg_col = Color(1.0, 0.38, 0.35)
+			else:
+				p.gold -= g_cost
+				p.equip_pet(pid)
+				game.sfx.play("legendary" if int(pd["rarity"]) == 3 else "levelup", -3.0)
+				game.vfx.ring(p.position, 0.4, 3.6, 0.45, pd["glow"])
+				msg = "Adopted %s! Follows you in 3D (%s)" % [pd["name"], pd["desc"]]
+				msg_col = Items.RARITY_COLORS[int(pd["rarity"])]
+				game.save_all(false)
+		return
+	if mode == "crystals":
+		match i:
+			0:
+				if p.gold < Data.CRYSTAL_PRICE_SINGLE:
+					msg = "Need %d Gold for 1 Arcane Crystal." % Data.CRYSTAL_PRICE_SINGLE
+					msg_col = Color(1.0, 0.38, 0.35)
+				else:
+					p.gold -= Data.CRYSTAL_PRICE_SINGLE
+					p.crystals += 1
+					game.sfx.play("pickup")
+					msg = "Bought +1 Arcane Crystal! (Now: %d)" % p.crystals
+					msg_col = Color(0.52, 0.92, 1.0)
+					game.save_all(false)
+			1:
+				if p.gold < Data.CRYSTAL_PRICE_PACK5:
+					msg = "Need %d Gold for 5 Arcane Crystals." % Data.CRYSTAL_PRICE_PACK5
+					msg_col = Color(1.0, 0.38, 0.35)
+				else:
+					p.gold -= Data.CRYSTAL_PRICE_PACK5
+					p.crystals += 5
+					game.sfx.play("levelup", -4.0)
+					msg = "Bought +5 Arcane Crystals Bundle! (Now: %d)" % p.crystals
+					msg_col = Color(0.52, 0.92, 1.0)
+					game.save_all(false)
+			2:
+				if p.crystals <= 0:
+					msg = "No Arcane Crystals! Buy one above or loot from monsters/bosses."
+					msg_col = Color(1.0, 0.38, 0.35)
+				else:
+					var res: Dictionary = p.roll_crystal_stat()
+					if not res.is_empty():
+						msg = "Crystal Infusion [%s]: Permanent %s!" % [res["tier"], res["text"]]
+						msg_col = res["color"]
+			3:
+				if p.crystals <= 0:
+					msg = "Need 1 Arcane Crystal to reforge Weapon affixes."
+					msg_col = Color(1.0, 0.38, 0.35)
+				elif p.equipment["weapon"] == null:
+					msg = "Equip a Weapon first!"
+					msg_col = Color(1.0, 0.55, 0.3)
+				else:
+					p.crystals -= 1
+					Items.reroll_affixes(p.equipment["weapon"])
+					p.recalc()
+					game.sfx.play("levelup", -4.0)
+					msg = "Crystal-Reforged %s with boosted random stats!" % p.equipment["weapon"]["name"]
+					msg_col = Color(0.55, 0.95, 1.0)
+					game.save_all(false)
+			4:
+				var jslot: String = "ring" if p.equipment.get("ring") != null else ("amulet" if p.equipment.get("amulet") != null else "")
+				if p.crystals <= 0:
+					msg = "Need 1 Arcane Crystal to reforge Ring/Amulet."
+					msg_col = Color(1.0, 0.38, 0.35)
+				elif jslot == "":
+					msg = "Equip a Ring or Amulet first!"
+					msg_col = Color(1.0, 0.55, 0.3)
+				else:
+					p.crystals -= 1
+					Items.reroll_affixes(p.equipment[jslot])
+					p.recalc()
+					game.sfx.play("levelup", -4.0)
+					msg = "Crystal-Reforged %s with boosted random stats!" % p.equipment[jslot]["name"]
+					msg_col = Color(0.55, 0.95, 1.0)
+					game.save_all(false)
+			5:
+				mode = return_mode; msg = ""; game.sfx.play("click")
+			_:
+				close()
 		return
 	var n_opts: int = _opt_count()
 	if i == n_opts - 2:
@@ -223,8 +386,10 @@ func _action(i: int) -> void:
 						msg = "Salvaged %d items for +%d gold!" % [salvaged, earned]
 						msg_col = Color(1.0, 0.86, 0.35)
 					else:
-						msg = "No Common/Magic items in satchel to salvage."
+						msg = "No Common/Uncommon items in satchel to salvage."
 						msg_col = Color(0.8, 0.8, 0.8)
+				4:
+					return_mode = "varek"; mode = "crystals"; msg = ""; game.sfx.play("click")
 		"lyra":
 			match i:
 				0:
@@ -232,8 +397,10 @@ func _action(i: int) -> void:
 				1:
 					_buy_slot_gear(p, "amulet", 48 + game.area_level * 15, "Arcane Amulet", 1.25)
 				2:
-					_buy_slot_gear(p, "", 45 + game.area_level * 15, "Mystery Relic", 1.3)
+					return_mode = "lyra"; mode = "crystals"; msg = ""; game.sfx.play("click")
 				3:
+					return_mode = "lyra"; mode = "pets"; msg = ""; game.sfx.play("click")
+				4:
 					p.swap_build()
 					msg = "Switched to %s [%s-TIER]!" % [p.build["name"], p.build["tier"]]
 					msg_col = Data.TIER_COLORS.get(p.build["tier"], GOLD_HI)
@@ -275,9 +442,15 @@ func _action(i: int) -> void:
 						game.vfx.ring(p.position, 0.4, 3.2, 0.4, Color(1.0, 0.5, 0.25))
 						msg = "Drank Elixir of Savagery! (+25% Dmg & +20% ASPD, 90s)"
 						msg_col = Color(1.0, 0.72, 0.35)
+				3:
+					return_mode = "seraphina"; mode = "pets"; msg = ""; game.sfx.play("click")
 		"torin":
 			match i:
 				0:
+					return_mode = "torin"; mode = "mounts"; msg = ""; game.sfx.play("click")
+				1:
+					return_mode = "torin"; mode = "pets"; msg = ""; game.sfx.play("click")
+				2:
 					var unclaimed: int = maxi(0, game.kills - game.bounty_claimed_kills)
 					if unclaimed <= 0:
 						msg = "No unclaimed kills yet — slay foes in the crypt first!"
@@ -290,7 +463,7 @@ func _action(i: int) -> void:
 						msg = "Claimed Slayer Bounty: +%d Gold for %d kills!" % [payout, unclaimed]
 						msg_col = Color(1.0, 0.86, 0.35)
 						game.save_all(false)
-				1:
+				3:
 					var cur_guards: int = game.count_player_minions("guard")
 					if cur_guards >= 2:
 						msg = "Max Sanctuary Sellswords active (2/2)!"
@@ -306,11 +479,8 @@ func _action(i: int) -> void:
 						game.sfx.play("buff")
 						msg = "Sanctuary Sellsword joined your party! (%d/2)" % (cur_guards + 1)
 						msg_col = Color(0.55, 0.86, 1.0)
-				2:
+				4:
 					_buy_slot_gear(p, "weapon", 42 + game.area_level * 13, "Garrison Weapon", 1.1)
-				3:
-					var slots_a: Array = ["chest", "helm", "boots"]
-					_buy_slot_gear(p, slots_a[randi() % slots_a.size()], 40 + game.area_level * 12, "Garrison Armor", 1.0)
 		"garrick":
 			match i:
 				0:
@@ -400,57 +570,76 @@ func _meta_for_mode() -> Dictionary:
 			}
 		"varek":
 			return {
-				"title": "BLACKSMITH VAREK",
-				"sub": "Master Weaponsmith & Armorer  ·  Forge Weapons, Temper & Salvage",
+				"title": "BLACKSMITH VAREK · FORGE",
+				"sub": "Weaponsmith, Armorer & Crystal Reforging  ·  Uncommon/Rare · 1.0% Legendary",
 				"accent": Color(1.0, 0.56, 0.24),
 				"opts": [
-					["Forge Random Weapon (Magic/Rare · 1% Legendary)", "%d Gold" % (45 + al * 14)],
-					["Temper Equipped Weapon (+15% Damage)", "%d Gold" % (35 + al * 15)],
+					["Forge Random Weapon (Uncommon/Rare · 1.0% Legendary)", "%d Gold" % (45 + al * 14)],
+					["Temper Equipped Weapon (+15% Weapon Damage)", "%d Gold" % (35 + al * 15)],
 					["Reinforce Equipped Armor (+12 Armor, +18 Life)", "%d Gold" % (30 + al * 12)],
-					["Salvage All Common & Magic Bag Gear", "Earn Gold"],
+					["Salvage All Common & Uncommon Bag Gear", "Earn Gold"],
+					["Arcane Crystal Shop & Random Stat Reforging", "%d Crystals" % p.crystals],
 					["Ask Varek about this Act's Forge Lore", "Story"],
 					["Leave Forge", "[ESC]"],
 				],
 			}
 		"lyra":
 			return {
-				"title": "MYSTIC LYRA · RINGS & AMULETS",
-				"sub": "Occultist & Jeweler  ·  Enchanted Rings, Arcane Amulets & Relics",
+				"title": "MYSTIC LYRA · CRYSTALS & RELICS",
+				"sub": "Arcane Crystals, Random Stats, Rings, Amulets & Companion Pets",
 				"accent": Color(0.8, 0.5, 1.0),
 				"opts": [
-					["Purchase Enchanted Ring (Magic/Rare · 1% Legendary)", "%d Gold" % (42 + al * 14)],
-					["Purchase Arcane Amulet (Magic/Rare · 1% Legendary)", "%d Gold" % (48 + al * 15)],
-					["Gamble Mystery Relic (Any Slot · 1% Legendary)", "%d Gold" % (45 + al * 15)],
+					["Purchase Enchanted Ring (Uncommon/Rare · 1.0% Legendary)", "%d Gold" % (42 + al * 14)],
+					["Purchase Arcane Amulet (Uncommon/Rare · 1.0% Legendary)", "%d Gold" % (48 + al * 15)],
+					["Arcane Crystal Shop & Roll Permanent Random Stats", "%d Crystals" % p.crystals],
+					["Browse Companion Pet Menagerie (8 3D Pets w/ Stats)", "%d/8 Owned" % p.owned_pets.size()],
 					["Swap Season 16 Meta Build", "Free"],
 					["Ask Lyra about this Act's Visions", "Story"],
-					["Leave Arcane Lectern", "[ESC]"],
+					["Leave Arcane Spire", "[ESC]"],
 				],
 			}
 		"seraphina":
 			return {
-				"title": "ALCHEMIST SERAPHINA",
-				"sub": "Apothecary & Elixirs  ·  Crimson flasks & 90s combat tonics",
+				"title": "ALCHEMIST SERAPHINA · APOTHECARY",
+				"sub": "Crimson Flasks, 90s Combat Elixirs & Familiar Pet Menagerie",
 				"accent": Color(0.32, 0.95, 0.64),
 				"opts": [
 					["Refill Crimson Healing Flask (%d/9)" % p.potions, "20 Gold"],
 					["Brew Elixir of Ironblood (+55 Armor, 90s)", "30 Gold"],
 					["Brew Elixir of Savagery (+25% Dmg & +20% ASPD, 90s)", "35 Gold"],
+					["Browse Companion Pet Menagerie (8 3D Pets w/ Stats)", "%d/8 Owned" % p.owned_pets.size()],
 					["Ask Seraphina about the Plague & Act Story", "Story"],
-					["Leave Apothecary Cauldron", "[ESC]"],
+					["Leave Apothecary Cottage", "[ESC]"],
 				],
 			}
 		"torin":
 			return {
-				"title": "QUARTERMASTER TORIN · ARMORY",
-				"sub": "Weapons, Armor, Bounties & Sanctuary Sellswords",
+				"title": "QUARTERMASTER TORIN · STABLES & ARMORY",
+				"sub": "Royal Mount Stables, 3D Companion Pets, Bounties & Garrison Weapons",
 				"accent": Color(0.5, 0.82, 1.0),
 				"opts": [
+					["Royal Mount Stables (6 Rideable 3D Mounts w/ Stats · [R])", "%d/6 Owned" % p.owned_mounts.size()],
+					["Companion Pet Menagerie (8 3D Pets w/ Stats)", "%d/8 Owned" % p.owned_pets.size()],
 					["Claim Slayer Bounty (%d unclaimed kills)" % unclaimed, "+%d Gold" % (unclaimed * 12)],
 					["Hire Sanctuary Sellsword (%d/2 Active)" % game.count_player_minions("guard"), "50 Gold"],
-					["Purchase Garrison Weapon (Magic/Rare · 1% Legendary)", "%d Gold" % (42 + al * 13)],
-					["Purchase Garrison Armor (Magic/Rare · 1% Legendary)", "%d Gold" % (40 + al * 12)],
-					["Ask Torin about the Fallen Garrison", "Story"],
-					["Leave War Chest", "[ESC]"],
+					["Purchase Garrison Weapon (Uncommon/Rare · 1.0% Legendary)", "%d Gold" % (42 + al * 13)],
+					["Ask Torin about Stables & the Garrison", "Story"],
+					["Leave Armory & Stables", "[ESC]"],
+				],
+			}
+		"crystals":
+			return {
+				"title": "ARCANE CRYSTAL & RANDOM STAT SANCTUM",
+				"sub": "Buy Crystals with Gold · Roll Permanent Random Stats · Reforge Gear",
+				"accent": Color(0.45, 0.88, 1.0),
+				"opts": [
+					["Buy 1 Arcane Crystal", "%d Gold" % Data.CRYSTAL_PRICE_SINGLE],
+					["Buy 5 Arcane Crystals Bundle (Save 50 Gold!)", "%d Gold" % Data.CRYSTAL_PRICE_PACK5],
+					["Roll Permanent Random Crystal Stat (Uncommon → Legendary!)", "1 Crystal"],
+					["Crystal-Reforge Equipped Weapon Random Affixes (+12% Roll)", "1 Crystal"],
+					["Crystal-Reforge Equipped Ring / Amulet Affixes (+12% Roll)", "1 Crystal"],
+					["← Back to Merchant", "Back"],
+					["Close Sanctum", "[ESC]"],
 				],
 			}
 		"garrick":
@@ -485,8 +674,22 @@ func _draw() -> void:
 	var p = game.player
 	if p == null:
 		return
-	var meta: Dictionary = _meta_for_mode()
-	var acc: Color = meta["accent"]
+	var title_s: String = ""
+	var sub_s: String = ""
+	var acc: Color = GOLD_HI
+	if mode == "mounts":
+		title_s = "ROYAL MOUNT STABLES · 3D MOUNTS"
+		sub_s = "Buy & Equip Rideable 3D Mounts with Combat & Speed Stats · Press [R] to Ride!"
+		acc = Color(1.0, 0.78, 0.32)
+	elif mode == "pets":
+		title_s = "COMPANION PET MENAGERIE · 3D PETS"
+		sub_s = "Adopt Loyal 3D Pets that Follow You in Combat & Boost Your Stats!"
+		acc = Color(0.38, 0.96, 0.62)
+	else:
+		var meta: Dictionary = _meta_for_mode()
+		title_s = meta["title"]
+		sub_s = meta["sub"]
+		acc = meta["accent"]
 	draw_rect(Rect2(Vector2.ZERO, PANEL), IRON_DARK)
 	draw_rect(Rect2(0, 0, PANEL.x, 100), Color(0.085, 0.07, 0.092, 0.94))
 	draw_rect(Rect2(0, 0, PANEL.x, 3), Color(acc.r, acc.g, acc.b, 0.75))
@@ -494,21 +697,67 @@ func _draw() -> void:
 	draw_rect(Rect2(6, 6, PANEL.x - 12, PANEL.y - 12), Color(acc.r, acc.g, acc.b, 0.25), false, 1.0)
 	draw_line(Vector2(18, 100), Vector2(PANEL.x - 18, 100), GOLD_DIM, 1.5)
 
-	_t(Vector2(0, 38), meta["title"], 25, acc.lightened(0.18), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, false, true)
-	_t(Vector2(0, 62), meta["sub"], 12, Color(0.84, 0.82, 0.78), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x)
-	_t(Vector2(0, 86), "Gold: %d   ·   Potions: %d/9   ·   Kills: %d   ·   %s" % [p.gold, p.potions, game.kills, game.cur_act.get("act", "ACT I")], 13, Color(1.0, 0.86, 0.44), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, true)
+	_t(Vector2(0, 36), title_s, 23, acc.lightened(0.18), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, false, true)
+	_t(Vector2(0, 59), sub_s, 11, Color(0.84, 0.82, 0.78), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x)
+	_t(Vector2(0, 84), "Gold: %d   ·   Crystals: %d   ·   Potions: %d/9   ·   %s" % [p.gold, p.crystals, p.potions, Items.drop_rates_summary()], 11, Color(1.0, 0.86, 0.44), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, true)
 
-	var opts: Array = meta["opts"]
-	for i in opts.size():
-		var r: Rect2 = _btn_rect(i)
-		var hov: bool = hover_btn == i
-		var is_story: bool = (i == opts.size() - 2)
-		var bcol: Color = acc if hov else (Color(0.55, 0.48, 0.34, 0.9) if is_story else GOLD_DIM)
-		draw_rect(r, Color(0.17, 0.14, 0.2, 0.96) if hov else (Color(0.09, 0.075, 0.11, 0.92) if is_story else Color(0.075, 0.066, 0.088, 0.92)))
-		draw_rect(Rect2(r.position, Vector2(4.0, r.size.y)), acc if (hov or is_story) else GOLD_DIM)
-		draw_rect(r, bcol, false, 1.8 if hov else 1.4)
-		_t(r.position + Vector2(18, 29), opts[i][0], 14, Color(0.98, 0.96, 0.9) if not is_story else Color(0.98, 0.89, 0.66), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
-		_t(r.position + Vector2(0, 29), opts[i][1], 13, acc.lightened(0.2) if is_story else Color(1.0, 0.86, 0.42), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 16, true)
+	if mode == "mounts" or mode == "pets":
+		var is_m: bool = (mode == "mounts")
+		var order: Array = Data.MOUNT_ORDER if is_m else Data.PET_ORDER
+		var dict: Dictionary = Data.MOUNTS if is_m else Data.PETS
+		for i in order.size():
+			var id_k: String = order[i]
+			var d: Dictionary = dict[id_k]
+			var r: Rect2 = _btn_rect(i)
+			var hov: bool = (hover_btn == i)
+			var owned: bool = p.owned_mounts.has(id_k) if is_m else p.owned_pets.has(id_k)
+			var active: bool = (p.equipped_mount == id_k) if is_m else (p.equipped_pet == id_k)
+			var rcol: Color = Items.RARITY_COLORS[int(d["rarity"])]
+			var rname: String = Items.RARITY_NAMES[int(d["rarity"])]
+			draw_rect(r, Color(0.14, 0.12, 0.19, 0.96) if (hov or active) else Color(0.072, 0.064, 0.09, 0.94))
+			draw_rect(Rect2(r.position, Vector2(5.0, r.size.y)), rcol)
+			draw_rect(r, GOLD_HI if active else (rcol if hov else Color(rcol.r, rcol.g, rcol.b, 0.55)), false, 2.0 if (active or hov) else 1.3)
+			# Color swatch emblem representing the 3D Mount / Pet
+			var sw_c: Color = d.get("coat", d.get("col", rcol))
+			draw_circle(r.position + Vector2(26, r.size.y * 0.5), 14.0, sw_c)
+			draw_arc(r.position + Vector2(26, r.size.y * 0.5), 14.0, 0, TAU, 18, d.get("glow", rcol), 2.2)
+			_t(r.position + Vector2(48, 22), "%s  [%s]" % [d["name"], rname], 12, rcol.lightened(0.15), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, true)
+			var desc_f: Font = Art.font_ui if Art.font_ui != null else ThemeDB.fallback_font
+			draw_multiline_string(desc_f, r.position + Vector2(48, 39), String(d["desc"]), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, 10, 2, Color(0.88, 0.88, 0.86))
+			var price_s: String = ""
+			var pcol: Color = Color(1.0, 0.86, 0.42)
+			if active:
+				price_s = ("ACTIVE · RIDING [R]" if (is_m and p.mounted) else ("ACTIVE · CLICK TO RIDE [R]" if is_m else "ACTIVE 3D PET ✓"))
+				pcol = Color(0.42, 1.0, 0.58)
+			elif owned:
+				price_s = "OWNED · CLICK TO EQUIP"
+				pcol = Color(0.55, 0.90, 1.0)
+			else:
+				var gc: int = int(d["gold"])
+				var cc: int = int(d["crystals"])
+				price_s = ("BUY: %d Gold  or  %d Crystals" % [gc, cc]) if cc > 0 else ("BUY: %d Gold" % gc)
+				pcol = Color(1.0, 0.86, 0.38) if (p.gold >= gc or (cc > 0 and p.crystals >= cc)) else Color(0.86, 0.44, 0.40)
+			_t(r.position + Vector2(48, r.size.y - 12), price_s, 11, pcol, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, true)
+		var foot: Array = [["← Back to Merchant", GOLD_DIM], ["Close [ESC]", GOLD_HI]]
+		for fi in 2:
+			var idx_f: int = order.size() + fi
+			var rf: Rect2 = _btn_rect(idx_f)
+			var fh: bool = (hover_btn == idx_f)
+			draw_rect(rf, Color(0.18, 0.14, 0.22, 0.96) if fh else Color(0.08, 0.07, 0.10, 0.92))
+			draw_rect(rf, GOLD_HI if fh else foot[fi][1], false, 1.6)
+			_t(rf.position + Vector2(0, 26), foot[fi][0], 13, GOLD_HI if fh else Color(0.92, 0.9, 0.86), HORIZONTAL_ALIGNMENT_CENTER, rf.size.x, true)
+	else:
+		var opts: Array = _meta_for_mode()["opts"]
+		for i in opts.size():
+			var r: Rect2 = _btn_rect(i)
+			var hov: bool = hover_btn == i
+			var is_story: bool = (mode != "crystals" and i == opts.size() - 2)
+			var bcol: Color = acc if hov else (Color(0.55, 0.48, 0.34, 0.9) if is_story else GOLD_DIM)
+			draw_rect(r, Color(0.17, 0.14, 0.2, 0.96) if hov else (Color(0.09, 0.075, 0.11, 0.92) if is_story else Color(0.075, 0.066, 0.088, 0.92)))
+			draw_rect(Rect2(r.position, Vector2(4.0, r.size.y)), acc if (hov or is_story) else GOLD_DIM)
+			draw_rect(r, bcol, false, 1.8 if hov else 1.4)
+			_t(r.position + Vector2(16, 28), opts[i][0], 13, Color(0.98, 0.96, 0.9) if not is_story else Color(0.98, 0.89, 0.66), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+			_t(r.position + Vector2(0, 28), opts[i][1], 12, acc.lightened(0.2) if is_story else Color(1.0, 0.86, 0.42), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 14, true)
 
 	if msg != "":
-		_t(Vector2(0, PANEL.y - 16), msg, 13, msg_col, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, true)
+		_t(Vector2(0, PANEL.y - 16), msg, 12, msg_col, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, true)

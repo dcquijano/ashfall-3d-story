@@ -80,7 +80,7 @@ class Hazard3D extends Node3D:
 
 class Pickup3D extends Node3D:
 	var game
-	var type: String = "gold" # gold | potion | item
+	var type: String = "gold" # gold | potion | item | crystal
 	var item: Dictionary = {}
 	var amount: int = 0
 	var t: float = 0.0
@@ -132,39 +132,71 @@ class Pickup3D extends Node3D:
 				mi.material_override = m
 				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				body.add_child(mi)
+			"crystal":
+				var cm := StandardMaterial3D.new()
+				cm.albedo_color = Color(0.55, 0.90, 1.0)
+				cm.metallic = 0.35
+				cm.roughness = 0.12
+				cm.emission_enabled = true
+				cm.emission = Color(0.46, 0.78, 1.0)
+				cm.emission_energy_multiplier = 2.6
+				var top_c := MeshInstance3D.new()
+				var cy1 := CylinderMesh.new()
+				cy1.top_radius = 0.01; cy1.bottom_radius = 0.17; cy1.height = 0.28; cy1.radial_segments = 6
+				top_c.mesh = cy1; top_c.position.y = 0.44; top_c.material_override = cm
+				top_c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				body.add_child(top_c)
+				var bot_c := MeshInstance3D.new()
+				var cy2 := CylinderMesh.new()
+				cy2.top_radius = 0.17; cy2.bottom_radius = 0.01; cy2.height = 0.22; cy2.radial_segments = 6
+				bot_c.mesh = cy2; bot_c.position.y = 0.20; bot_c.material_override = cm
+				bot_c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				body.add_child(bot_c)
+				var cb := MeshInstance3D.new()
+				var bcm := CylinderMesh.new()
+				bcm.top_radius = 0.04; bcm.bottom_radius = 0.14; bcm.height = 2.6
+				cb.mesh = bcm; cb.position.y = 1.3
+				var cbmat := StandardMaterial3D.new()
+				cbmat.albedo_color = Color(0.45, 0.85, 1.0, 0.36)
+				cbmat.emission_enabled = true; cbmat.emission = Color(0.42, 0.82, 1.0); cbmat.emission_energy_multiplier = 2.2
+				cbmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				cbmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+				cbmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				cb.material_override = cbmat; cb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(cb)
 			"item":
 				var r: int = int(item["rarity"])
 				var c: Color = Items.RARITY_COLORS[r]
 				var m := StandardMaterial3D.new()
 				m.albedo_color = c
-				m.metallic = 0.7
-				m.roughness = 0.25
+				m.metallic = 0.72
+				m.roughness = 0.22
 				m.emission_enabled = true
 				m.emission = c
-				m.emission_energy_multiplier = 2.4
+				m.emission_energy_multiplier = 2.8 if r == 3 else (2.4 if r == 2 else 2.2)
 				var box := MeshInstance3D.new()
 				var bm := BoxMesh.new()
-				bm.size = Vector3(0.42, 0.42, 0.42)
+				bm.size = Vector3(0.44, 0.44, 0.44)
 				box.mesh = bm
 				box.position.y = 0.36
 				box.material_override = m
 				box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				body.add_child(box)
-				# Dramatic vertical Diablo loot light beam!
+				# Dramatic vertical Diablo loot light beam (vivid Emerald for Uncommon, Gold for Rare, Blazing Orange for Legendary!)
 				if r >= 1:
 					var beam := MeshInstance3D.new()
 					var bc := CylinderMesh.new()
-					var bh: float = 5.5 if r == 3 else (3.8 if r == 2 else 2.2)
-					bc.top_radius = 0.06
-					bc.bottom_radius = 0.22 if r == 3 else 0.14
+					var bh: float = 6.4 if r == 3 else (4.3 if r == 2 else 3.1)
+					bc.top_radius = 0.07 if r == 3 else 0.055
+					bc.bottom_radius = 0.26 if r == 3 else (0.18 if r == 2 else 0.15)
 					bc.height = bh
 					beam.mesh = bc
 					beam.position.y = bh * 0.5
 					var bmat := StandardMaterial3D.new()
-					bmat.albedo_color = Color(c.r, c.g, c.b, 0.42)
+					bmat.albedo_color = Color(c.r, c.g, c.b, 0.48 if r >= 2 else 0.44)
 					bmat.emission_enabled = true
 					bmat.emission = c
-					bmat.emission_energy_multiplier = 3.2 if r == 3 else 2.0
+					bmat.emission_energy_multiplier = 3.5 if r == 3 else (2.5 if r == 2 else 2.2)
 					bmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 					bmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 					bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -174,8 +206,8 @@ class Pickup3D extends Node3D:
 				if r >= 3:
 					var l := OmniLight3D.new()
 					l.light_color = c
-					l.light_energy = 2.5
-					l.omni_range = 6.5
+					l.light_energy = 2.8
+					l.omni_range = 7.0
 					l.position.y = 1.0
 					add_child(l)
 
@@ -196,13 +228,14 @@ class Pickup3D extends Node3D:
 		if p == null or p.dead:
 			return
 		var d: float = Vector2(position.x - p.position.x, position.z - p.position.z).length()
-		if type != "item" and d < 4.5 and t > 0.4:
+		var mag_r: float = 6.8 if (p.equipped_pet != "" and type == "gold") else 4.5
+		if type != "item" and d < mag_r and t > 0.4:
 			var step_v: Vector3 = (p.position - position)
 			step_v.y = 0.0
 			if step_v.length() > 0.05:
-				position += step_v.normalized() * (10.0 + (4.5 - d) * 3.0) * delta
+				position += step_v.normalized() * (10.5 + (mag_r - d) * 3.0) * delta
 			d = Vector2(position.x - p.position.x, position.z - p.position.z).length()
-		if d < (1.0 if type != "item" else 1.45) and t > 0.45:
+		if d < (1.05 if type != "item" else 1.48) and t > 0.45:
 			_collect(p)
 
 	func _collect(p) -> void:
@@ -213,6 +246,14 @@ class Pickup3D extends Node3D:
 				game.float_text(position + Vector3(0, 1.0, 0), "+%d gold" % amount, Color(1.0, 0.88, 0.3), 15)
 				game.request_autosave()
 				queue_free()
+			"crystal":
+				p.crystals += maxi(1, amount)
+				game.sfx.play("levelup", -5.0, 1.35)
+				game.vfx.ring(position, 0.3, 2.4, 0.35, Color(0.45, 0.88, 1.0))
+				game.float_text(position + Vector3(0, 1.15, 0), "+%d Arcane Crystal!" % maxi(1, amount), Color(0.55, 0.92, 1.0), 17)
+				game.hud.log_msg("Collected +%d Arcane Crystal! (Use in [U] Stats or Shop)" % maxi(1, amount), Color(0.52, 0.92, 1.0))
+				game.request_autosave()
+				queue_free()
 			"potion":
 				p.potions = mini(p.potions + 1, 9)
 				game.sfx.play("pickup", -4.0)
@@ -220,7 +261,9 @@ class Pickup3D extends Node3D:
 				game.request_autosave()
 				queue_free()
 			"item":
-				if int(item["rarity"]) == 0:
+				var r_idx: int = int(item["rarity"])
+				var r_tag: String = Items.RARITY_NAMES[clampi(r_idx, 0, Items.RARITY_NAMES.size() - 1)]
+				if r_idx == 0:
 					var v: int = Items.value(item)
 					p.gold += v
 					game.sfx.play("coin", -6.0)
@@ -229,8 +272,8 @@ class Pickup3D extends Node3D:
 					game.request_autosave()
 					queue_free()
 				elif p.add_item(item):
-					game.sfx.play("pickup")
-					game.hud.log_msg("Picked up: %s" % item["name"], Items.RARITY_COLORS[item["rarity"]])
+					game.sfx.play("legendary" if r_idx == 3 else "pickup")
+					game.hud.log_msg("Looted [%s] %s" % [r_tag, item["name"]], Items.RARITY_COLORS[r_idx])
 					game.item_pickups.erase(self)
 					game.request_autosave()
 					queue_free()
@@ -367,6 +410,8 @@ class SanctuaryNpc3D extends Node3D:
 	var subtitle: String = "Chronicle Keeper"
 	var accent: Color = Color(1.0, 0.85, 0.35)
 	var rig: Rig3D
+	var stable_mount: Rig3D
+	var orb_crystals: Array = []
 	var talked: bool = false
 	var t: float = 0.0
 
@@ -427,11 +472,19 @@ class SanctuaryNpc3D extends Node3D:
 		ring.setup(0.9, accent, 0.9, 0.3)
 		add_child(ring)
 
-	func _hmat(c: Color, met: float = 0.06, rough: float = 0.82, em: Color = Color.BLACK, eme: float = 0.0) -> StandardMaterial3D:
+	func _hmat(c: Color, met: float = 0.06, rough: float = 0.82, em: Color = Color.BLACK, eme: float = 0.0, pbr: String = "") -> StandardMaterial3D:
+		Rig3D._ensure_pbr_tex()
 		var m := StandardMaterial3D.new()
 		m.albedo_color = c
 		m.metallic = met
 		m.roughness = rough
+		if pbr != "" and Rig3D._pbr_tex.has(pbr):
+			m.albedo_texture = Rig3D._pbr_tex[pbr]
+			m.normal_enabled = true
+			m.normal_texture = Rig3D._pbr_norm[pbr]
+			m.normal_scale = 1.25 if pbr == "metal" else 1.05
+			m.uv1_triplanar = true
+			m.uv1_scale = Vector3(0.85, 0.85, 0.85)
 		if eme > 0.0:
 			m.emission_enabled = true
 			m.emission = em
@@ -449,171 +502,257 @@ class SanctuaryNpc3D extends Node3D:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mi)
 
+	func _add_hcyl(parent: Node3D, rt: float, rb: float, h: float, mat: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO, segs: int = 10) -> void:
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = rt; cm.bottom_radius = rb; cm.height = h; cm.radial_segments = segs
+		mi.mesh = cm; mi.material_override = mat; mi.position = pos; mi.rotation = rot
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mi)
+
 	func _build_house(r: String, house_yaw: float) -> void:
-		## Builds a custom 3D medieval timber-and-stone house/pavilion directly behind each Sanctuary NPC.
+		## Builds a realistic, textured 3D medieval house/workshop behind each Sanctuary NPC
+		## with timber framing, X-braces, mullioned windows, hanging lanterns, specialized shop displays,
+		## and randomized rustic town clutter (barrels, crates, firewood, banners)!
 		var pivot := Node3D.new()
 		pivot.rotation.y = house_yaw
 		add_child(pivot)
 		var h := Node3D.new()
-		h.position = Vector3(0, 0, -2.05) # sits cleanly behind the NPC facing +Z toward the courtyard
+		h.position = Vector3(0, 0, -2.35) # sits cleanly behind the NPC facing +Z toward the courtyard
 		pivot.add_child(h)
 
-		var timber := _hmat(Color(0.2, 0.13, 0.08), 0.04, 0.9)
-		var door_m := _hmat(Color(0.16, 0.095, 0.055), 0.08, 0.85)
-		var stone_base := _hmat(Color(0.24, 0.23, 0.26), 0.06, 0.88)
-		var gold_m := _hmat(Color(0.76, 0.58, 0.24), 0.82, 0.34)
+		var timber := _hmat(Color(0.22, 0.14, 0.085), 0.04, 0.86, Color.BLACK, 0.0, "wood")
+		var door_m := _hmat(Color(0.18, 0.105, 0.06), 0.08, 0.82, Color.BLACK, 0.0, "wood")
+		var stone_base := _hmat(Color(0.28, 0.27, 0.30), 0.08, 0.84, Color.BLACK, 0.0, "cloth")
+		var gold_m := _hmat(Color(0.84, 0.66, 0.26), 0.86, 0.28, Color.BLACK, 0.0, "metal")
+		var iron_m := _hmat(Color(0.22, 0.23, 0.27), 0.88, 0.32, Color.BLACK, 0.0, "metal")
+		var lantern_m := _hmat(Color(1.0, 0.80, 0.34), 0.05, 0.15, Color(1.0, 0.72, 0.24), 1.65)
+		var barrel_m := _hmat(Color(0.30, 0.19, 0.11), 0.06, 0.82, Color.BLACK, 0.0, "wood")
+		var hay_m := _hmat(Color(0.76, 0.62, 0.28), 0.02, 0.94, Color.BLACK, 0.0, "cloth")
 
 		if r == "garrick":
-			# Captain Garrick: Tall 3D Stone Watchtower flanked by Crenelated Fortress Curtain Wall Wings!
-			var st_m := _hmat(Color(0.32, 0.30, 0.35), 0.08, 0.86)
-			var st_d := _hmat(Color(0.20, 0.19, 0.24), 0.10, 0.88)
-			var bn_m := _hmat(Color(0.70, 0.13, 0.14), 0.06, 0.78)
-			var sl_m := _hmat(Color(1.0, 0.76, 0.32), 0.05, 0.2, Color(1.0, 0.68, 0.22), 1.2)
-			var tsh := MeshInstance3D.new()
-			var tcy := CylinderMesh.new()
-			tcy.top_radius = 1.08; tcy.bottom_radius = 1.26; tcy.height = 4.2; tcy.radial_segments = 8
-			tsh.mesh = tcy; tsh.position = Vector3(0, 2.1, 0); tsh.material_override = st_m
-			h.add_child(tsh)
-			var tcr := MeshInstance3D.new()
-			var tcy2 := CylinderMesh.new()
-			tcy2.top_radius = 1.38; tcy2.bottom_radius = 1.1; tcy2.height = 0.55; tcy2.radial_segments = 8
-			tcr.mesh = tcy2; tcr.position = Vector3(0, 4.35, 0); tcr.material_override = st_d
-			h.add_child(tcr)
+			# Captain Garrick: Tall 3D Stone Watchtower + Crenelated Fortress Curtain Wall Wings + Guard Pike Rack!
+			var st_m := _hmat(Color(0.32, 0.30, 0.35), 0.08, 0.86, Color.BLACK, 0.0, "cloth")
+			var st_d := _hmat(Color(0.20, 0.19, 0.24), 0.10, 0.88, Color.BLACK, 0.0, "cloth")
+			var bn_m := _hmat(Color(0.70, 0.13, 0.14), 0.06, 0.78, Color.BLACK, 0.0, "cloth")
+			var sl_m := _hmat(Color(1.0, 0.76, 0.32), 0.05, 0.2, Color(1.0, 0.68, 0.22), 1.35)
+			_add_hcyl(h, 1.12, 1.32, 4.4, st_m, Vector3(0, 2.2, 0), Vector3.ZERO, 8)
+			_add_hcyl(h, 1.44, 1.14, 0.58, st_d, Vector3(0, 4.55, 0), Vector3.ZERO, 8)
 			for mi in 8:
 				var a: float = TAU * mi / 8.0
-				_add_hb(h, Vector3(0.42, 0.48, 0.28), st_m, Vector3(sin(a) * 1.24, 4.82, cos(a) * 1.24), Vector3(0, a, 0))
-			_add_hb(h, Vector3(0.22, 0.65, 0.12), sl_m, Vector3(0, 2.95, 1.12))
-			_add_hb(h, Vector3(0.68, 1.45, 0.08), bn_m, Vector3(0, 1.65, 1.2))
-			_add_hb(h, Vector3(0.76, 0.1, 0.12), gold_m, Vector3(0, 2.4, 1.22))
-			# Connected Crenelated Curtain Wall Wings on both sides of Watchtower
+				_add_hb(h, Vector3(0.44, 0.50, 0.30), st_m, Vector3(sin(a) * 1.28, 5.04, cos(a) * 1.28), Vector3(0, a, 0))
+			_add_hb(h, Vector3(0.24, 0.70, 0.14), sl_m, Vector3(0, 3.05, 1.16))
+			_add_hb(h, Vector3(0.74, 1.55, 0.08), bn_m, Vector3(0, 1.68, 1.24))
+			_add_hb(h, Vector3(0.84, 0.12, 0.14), gold_m, Vector3(0, 2.48, 1.26))
 			for side in [-1.0, 1.0]:
-				_add_hb(h, Vector3(2.1, 2.25, 0.78), st_m, Vector3(side * 2.05, 1.12, -0.15))
-				_add_hb(h, Vector3(2.15, 0.22, 0.92), st_d, Vector3(side * 2.05, 2.32, -0.15))
-				for wx in [-0.65, 0.0, 0.65]:
-					_add_hb(h, Vector3(0.44, 0.42, 0.34), st_m, Vector3(side * 2.05 + wx, 2.6, 0.1))
+				_add_hb(h, Vector3(2.2, 2.35, 0.82), st_m, Vector3(side * 2.1, 1.18, -0.15))
+				_add_hb(h, Vector3(2.25, 0.24, 0.96), st_d, Vector3(side * 2.1, 2.42, -0.15))
+				for wx in [-0.68, 0.0, 0.68]:
+					_add_hb(h, Vector3(0.44, 0.44, 0.34), st_m, Vector3(side * 2.1 + wx, 2.72, 0.1))
+				# Mounted Garrison Shields on curtain walls
+				_add_hb(h, Vector3(0.48, 0.62, 0.08), iron_m, Vector3(side * 1.85, 1.45, 0.30))
+				_add_hb(h, Vector3(0.18, 0.42, 0.10), gold_m, Vector3(side * 1.85, 1.45, 0.32))
 			return
 
 		if r == "lyra":
-			# Mystic Lyra: Dark-violet octagonal Arcane Tower with glowing rune window & conical steeple
-			var tower_m := _hmat(Color(0.2, 0.16, 0.26), 0.08, 0.82)
-			var roof_m := _hmat(Color(0.14, 0.08, 0.22), 0.15, 0.72)
-			var win_m := _hmat(Color(0.72, 0.42, 0.98), 0.1, 0.2, Color(0.68, 0.36, 0.95), 1.15)
-			var body := MeshInstance3D.new()
-			var cy := CylinderMesh.new()
-			cy.top_radius = 1.05; cy.bottom_radius = 1.22; cy.height = 2.6; cy.radial_segments = 8
-			body.mesh = cy; body.position = Vector3(0, 1.3, 0); body.material_override = tower_m
-			h.add_child(body)
-			var spire := MeshInstance3D.new()
-			var cn := CylinderMesh.new()
-			cn.top_radius = 0.05; cn.bottom_radius = 1.48; cn.height = 1.6; cn.radial_segments = 8
-			spire.mesh = cn; spire.position = Vector3(0, 3.35, 0); spire.material_override = roof_m
-			h.add_child(spire)
-			_add_hb(h, Vector3(0.72, 1.35, 0.12), door_m, Vector3(0, 0.68, 1.14))
-			_add_hb(h, Vector3(0.44, 0.58, 0.1), win_m, Vector3(0, 1.9, 1.08))
+			# Mystic Lyra: Gothic Stone Arcane Spire Tower + Stained Violet Windows + Orbiting Crystals!
+			var tower_m := _hmat(Color(0.22, 0.18, 0.28), 0.08, 0.82, Color.BLACK, 0.0, "cloth")
+			var roof_m := _hmat(Color(0.14, 0.08, 0.24), 0.16, 0.68, Color.BLACK, 0.0, "cloth")
+			var win_m := _hmat(Color(0.72, 0.42, 0.98), 0.1, 0.2, Color(0.68, 0.36, 0.95), 1.4)
+			var cry_m := _hmat(Color(0.55, 0.86, 1.0), 0.22, 0.14, Color(0.50, 0.78, 1.0), 2.1)
+			_add_hcyl(h, 1.12, 1.32, 3.0, tower_m, Vector3(0, 1.5, 0), Vector3.ZERO, 8)
+			_add_hcyl(h, 1.24, 1.24, 0.22, stone_base, Vector3(0, 2.95, 0), Vector3.ZERO, 8)
+			_add_hcyl(h, 0.06, 1.62, 1.95, roof_m, Vector3(0, 4.02, 0), Vector3.ZERO, 8)
+			_add_hcyl(h, 0.02, 0.08, 0.55, gold_m, Vector3(0, 5.15, 0), Vector3.ZERO, 6)
+			_add_hb(h, Vector3(0.78, 1.42, 0.14), door_m, Vector3(0, 0.72, 1.22))
+			_add_hb(h, Vector3(0.92, 0.14, 0.20), stone_base, Vector3(0, 1.46, 1.24))
+			_add_hb(h, Vector3(0.48, 0.68, 0.12), win_m, Vector3(0, 2.15, 1.15))
+			_add_hb(h, Vector3(0.06, 0.68, 0.15), timber, Vector3(0, 2.15, 1.16))
+			_add_hb(h, Vector3(0.48, 0.06, 0.15), timber, Vector3(0, 2.15, 1.16))
+			# Orbiting Arcane Crystals above spire!
+			for ci in 3:
+				var oc := MeshInstance3D.new()
+				var ocy := CylinderMesh.new()
+				ocy.top_radius = 0.02; ocy.bottom_radius = 0.12; ocy.height = 0.38; ocy.radial_segments = 6
+				oc.mesh = ocy; oc.material_override = cry_m; oc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				h.add_child(oc)
+				orb_crystals.append(oc)
 			return
 
-		var w: float = 3.1 if r == "mayor" else 2.5
-		var d: float = 2.2 if r == "mayor" else 1.85
-		var hh: float = 2.35 if r == "mayor" else (2.25 if r == "isolde" else 1.95)
-		var wall_c := Color(0.32, 0.29, 0.26)
-		var roof_c := Color(0.16, 0.14, 0.17)
+		# Detailed Half-Timbered Medieval Houses for Mayor, Varek, Seraphina, Torin, Isolde & Rowan!
+		var w: float = 3.55 if r == "mayor" else (3.15 if r in ["varek", "torin"] else 2.85)
+		var d: float = 2.45 if r == "mayor" else 2.15
+		var hh: float = 2.75 if r == "mayor" else (2.55 if r == "isolde" else 2.25)
+		var wall_c := Color(0.38, 0.34, 0.29)
+		var roof_c := Color(0.18, 0.14, 0.16)
 		var win_c := Color(1.0, 0.76, 0.34)
 		var banner_c := Color(0.64, 0.14, 0.14)
 		match r:
 			"mayor":
-				wall_c = Color(0.36, 0.32, 0.28); roof_c = Color(0.28, 0.1, 0.1); win_c = Color(1.0, 0.8, 0.38); banner_c = Color(0.72, 0.14, 0.14)
+				wall_c = Color(0.44, 0.39, 0.33); roof_c = Color(0.34, 0.11, 0.11); win_c = Color(1.0, 0.80, 0.38); banner_c = Color(0.74, 0.14, 0.14)
 			"varek":
-				wall_c = Color(0.26, 0.24, 0.25); roof_c = Color(0.15, 0.13, 0.14); win_c = Color(1.0, 0.45, 0.12); banner_c = Color(0.78, 0.34, 0.1)
+				wall_c = Color(0.28, 0.26, 0.27); roof_c = Color(0.16, 0.13, 0.14); win_c = Color(1.0, 0.46, 0.12); banner_c = Color(0.80, 0.34, 0.10)
 			"seraphina":
-				wall_c = Color(0.25, 0.29, 0.25); roof_c = Color(0.12, 0.22, 0.17); win_c = Color(0.26, 0.88, 0.52); banner_c = Color(0.16, 0.56, 0.36)
+				wall_c = Color(0.30, 0.35, 0.29); roof_c = Color(0.12, 0.24, 0.18); win_c = Color(0.26, 0.90, 0.54); banner_c = Color(0.16, 0.58, 0.36)
 			"torin":
-				wall_c = Color(0.26, 0.29, 0.34); roof_c = Color(0.18, 0.22, 0.28); win_c = Color(0.62, 0.84, 1.0); banner_c = Color(0.2, 0.4, 0.68)
+				wall_c = Color(0.28, 0.31, 0.36); roof_c = Color(0.18, 0.23, 0.30); win_c = Color(0.62, 0.84, 1.0); banner_c = Color(0.20, 0.42, 0.72)
 			"isolde":
-				wall_c = Color(0.46, 0.44, 0.4); roof_c = Color(0.22, 0.2, 0.24); win_c = Color(1.0, 0.88, 0.48); banner_c = Color(0.84, 0.72, 0.34)
+				wall_c = Color(0.50, 0.48, 0.43); roof_c = Color(0.22, 0.20, 0.26); win_c = Color(1.0, 0.88, 0.50); banner_c = Color(0.86, 0.74, 0.34)
 			"rowan":
-				wall_c = Color(0.32, 0.27, 0.22); roof_c = Color(0.2, 0.15, 0.12); win_c = Color(1.0, 0.78, 0.4); banner_c = Color(0.68, 0.52, 0.22)
+				wall_c = Color(0.38, 0.32, 0.25); roof_c = Color(0.22, 0.15, 0.11); win_c = Color(1.0, 0.78, 0.40); banner_c = Color(0.68, 0.52, 0.22)
 
-		var wall_m := _hmat(wall_c, 0.05, 0.86)
-		var roof_m := _hmat(roof_c, 0.12, 0.76)
-		var win_m := _hmat(win_c, 0.05, 0.2, win_c, 1.15)
-		var ban_m := _hmat(banner_c, 0.08, 0.78)
+		var wall_m := _hmat(wall_c, 0.04, 0.86, Color.BLACK, 0.0, "cloth")
+		var roof_m := _hmat(roof_c, 0.10, 0.76, Color.BLACK, 0.0, "wood")
+		var win_m := _hmat(win_c, 0.05, 0.18, win_c, 1.35)
+		var ban_m := _hmat(banner_c, 0.06, 0.78, Color.BLACK, 0.0, "cloth")
 
-		# Stone plinth & main timber-framed walls
-		_add_hb(h, Vector3(w + 0.18, 0.42, d + 0.18), stone_base, Vector3(0, 0.21, 0))
-		_add_hb(h, Vector3(w, hh, d), wall_m, Vector3(0, hh * 0.5 + 0.2, 0))
-		# 4 Corner dark-oak beams & horizontal lintel beam
+		# Stone foundation plinth + textured timber-framed walls + mid-story timber fascia
+		_add_hb(h, Vector3(w + 0.24, 0.50, d + 0.24), stone_base, Vector3(0, 0.25, 0))
+		_add_hb(h, Vector3(w, hh, d), wall_m, Vector3(0, hh * 0.5 + 0.24, 0))
+		_add_hb(h, Vector3(w + 0.16, 0.14, d + 0.16), timber, Vector3(0, hh * 0.52 + 0.24, 0))
+		# 4 Corner oak pillars + front timber cross-braces
 		for sx in [-1.0, 1.0]:
 			for sz in [-1.0, 1.0]:
-				_add_hb(h, Vector3(0.16, hh + 0.15, 0.16), timber, Vector3(sx * (w * 0.5), hh * 0.5 + 0.2, sz * (d * 0.5)))
-		_add_hb(h, Vector3(w + 0.14, 0.14, d + 0.14), timber, Vector3(0, hh + 0.18, 0))
+				_add_hb(h, Vector3(0.18, hh + 0.18, 0.18), timber, Vector3(sx * (w * 0.5), hh * 0.5 + 0.24, sz * (d * 0.5)))
+			# Diagonal half-timber cross-beams on front corners
+			_add_hb(h, Vector3(0.10, 1.05, 0.10), timber, Vector3(sx * (w * 0.35), hh * 0.74 + 0.2, d * 0.5 + 0.02), Vector3(0, 0, sx * 0.52))
+		_add_hb(h, Vector3(w + 0.18, 0.16, d + 0.18), timber, Vector3(0, hh + 0.24, 0))
 
-		# Front wooden doorway + lintel + glowing mullioned window(s) + craft banner
-		_add_hb(h, Vector3(0.76, 1.32, 0.12), door_m, Vector3(0, 0.66, d * 0.5 + 0.02))
-		_add_hb(h, Vector3(0.92, 0.12, 0.18), timber, Vector3(0, 1.36, d * 0.5 + 0.04))
-		_add_hb(h, Vector3(0.46, 0.46, 0.1), win_m, Vector3(-w * 0.3, 1.25, d * 0.5 + 0.02))
-		if r == "mayor" or r == "isolde":
-			_add_hb(h, Vector3(0.46, 0.46, 0.1), win_m, Vector3(w * 0.3, 1.25, d * 0.5 + 0.02))
-		else:
-			_add_hb(h, Vector3(0.44, 0.72, 0.08), ban_m, Vector3(w * 0.3, 1.32, d * 0.5 + 0.04))
-		# Hanging heraldic crest above door for Mayor Town Hall
+		# Detailed Front Oak Doorway + Iron Studs + Stone Doorstep + Hanging Wrought-Iron Porch Lantern!
+		_add_hb(h, Vector3(0.84, 1.44, 0.14), door_m, Vector3(0, 0.74, d * 0.5 + 0.02))
+		_add_hb(h, Vector3(0.98, 0.14, 0.22), timber, Vector3(0, 1.48, d * 0.5 + 0.05))
+		_add_hb(h, Vector3(1.16, 0.16, 0.48), stone_base, Vector3(0, 0.08, d * 0.5 + 0.24))
+		# Hanging Porch Sign & Glowing Iron Lantern bracket beside door
+		_add_hb(h, Vector3(0.46, 0.06, 0.06), iron_m, Vector3(0.62, 1.62, d * 0.5 + 0.24), Vector3(0, 0.25, 0))
+		_add_hb(h, Vector3(0.16, 0.24, 0.16), lantern_m, Vector3(0.76, 1.46, d * 0.5 + 0.28))
+
+		# Glowing Mullioned Windows with Timber Crossbars
+		for wx_pos in ([-w * 0.32, w * 0.32] if r in ["mayor", "isolde", "rowan"] else [-w * 0.32]):
+			_add_hb(h, Vector3(0.54, 0.58, 0.10), win_m, Vector3(wx_pos, 1.38, d * 0.5 + 0.02))
+			_add_hb(h, Vector3(0.62, 0.07, 0.14), timber, Vector3(wx_pos, 1.07, d * 0.5 + 0.04))
+			_add_hb(h, Vector3(0.05, 0.58, 0.13), timber, Vector3(wx_pos, 1.38, d * 0.5 + 0.04))
+			_add_hb(h, Vector3(0.54, 0.05, 0.13), timber, Vector3(wx_pos, 1.38, d * 0.5 + 0.04))
+		if not (r in ["mayor", "isolde", "rowan"]):
+			_add_hb(h, Vector3(0.48, 0.82, 0.08), ban_m, Vector3(w * 0.32, 1.46, d * 0.5 + 0.05))
+			_add_hb(h, Vector3(0.54, 0.08, 0.10), gold_m, Vector3(w * 0.32, 1.88, d * 0.5 + 0.06))
+
+		# Specialized Architecture per NPC House!
 		if r == "mayor":
-			_add_hb(h, Vector3(0.68, 0.84, 0.08), ban_m, Vector3(0, 1.98, d * 0.5 + 0.06))
-			_add_hb(h, Vector3(0.24, 0.24, 0.1), gold_m, Vector3(0, 2.02, d * 0.5 + 0.08))
-			_add_hb(h, Vector3(1.2, 0.16, 0.55), stone_base, Vector3(0, 0.08, d * 0.5 + 0.28))
+			# Grand 2-Story Pillared Portico + Heraldic Crest + Twin Banners
+			for px in [-0.72, 0.72]:
+				_add_hcyl(h, 0.12, 0.14, 1.92, stone_base, Vector3(px, 0.96, d * 0.5 + 0.52), Vector3.ZERO, 8)
+			_add_hb(h, Vector3(1.88, 0.18, 0.76), roof_m, Vector3(0, 1.98, d * 0.5 + 0.38), Vector3(0.18, 0, 0))
+			_add_hb(h, Vector3(0.76, 0.92, 0.08), ban_m, Vector3(0, 2.38, d * 0.5 + 0.08))
+			_add_hb(h, Vector3(0.28, 0.28, 0.10), gold_m, Vector3(0, 2.42, d * 0.5 + 0.11))
+		elif r == "varek":
+			# Blacksmith Forge Hearth & Glowing Furnace Mouth + Chimney Stack + Awning!
+			_add_hb(h, Vector3(0.74, 2.05, 0.74), stone_base, Vector3(w * 0.36, hh + 0.72, -0.15))
+			_add_hb(h, Vector3(0.92, 1.15, 0.65), stone_base, Vector3(-w * 0.5 - 0.32, 0.58, 0.25))
+			var fire_m := _hmat(Color(1.0, 0.42, 0.08), 0.0, 0.2, Color(1.0, 0.36, 0.06), 2.4)
+			_add_hb(h, Vector3(0.54, 0.46, 0.38), fire_m, Vector3(-w * 0.5 - 0.32, 0.62, 0.46))
+			# Quenching oak barrel beside furnace
+			_add_hcyl(h, 0.28, 0.26, 0.68, barrel_m, Vector3(-w * 0.5 - 0.38, 0.34, 1.15), Vector3.ZERO, 10)
+			_add_hcyl(h, 0.29, 0.29, 0.06, iron_m, Vector3(-w * 0.5 - 0.38, 0.52, 1.15), Vector3.ZERO, 10)
+		elif r == "torin":
+			# Royal Mount Stables Corral + Hay Bales + Tethered Live 3D Warhorse beside Torin's Armory!
+			var corral := Node3D.new()
+			corral.position = Vector3(-w * 0.5 - 1.25, 0.0, 0.55)
+			h.add_child(corral)
+			# Timber stable lean-to roof & hitching rail
+			for fx in [-0.95, 0.95]:
+				_add_hb(corral, Vector3(0.14, 2.05, 0.14), timber, Vector3(fx, 1.02, -0.75))
+				_add_hb(corral, Vector3(0.12, 1.15, 0.12), timber, Vector3(fx, 0.58, 0.85))
+			_add_hb(corral, Vector3(2.15, 0.14, 1.55), roof_m, Vector3(0, 2.08, -0.18), Vector3(0.22, 0, 0))
+			_add_hb(corral, Vector3(2.05, 0.10, 0.10), timber, Vector3(0, 0.92, 0.85))
+			_add_hb(corral, Vector3(0.68, 0.44, 0.52), hay_m, Vector3(-0.55, 0.22, -0.25))
+			# Live tethered animated 3D Warhorse inside the stable!
+			stable_mount = Rig3D.new()
+			stable_mount.build_standalone_mount("warhorse", 0.86)
+			stable_mount.position = Vector3(0.18, 0.0, 0.08)
+			stable_mount.rotation.y = 0.28
+			corral.add_child(stable_mount)
+		elif r == "seraphina":
+			# Apothecary Herb-Drying Rack & Glowing Elixir Display Shelf!
+			_add_hb(h, Vector3(1.10, 0.72, 0.46), timber, Vector3(-w * 0.5 - 0.48, 0.36, 0.55))
+			var ph_cols: Array = [Color(0.95, 0.18, 0.18), Color(0.24, 0.95, 0.56), Color(0.32, 0.65, 1.0), Color(0.86, 0.36, 1.0)]
+			for bi in ph_cols.size():
+				var pm := _hmat(ph_cols[bi], 0.1, 0.15, ph_cols[bi], 1.5)
+				_add_hcyl(h, 0.04, 0.085, 0.24, pm, Vector3(-w * 0.5 - 0.84 + bi * 0.24, 0.84, 0.55), Vector3.ZERO, 8)
+		elif r == "rowan":
+			# Scholar's Exterior Bookcase & Stacked Leather Tomes!
+			_add_hb(h, Vector3(1.05, 0.88, 0.44), timber, Vector3(w * 0.5 + 0.45, 0.44, 0.45))
+			for ti in 4:
+				var bc: Color = [Color(0.55, 0.14, 0.14), Color(0.18, 0.32, 0.52), Color(0.22, 0.42, 0.22), Color(0.58, 0.44, 0.18)][ti]
+				_add_hb(h, Vector3(0.18, 0.24, 0.26), _hmat(bc, 0.08, 0.8), Vector3(w * 0.5 + 0.18 + ti * 0.20, 1.00, 0.45))
+		elif r == "isolde":
+			# Cathedral Stone Buttresses & Glowing Rose Window
+			for sx in [-1.0, 1.0]:
+				_add_hb(h, Vector3(0.36, 1.85, 0.55), stone_base, Vector3(sx * (w * 0.5 + 0.14), 0.92, 0.2))
+			_add_hcyl(h, 0.34, 0.34, 0.10, win_m, Vector3(0, 2.08, d * 0.5 + 0.04), Vector3(PI * 0.5, 0, 0), 12)
 
-		# Roof style: Battlements for Torin's Guardhouse; Pitched gothic gable roof for others
+		# Roof style: Crenelated Battlements for Torin's Armory; Steep Shingled Gable Roof for others
 		if r == "torin":
-			_add_hb(h, Vector3(w + 0.24, 0.22, d + 0.24), stone_base, Vector3(0, hh + 0.3, 0))
-			for bx in [-1.05, -0.35, 0.35, 1.05]:
-				_add_hb(h, Vector3(0.36, 0.38, 0.24), stone_base, Vector3(bx, hh + 0.55, d * 0.5))
-				_add_hb(h, Vector3(0.36, 0.38, 0.24), stone_base, Vector3(bx, hh + 0.55, -d * 0.5))
+			_add_hb(h, Vector3(w + 0.28, 0.24, d + 0.28), stone_base, Vector3(0, hh + 0.34, 0))
+			for bx in [-1.18, -0.40, 0.40, 1.18]:
+				_add_hb(h, Vector3(0.38, 0.40, 0.26), stone_base, Vector3(bx, hh + 0.62, d * 0.5))
+				_add_hb(h, Vector3(0.38, 0.40, 0.26), stone_base, Vector3(bx, hh + 0.62, -d * 0.5))
 		else:
-			var r_len: float = d * 0.68 + 0.35
-			var r_y: float = hh + 0.68
-			_add_hb(h, Vector3(w + 0.42, 0.16, r_len), roof_m, Vector3(0, r_y, d * 0.26), Vector3(0.58, 0, 0))
-			_add_hb(h, Vector3(w + 0.42, 0.16, r_len), roof_m, Vector3(0, r_y, -d * 0.26), Vector3(-0.58, 0, 0))
-			_add_hb(h, Vector3(w + 0.48, 0.18, 0.2), timber, Vector3(0, r_y + 0.42, 0))
-			# Blacksmith Chimney stack & Chapel Spire Finial
-			if r == "varek":
-				_add_hb(h, Vector3(0.54, 1.55, 0.54), stone_base, Vector3(w * 0.34, hh + 0.95, -0.2))
-			elif r == "isolde":
-				var fin := MeshInstance3D.new()
-				var fc := CylinderMesh.new()
-				fc.top_radius = 0.02; fc.bottom_radius = 0.14; fc.height = 0.95
-				fin.mesh = fc; fin.position = Vector3(0, r_y + 0.88, 0); fin.material_override = gold_m
-				h.add_child(fin)
+			var r_len: float = d * 0.72 + 0.42
+			var r_y: float = hh + 0.76
+			_add_hb(h, Vector3(w + 0.52, 0.18, r_len), roof_m, Vector3(0, r_y, d * 0.28), Vector3(0.58, 0, 0))
+			_add_hb(h, Vector3(w + 0.52, 0.18, r_len), roof_m, Vector3(0, r_y, -d * 0.28), Vector3(-0.58, 0, 0))
+			_add_hb(h, Vector3(w + 0.58, 0.20, 0.22), timber, Vector3(0, r_y + 0.46, 0))
+			# Triangular wooden gable infill at left & right roof ends
+			for gx in [-w * 0.5 + 0.06, w * 0.5 - 0.06]:
+				_add_hb(h, Vector3(0.14, 0.75, d * 0.64), wall_m, Vector3(gx, hh + 0.58, 0))
+			if r == "isolde":
+				_add_hcyl(h, 0.02, 0.16, 1.12, gold_m, Vector3(0, r_y + 0.98, 0), Vector3.ZERO, 8)
+				_add_hb(h, Vector3(0.38, 0.07, 0.07), gold_m, Vector3(0, r_y + 1.30, 0))
+
+		# Randomized rustic exterior props beside each house (barrels, supply crates, stacked firewood!)
+		var prop_side: float = 1.0 if r in ["varek", "torin", "seraphina"] else -1.0
+		var roll_p: int = randi() % 3
+		if roll_p == 0:
+			_add_hcyl(h, 0.24, 0.22, 0.62, barrel_m, Vector3(prop_side * (w * 0.5 + 0.38), 0.31, 0.65), Vector3.ZERO, 10)
+			_add_hcyl(h, 0.22, 0.20, 0.56, barrel_m, Vector3(prop_side * (w * 0.5 + 0.78), 0.28, 0.42), Vector3.ZERO, 10)
+		elif roll_p == 1:
+			_add_hb(h, Vector3(0.56, 0.52, 0.56), barrel_m, Vector3(prop_side * (w * 0.5 + 0.45), 0.26, 0.62), Vector3(0, 0.2, 0))
+			_add_hb(h, Vector3(0.42, 0.40, 0.42), timber, Vector3(prop_side * (w * 0.5 + 0.45), 0.72, 0.62), Vector3(0, -0.35, 0))
+		else:
+			# Stacked firewood logs + lantern post
+			for li in 3:
+				_add_hcyl(h, 0.09, 0.09, 0.72, timber, Vector3(prop_side * (w * 0.5 + 0.45), 0.10 + li * 0.14, 0.62), Vector3(0, 0, PI * 0.5), 6)
 
 	func _build_anvil() -> void:
-		var iron := StandardMaterial3D.new()
-		iron.albedo_color = Color(0.2, 0.2, 0.24)
-		iron.metallic = 0.85
-		iron.roughness = 0.35
-		var base := MeshInstance3D.new()
-		var b1 := BoxMesh.new()
-		b1.size = Vector3(0.55, 0.65, 0.4)
-		base.mesh = b1
-		base.position = Vector3(0.95, 0.32, 0.2)
-		base.material_override = iron
-		add_child(base)
-		var top := MeshInstance3D.new()
-		var b2 := BoxMesh.new()
-		b2.size = Vector3(0.92, 0.22, 0.44)
-		top.mesh = b2
-		top.position = Vector3(0.95, 0.72, 0.2)
-		top.material_override = iron
-		add_child(top)
-		var hot := StandardMaterial3D.new()
-		hot.albedo_color = Color(1.0, 0.45, 0.1)
-		hot.emission_enabled = true
-		hot.emission = Color(1.0, 0.38, 0.08)
-		hot.emission_energy_multiplier = 2.6
-		var bar := MeshInstance3D.new()
-		var b3 := BoxMesh.new()
-		b3.size = Vector3(0.45, 0.06, 0.12)
-		bar.mesh = b3
-		bar.position = Vector3(0.95, 0.86, 0.2)
-		bar.material_override = hot
-		add_child(bar)
+		var iron := _hmat(Color(0.22, 0.22, 0.26), 0.88, 0.32, Color.BLACK, 0.0, "metal")
+		var wood := _hmat(Color(0.30, 0.19, 0.11), 0.06, 0.84, Color.BLACK, 0.0, "wood")
+		var steel := _hmat(Color(0.76, 0.80, 0.86), 0.92, 0.20, Color.BLACK, 0.0, "metal")
+		var gold := _hmat(Color(0.86, 0.68, 0.28), 0.88, 0.26, Color.BLACK, 0.0, "metal")
+		# Forged Iron Anvil + Glowing Molten Sword Blank
+		_add_hb(self, Vector3(0.55, 0.65, 0.40), iron, Vector3(0.95, 0.32, 0.20))
+		_add_hb(self, Vector3(0.94, 0.22, 0.44), iron, Vector3(0.95, 0.72, 0.20))
+		var hot := _hmat(Color(1.0, 0.45, 0.10), 0.2, 0.25, Color(1.0, 0.38, 0.08), 2.6)
+		_add_hb(self, Vector3(0.48, 0.06, 0.12), hot, Vector3(0.95, 0.86, 0.20))
+		# Realistic 3D Blacksmith Weapon & Shield Display Rack displaying real forged weapons!
+		var rack := Node3D.new()
+		rack.position = Vector3(-1.15, 0.0, 0.05)
+		rack.rotation.y = 0.35
+		add_child(rack)
+		_add_hb(rack, Vector3(1.42, 0.12, 0.42), wood, Vector3(0, 0.06, 0))
+		for sx in [-0.62, 0.62]:
+			_add_hb(rack, Vector3(0.10, 1.25, 0.10), wood, Vector3(sx, 0.66, -0.08))
+		_add_hb(rack, Vector3(1.36, 0.09, 0.10), wood, Vector3(0, 1.05, -0.08))
+		# 1. Forged Steel Greatsword on rack
+		_add_hb(rack, Vector3(0.09, 1.02, 0.035), steel, Vector3(-0.36, 0.82, 0.04))
+		_add_hb(rack, Vector3(0.28, 0.05, 0.06), gold, Vector3(-0.36, 0.32, 0.04))
+		# 2. Double-Bit Waraxe on rack
+		_add_hcyl(rack, 0.025, 0.028, 1.18, wood, Vector3(0.0, 0.64, 0.04))
+		_add_hb(rack, Vector3(0.40, 0.24, 0.05), steel, Vector3(0.0, 1.08, 0.04))
+		# 3. War Spear + Mounted Heater Shield on rack
+		_add_hcyl(rack, 0.022, 0.024, 1.48, wood, Vector3(0.36, 0.76, 0.04))
+		_add_hcyl(rack, 0.008, 0.06, 0.28, steel, Vector3(0.36, 1.54, 0.04))
+		_add_hb(rack, Vector3(0.42, 0.56, 0.07), iron, Vector3(0.0, 0.48, 0.14))
+		_add_hb(rack, Vector3(0.14, 0.38, 0.09), gold, Vector3(0.0, 0.48, 0.15))
 
 	func _build_lectern() -> void:
 		var stone := StandardMaterial3D.new()
@@ -760,11 +899,20 @@ class SanctuaryNpc3D extends Node3D:
 				return
 			t += delta
 			rig.animate(delta, "idle")
+			if stable_mount != null:
+				stable_mount.animate_standalone_mount(delta)
+			for ci in orb_crystals.size():
+				var oc: MeshInstance3D = orb_crystals[ci]
+				var oa: float = t * 1.4 + TAU * float(ci) / float(orb_crystals.size())
+				oc.position = Vector3(cos(oa) * 1.38, 3.65 + sin(t * 2.4 + ci) * 0.18, sin(oa) * 1.38)
+				oc.rotation.y = oa
 			if d2 > 0.05:
 				rig.rotation.y = lerp_angle(rig.rotation.y, atan2(dx, dz), minf(1.0, delta * 6.0))
 		else:
 			t += delta
 			rig.animate(delta, "idle")
+			if stable_mount != null:
+				stable_mount.animate_standalone_mount(delta)
 
 
 class Waypoint3D extends Node3D:
@@ -1021,3 +1169,52 @@ class TownGuard3D extends Node3D:
 			else:
 				rig.rotation.y = lerp_angle(rig.rotation.y, home_yaw, minf(1.0, delta * 5.0))
 				rig.animate(delta, "idle")
+
+
+class PetCompanion3D extends Node3D:
+	## Sculpted animated 3D Companion Pet that trots or hovers beside the Hero & displays its aura!
+	var game
+	var pet_id: String = "hound"
+	var display_name: String = "Sanctuary Hound"
+	var accent: Color = Color(1.0, 0.84, 0.38)
+	var rig: Rig3D
+	var t: float = 0.0
+
+	func setup(g, pid: String, start_pos: Vector3) -> void:
+		game = g
+		pet_id = pid
+		var pd: Dictionary = Data.PETS.get(pid, Data.PETS["hound"])
+		display_name = String(pd["name"])
+		accent = pd["glow"]
+		position = Vector3(start_pos.x, 0.0, start_pos.z)
+		rig = Rig3D.new()
+		rig.build_pet(pid)
+		add_child(rig)
+		var ring := Vfx3D.Aura3D.new()
+		ring.setup(0.52, accent, 0.9, 0.25)
+		add_child(ring)
+
+	func _process(delta: float) -> void:
+		var p = game.player
+		if p == null or not is_instance_valid(p):
+			return
+		t += delta
+		var right_v: Vector3 = Vector3(-p.facing.z, 0.0, p.facing.x).normalized()
+		if right_v.length_squared() < 0.01:
+			right_v = Vector3.RIGHT
+		var target_pos: Vector3 = p.position + right_v * 1.45 - p.facing * 0.75
+		target_pos.y = 0.0
+		var diff: Vector3 = target_pos - position
+		diff.y = 0.0
+		var dist: float = diff.length()
+		var moving: bool = false
+		if dist > 10.0:
+			position = target_pos
+		elif dist > 0.35:
+			moving = true
+			var spd: float = clampf(dist * 4.5, 4.0, 14.5)
+			position += diff.normalized() * minf(dist, spd * delta)
+			rig.rotation.y = lerp_angle(rig.rotation.y, atan2(diff.x, diff.z), minf(1.0, delta * 10.0))
+		else:
+			rig.rotation.y = lerp_angle(rig.rotation.y, atan2(p.facing.x, p.facing.z), minf(1.0, delta * 6.0))
+		rig.animate_pet(delta, moving)

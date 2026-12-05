@@ -180,10 +180,11 @@ func _draw() -> void:
 		_t(Vector2(28, sy + i * 24), lines[i][0], 13, Color(0.75, 0.73, 0.72))
 		_t(Vector2(28, sy + i * 24), lines[i][1], 13, Color(0.98, 0.95, 0.88), HORIZONTAL_ALIGNMENT_RIGHT, 306.0, true)
 
-	# Footer bar
-	var fy: float = 102 + 4 * (SLOT + 6) + 28
-	_t(Vector2(372, fy), "Left Click: Equip / Unequip    ·    Right Click: Salvage    ·    [I] Close", 13, Color(0.75, 0.72, 0.68))
-	_t(Vector2(372, fy + 30), "Gold: %d       Health Potions: %d" % [p.gold, p.potions], 16, Color(0.96, 0.84, 0.44), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+	# Footer bar + Clear Uncommon/Rare/1.0% Legendary Drop Rates Legend
+	var fy: float = 102 + 4 * (SLOT + 6) + 22
+	_t(Vector2(372, fy), "Left Click: Equip / Unequip    ·    Right Click: Salvage    ·    [I] Close", 12, Color(0.75, 0.72, 0.68))
+	_t(Vector2(372, fy + 24), "Gold: %d   ·   Crystals: %d   ·   Potions: %d/9" % [p.gold, p.crystals, p.potions], 15, Color(0.96, 0.86, 0.46), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+	_t(Vector2(372, fy + 45), Items.drop_rates_summary(), 11, Items.RARITY_COLORS[1], HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
 
 	# Rich item tooltips
 	var mp: Vector2 = get_local_mouse_position()

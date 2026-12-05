@@ -7,12 +7,16 @@ const CFG_PATH: String = "user://settings.cfg"
 const SAVE_PATH: String = "user://savegame.json"
 const SAVE_BAK_PATH: String = "user://savegame.bak.json"
 const SAVE_TMP_PATH: String = "user://savegame.tmp.json"
-const SAVE_SCHEMA: int = 6
+const ROSTER_PATH: String = "user://roster.json"
+const MAX_HERO_SLOTS: int = 10
+const SAVE_SCHEMA: int = 7
 const BUILD_CHANNEL: String = "Release"
 
 static var test_mode: bool = false
 static var _applied_window_mode: int = -1
-static var game_version: String = "1.8.0"
+static var game_version: String = "1.9.0"
+static var active_slot: int = 0
+static var _roster_inited: bool = false
 
 
 static func _cfg_path() -> String:
@@ -31,11 +35,39 @@ static func _save_tmp_path() -> String:
 	return "user://autotest_save.tmp.json" if test_mode else SAVE_TMP_PATH
 
 
+static func _roster_path() -> String:
+	return "user://autotest_roster.json" if test_mode else ROSTER_PATH
+
+
+static func _slot_path(idx: int) -> String:
+	var si: int = clampi(idx, 0, MAX_HERO_SLOTS - 1)
+	return ("user://autotest_hero_slot_%d.json" if test_mode else "user://hero_slot_%d.json") % si
+
+
+static func _slot_bak_path(idx: int) -> String:
+	var si: int = clampi(idx, 0, MAX_HERO_SLOTS - 1)
+	return ("user://autotest_hero_slot_%d.bak.json" if test_mode else "user://hero_slot_%d.bak.json") % si
+
+
+static func _slot_tmp_path(idx: int) -> String:
+	var si: int = clampi(idx, 0, MAX_HERO_SLOTS - 1)
+	return ("user://autotest_hero_slot_%d.tmp.json" if test_mode else "user://hero_slot_%d.tmp.json") % si
+
+
 static func cleanup_autotest_files() -> void:
-	for p in ["user://autotest_save.json", "user://autotest_save.bak.json", "user://autotest_save.tmp.json", "user://autotest_settings.cfg"]:
+	var paths: Array = [
+		"user://autotest_save.json", "user://autotest_save.bak.json", "user://autotest_save.tmp.json",
+		"user://autotest_settings.cfg", "user://autotest_roster.json",
+	]
+	for si in MAX_HERO_SLOTS:
+		paths.append("user://autotest_hero_slot_%d.json" % si)
+		paths.append("user://autotest_hero_slot_%d.bak.json" % si)
+		paths.append("user://autotest_hero_slot_%d.tmp.json" % si)
+	for p in paths:
 		var ap: String = ProjectSettings.globalize_path(p)
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(ap)
+	_roster_inited = false
 static var loaded: bool = false
 static var gpu_name: String = "Unknown GPU"
 static var gpu_vendor: String = "Unknown"
@@ -231,9 +263,126 @@ static func cam_offset() -> Vector3:
 		_: return Vector3(0, 14.4, 11.4)
 
 
-# ------------------------------------------------------------------ Patch-Safe Additive Hero Save / Load
+# ------------------------------------------------------------------ Patch-Safe Multi-Character Roster (Up to 10 Hero Slots!)
+static func _write_atomic(sp: String, bp: String, tp: String, json_str: String) -> bool:
+	if FileAccess.file_exists(sp):
+		var prev_txt: String = FileAccess.get_file_as_string(sp)
+		if prev_txt.strip_edges() != "":
+			var bf := FileAccess.open(bp, FileAccess.WRITE)
+			if bf != null:
+				bf.store_string(prev_txt)
+				bf.close()
+	var tf := FileAccess.open(tp, FileAccess.WRITE)
+	if tf == null:
+		return false
+	tf.store_string(json_str)
+	tf.close()
+	var err: Error = DirAccess.rename_absolute(ProjectSettings.globalize_path(tp), ProjectSettings.globalize_path(sp))
+	if err != OK:
+		var f := FileAccess.open(sp, FileAccess.WRITE)
+		if f == null:
+			return false
+		f.store_string(json_str)
+		f.close()
+	return true
+
+
+static func _save_roster_meta() -> void:
+	var rf := FileAccess.open(_roster_path(), FileAccess.WRITE)
+	if rf != null:
+		rf.store_string(JSON.stringify({"active_slot": active_slot, "max_slots": MAX_HERO_SLOTS, "version": game_version}, "\t"))
+		rf.close()
+
+
+static func _ensure_roster_ready() -> void:
+	if _roster_inited:
+		return
+	_roster_inited = true
+	var rmeta: Dictionary = _read_json_dict(_roster_path())
+	if not rmeta.is_empty():
+		active_slot = clampi(int(rmeta.get("active_slot", 0)), 0, MAX_HERO_SLOTS - 1)
+	# One-time non-destructive migration of legacy savegame.json -> Slot 1 (hero_slot_0.json) so Darius is NEVER lost!
+	var any_slot: bool = false
+	for si in MAX_HERO_SLOTS:
+		if not _read_json_dict(_slot_path(si)).is_empty():
+			any_slot = true
+			break
+	if not any_slot:
+		var legacy: Dictionary = _read_json_dict(_save_path())
+		if legacy.is_empty():
+			legacy = _read_json_dict(_save_bak_path())
+		if not legacy.is_empty():
+			var json_s: String = JSON.stringify(legacy, "\t")
+			_write_atomic(_slot_path(0), _slot_bak_path(0), _slot_tmp_path(0), json_s)
+			active_slot = 0
+			_save_roster_meta()
+
+
+static func peek_slot(idx: int) -> Dictionary:
+	_ensure_roster_ready()
+	var si: int = clampi(idx, 0, MAX_HERO_SLOTS - 1)
+	var s: Dictionary = _read_json_dict(_slot_path(si))
+	if s.is_empty():
+		s = _read_json_dict(_slot_bak_path(si))
+	return s
+
+
+static func list_hero_slots() -> Array:
+	_ensure_roster_ready()
+	var out: Array = []
+	for si in MAX_HERO_SLOTS:
+		var d: Dictionary = peek_slot(si)
+		out.append({
+			"slot": si,
+			"empty": d.is_empty(),
+			"active": si == active_slot,
+			"data": d,
+		})
+	return out
+
+
+static func saved_hero_count() -> int:
+	_ensure_roster_ready()
+	var n: int = 0
+	for si in MAX_HERO_SLOTS:
+		if not peek_slot(si).is_empty():
+			n += 1
+	return n
+
+
+static func first_empty_slot() -> int:
+	_ensure_roster_ready()
+	for si in MAX_HERO_SLOTS:
+		if peek_slot(si).is_empty():
+			return si
+	return -1
+
+
+static func select_slot(idx: int) -> void:
+	_ensure_roster_ready()
+	active_slot = clampi(idx, 0, MAX_HERO_SLOTS - 1)
+	_save_roster_meta()
+
+
+static func delete_slot(idx: int) -> bool:
+	_ensure_roster_ready()
+	var si: int = clampi(idx, 0, MAX_HERO_SLOTS - 1)
+	for p in [_slot_path(si), _slot_bak_path(si), _slot_tmp_path(si)]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	if active_slot == si:
+		var next_s: int = 0
+		for j in MAX_HERO_SLOTS:
+			if not peek_slot(j).is_empty():
+				next_s = j
+				break
+		active_slot = next_s
+	_save_roster_meta()
+	return true
+
+
 static func has_save() -> bool:
-	return FileAccess.file_exists(_save_path()) or FileAccess.file_exists(_save_bak_path())
+	return not peek_save().is_empty()
 
 
 static func _read_json_dict(path: String) -> Dictionary:
@@ -247,9 +396,17 @@ static func _read_json_dict(path: String) -> Dictionary:
 
 
 static func peek_save() -> Dictionary:
-	var s: Dictionary = _read_json_dict(_save_path())
+	_ensure_roster_ready()
+	var s: Dictionary = peek_slot(active_slot)
+	if not s.is_empty():
+		return s
+	for si in MAX_HERO_SLOTS:
+		var alt: Dictionary = peek_slot(si)
+		if not alt.is_empty():
+			active_slot = si
+			return alt
+	s = _read_json_dict(_save_path())
 	if s.is_empty():
-		# Automatic fallback recovery from backup if primary save was ever interrupted
 		s = _read_json_dict(_save_bak_path())
 	return s
 
@@ -348,10 +505,12 @@ static func _migrate_save_additive(raw: Dictionary, cls_id: String) -> Dictionar
 static func save_hero(game) -> bool:
 	if game == null or game.player == null:
 		return false
+	_ensure_roster_ready()
 	var p = game.player
-	# Start from existing save dictionary so any future/extra keys are preserved additively!
-	var existing: Dictionary = peek_save()
-	var payload: Dictionary = existing.duplicate(true) if (not existing.is_empty() and String(existing.get("cls_id", "")) == p.cls_id) else {}
+	# Start from existing slot save dictionary so any future/extra keys are preserved additively!
+	var existing: Dictionary = peek_slot(active_slot)
+	var same_hero: bool = (not existing.is_empty() and String(existing.get("cls_id", "")) == p.cls_id)
+	var payload: Dictionary = existing.duplicate(true) if same_hero else {}
 	if not payload.has("created_version"):
 		payload["created_version"] = game_version
 	var hist: Array = payload.get("patch_history", []) if payload.get("patch_history") is Array else []
@@ -360,6 +519,7 @@ static func save_hero(game) -> bool:
 	payload["save_schema"] = SAVE_SCHEMA
 	payload["game_version"] = game_version
 	payload["patch_history"] = hist
+	payload["slot_idx"] = active_slot
 	payload["cls_id"] = p.cls_id
 	payload["hero_name"] = p.hero_name
 	payload["appearance"] = p.appearance.duplicate(true)
@@ -385,7 +545,7 @@ static func save_hero(game) -> bool:
 	payload["floor_n"] = game.floor_n
 	payload["biome_override"] = game.biome_override
 	payload["story_difficulty"] = game.story_difficulty
-	payload["highest_floor"] = maxi(game.highest_floor, maxi(game.floor_n, int(existing.get("highest_floor", 1))))
+	payload["highest_floor"] = maxi(game.highest_floor, maxi(game.floor_n, int(existing.get("highest_floor", 1)) if same_hero else 1))
 	payload["completed_acts"] = game.completed_acts.duplicate()
 	payload["shrines_done"] = game.shrines_done
 	payload["boss_slain"] = game.boss_slain
@@ -398,35 +558,20 @@ static func save_hero(game) -> bool:
 	payload["bag"] = p.bag.duplicate(true)
 
 	var json_str: String = JSON.stringify(payload, "\t")
-	var sp: String = _save_path()
-	var bp: String = _save_bak_path()
-	var tp: String = _save_tmp_path()
-	# Backup previous valid save before atomic overwrite so a crash never wipes progress
-	if FileAccess.file_exists(sp):
-		var prev_txt: String = FileAccess.get_file_as_string(sp)
-		if prev_txt.strip_edges() != "":
-			var bf := FileAccess.open(bp, FileAccess.WRITE)
-			if bf != null:
-				bf.store_string(prev_txt)
-				bf.close()
-	var tf := FileAccess.open(tp, FileAccess.WRITE)
-	if tf == null:
-		return false
-	tf.store_string(json_str)
-	tf.close()
-	var err: Error = DirAccess.rename_absolute(ProjectSettings.globalize_path(tp), ProjectSettings.globalize_path(sp))
-	if err != OK:
-		# Fallback direct write if rename was blocked
-		var f := FileAccess.open(sp, FileAccess.WRITE)
-		if f == null:
-			return false
-		f.store_string(json_str)
-		f.close()
-	return true
+	var ok_slot: bool = _write_atomic(_slot_path(active_slot), _slot_bak_path(active_slot), _slot_tmp_path(active_slot), json_str)
+	_save_roster_meta()
+	# Keep legacy savegame.json synced with the currently active hero for backwards compatibility
+	_write_atomic(_save_path(), _save_bak_path(), _save_tmp_path(), json_str)
+	return ok_slot
 
 
-static func load_hero_into(game, p) -> Dictionary:
-	var raw: Dictionary = peek_save()
+static func load_hero_into(game, p, slot_idx: int = -1) -> Dictionary:
+	_ensure_roster_ready()
+	if slot_idx >= 0:
+		select_slot(slot_idx)
+	var raw: Dictionary = peek_slot(active_slot)
+	if raw.is_empty():
+		raw = peek_save()
 	if raw.is_empty():
 		return {}
 	var s: Dictionary = _migrate_save_additive(raw, p.cls_id)

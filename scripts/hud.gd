@@ -85,22 +85,22 @@ func log_msg(s: String, c: Color = Color.WHITE) -> void:
 func title_diff_rect(i: int) -> Rect2:
 	var n: int = Data.DIFFICULTY_ORDER.size()
 	var w: float = 192.0
-	var h: float = 34.0
+	var h: float = 30.0
 	var gap: float = 12.0
 	var total_w: float = n * w + (n - 1) * gap
 	var x0: float = size.x * 0.5 - total_w * 0.5
-	return Rect2(x0 + i * (w + gap), 124.0, w, h)
+	return Rect2(x0 + i * (w + gap), 108.0, w, h)
 
 
 func class_card_rect(i: int) -> Rect2:
 	var cols: int = 4
 	var w: float = 284.0
-	var h: float = 222.0
+	var h: float = 162.0
 	var gx: float = 16.0
-	var gy: float = 14.0
+	var gy: float = 10.0
 	var total_w: float = cols * w + (cols - 1) * gx
 	var x0: float = size.x * 0.5 - total_w * 0.5
-	var y0: float = 186.0
+	var y0: float = 162.0
 	var c: int = i % cols
 	var r: int = i / cols
 	return Rect2(x0 + c * (w + gx), y0 + r * (h + gy), w, h)
@@ -127,7 +127,13 @@ func title_exit_rect() -> Rect2:
 
 
 func title_continue_rect() -> Rect2:
-	return Rect2(18.0, 18.0, 310.0, 44.0)
+	return Rect2(16.0, 14.0, 232.0, 44.0)
+
+
+func title_roster_rect() -> Rect2:
+	if Settings.has_save():
+		return Rect2(254.0, 14.0, 144.0, 44.0)
+	return Rect2(16.0, 14.0, 214.0, 44.0)
 
 
 func title_credits_rect() -> Rect2:
@@ -451,7 +457,7 @@ func _draw_credits_modal() -> void:
 		["Edition & Version", "Ashfall 3D v%s (%s · Patch-Safe Hero Saves)" % [Settings.game_version, Settings.BUILD_CHANNEL]],
 		["Engine & 3D Graphics", "Godot 4.7  ·  PBR Normal Maps  ·  ACES Bloom & Shaders"],
 		["Hardware Optimization", "Auto-Adaptive NVIDIA RTX, GTX & Dell / Laptop Profiles"],
-		["Campaign & Systems", "10-Act Realms · 5 Story Difficulties · 8 Human NPCs · 360° Cam"],
+		["Campaign & Systems", "12 Hero Classes · 10 Save Slots · 10 Realms · 5 Difficulties"],
 		["Official Repository", "github.com/dcquijano/ashfall-3d-story"],
 	]
 	for i in rows.size():
@@ -469,16 +475,16 @@ func _draw_title() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.015, 0.025, 0.58))
 	# Top ornate title banner flanked by Official Ashfall Shield & Studio Emblems
 	if Art.game_logo != null:
-		draw_texture_rect(Art.game_logo, Rect2(size.x * 0.5 - 236.0, 10.0, 74.0, 74.0), false)
+		draw_texture_rect(Art.game_logo, Rect2(size.x * 0.5 - 224.0, 6.0, 62.0, 62.0), false)
 	if Art.studio_logo != null:
-		draw_texture_rect(Art.studio_logo, Rect2(size.x * 0.5 + 164.0, 14.0, 68.0, 68.0), false)
-	_text(Vector2(0, 68), "ASHFALL", 64, Color(0.92, 0.22, 0.14), HORIZONTAL_ALIGNMENT_CENTER, size.x, false, true)
-	draw_line(Vector2(size.x * 0.5 - 230, 82), Vector2(size.x * 0.5 + 230, 82), GOLD_DIM, 1.5)
-	draw_circle(Vector2(size.x * 0.5, 82), 4.0, GOLD_HI)
-	_text(Vector2(0, 100), "v%s %s  ·  3D & 2D DARK-FANTASY EDITION  ·  DCQUIJANO STUDIOS" % [Settings.game_version, Settings.BUILD_CHANNEL.to_upper()], 14, Color(0.93, 0.85, 0.66), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
+		draw_texture_rect(Art.studio_logo, Rect2(size.x * 0.5 + 162.0, 8.0, 58.0, 58.0), false)
+	_text(Vector2(0, 58), "ASHFALL", 56, Color(0.92, 0.22, 0.14), HORIZONTAL_ALIGNMENT_CENTER, size.x, false, true)
+	draw_line(Vector2(size.x * 0.5 - 220, 70), Vector2(size.x * 0.5 + 220, 70), GOLD_DIM, 1.4)
+	draw_circle(Vector2(size.x * 0.5, 70), 3.6, GOLD_HI)
+	_text(Vector2(0, 87), "v%s %s  ·  12 HERO CLASSES  ·  10 SAVE SLOTS  ·  DCQUIJANO STUDIOS" % [Settings.game_version, Settings.BUILD_CHANNEL.to_upper()], 13, Color(0.93, 0.85, 0.66), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
 	var mp: Vector2 = get_local_mouse_position()
 	# Step 1: Story Difficulty Selector (Easy, Normal, Hard, Hell, Nightmare) BEFORE choosing Heroes!
-	_text(Vector2(0, 118), "STEP 1: SELECT STORY DIFFICULTY (MOBS & BOSSES SCALE BY TIER)", 11, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
+	_text(Vector2(0, 102), "STEP 1: SELECT STORY DIFFICULTY (MOBS & BOSSES SCALE BY TIER)", 10, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
 	var cur_diff_id: String = game.story_difficulty if game != null else "normal"
 	var cur_diff: Dictionary = Data.get_difficulty(cur_diff_id)
 	for di in Data.DIFFICULTY_ORDER.size():
@@ -491,11 +497,12 @@ func _draw_title() -> void:
 		var dbg: Color = Color(dc.r * 0.22, dc.g * 0.20, dc.b * 0.24, 0.96) if dsel else (Color(0.14, 0.12, 0.17, 0.96) if dhov else Color(0.06, 0.055, 0.078, 0.92))
 		_bevel_panel(dr, dbg, dc if (dsel or dhov) else GOLD_DIM, dc if dsel else GOLD_HI)
 		if dsel:
-			draw_rect(Rect2(dr.position, Vector2(dr.size.x, 3.0)), dc)
+			draw_rect(Rect2(dr.position, Vector2(dr.size.x, 2.8)), dc)
 		var dlbl: String = ("◆ %s" % dd["short"]) if dsel else dd["short"]
-		_text(dr.position + Vector2(10, 22), dlbl, 12, Color.WHITE if dsel else (dc.lightened(0.15) if dhov else dc), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
-		_text(dr.position + Vector2(0, 22), "%sx HP" % String.num(float(dd["hp"]), 2), 10, Color(0.95, 0.92, 0.86) if dsel else Color(0.75, 0.74, 0.78), HORIZONTAL_ALIGNMENT_RIGHT, dr.size.x - 10, true)
-	_text(Vector2(0, 174), "%s: %s   ·   STEP 2: CHOOSE HERO [1]–[8]" % [cur_diff["name"].to_upper(), cur_diff["desc"]], 12, (cur_diff["color"] as Color).lightened(0.22), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
+		_text(dr.position + Vector2(10, 20), dlbl, 11, Color.WHITE if dsel else (dc.lightened(0.15) if dhov else dc), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+		_text(dr.position + Vector2(0, 20), "%sx HP" % String.num(float(dd["hp"]), 2), 10, Color(0.95, 0.92, 0.86) if dsel else Color(0.75, 0.74, 0.78), HORIZONTAL_ALIGNMENT_RIGHT, dr.size.x - 10, true)
+	var slot_hint: String = "STEP 2: PICK FROM 12 HEROES (Saves to Slot #%d)" % (game.pending_new_slot + 1) if game.pending_new_slot >= 0 else "STEP 2: CHOOSE FROM 12 HERO CLASSES"
+	_text(Vector2(0, 154), "%s: %s   ·   %s" % [cur_diff["name"].to_upper(), cur_diff["desc"], slot_hint], 11, (cur_diff["color"] as Color).lightened(0.22), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
 	# Top-right Settings & Exit Game buttons on Title Screen
 	var sr: Rect2 = title_settings_rect()
 	_bevel_panel(sr, Color(0.15, 0.12, 0.18, 0.96) if sr.has_point(mp) else IRON_DARK, GOLD_HI if sr.has_point(mp) else GOLD_DIM, GOLD_HI)
@@ -504,7 +511,7 @@ func _draw_title() -> void:
 	var ehov: bool = er.has_point(mp)
 	_bevel_panel(er, Color(0.24, 0.06, 0.06, 0.96) if ehov else Color(0.11, 0.035, 0.04, 0.94), Color(0.95, 0.35, 0.28) if ehov else Color(0.65, 0.24, 0.2), Color(1.0, 0.55, 0.45))
 	_text(er.position + Vector2(0, 24), "Exit Game", 13, Color(1.0, 0.82, 0.78) if ehov else Color(0.92, 0.65, 0.6), HORIZONTAL_ALIGNMENT_CENTER, er.size.x, true)
-	# Top-left Continue Saved Hero button if a save exists
+	# Top-left Continue Saved Hero + Multi-Character Roster (Up to 10 Saved Characters!)
 	if Settings.has_save():
 		var sv: Dictionary = Settings.peek_save()
 		if not sv.is_empty():
@@ -514,8 +521,14 @@ func _draw_title() -> void:
 			var hname: String = String(sv.get("hero_name", cname))
 			var acts_n: int = (sv.get("completed_acts", []) as Array).size() if sv.get("completed_acts") is Array else 0
 			var sv_diff: String = String(Data.get_difficulty(String(sv.get("story_difficulty", "normal")))["short"])
-			_text(cr.position + Vector2(12, 18), "[C] Continue: %s (%s)" % [hname, sv_diff], 13, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
-			_text(cr.position + Vector2(12, 34), "Lv %d %s · Fl %d · %dG · %d/10 Acts" % [int(sv.get("level", 1)), cname, int(sv.get("floor_n", 1)), int(sv.get("gold", 0)), acts_n], 11, Color(0.88, 0.85, 0.78))
+			_text(cr.position + Vector2(10, 18), "[C] %s (%s)" % [hname, sv_diff], 12, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 16, true)
+			_text(cr.position + Vector2(10, 34), "Lv %d %s · Fl %d · %d/10 Acts" % [int(sv.get("level", 1)), cname, int(sv.get("floor_n", 1)), acts_n], 10, Color(0.88, 0.85, 0.78), HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 16)
+	var rr: Rect2 = title_roster_rect()
+	var rhov: bool = rr.has_point(mp)
+	var saved_n: int = Settings.saved_hero_count()
+	_bevel_panel(rr, Color(0.10, 0.22, 0.26, 0.96) if rhov else Color(0.05, 0.10, 0.14, 0.94), Color(0.42, 0.96, 1.0) if rhov else Color(0.32, 0.78, 0.92), Color(0.55, 0.96, 1.0))
+	_text(rr.position + Vector2(0, 18), "[H] Heroes (%d/%d)" % [saved_n, Settings.MAX_HERO_SLOTS], 12, Color(0.65, 0.98, 1.0), HORIZONTAL_ALIGNMENT_CENTER, rr.size.x, true)
+	_text(rr.position + Vector2(0, 34), "Switch / Add Slot", 10, Color(0.84, 0.90, 0.94), HORIZONTAL_ALIGNMENT_CENTER, rr.size.x)
 	for i in Data.CLASS_ORDER.size():
 		var cid: String = Data.CLASS_ORDER[i]
 		var cls: Dictionary = Data.CLASSES[cid]
@@ -524,33 +537,33 @@ func _draw_title() -> void:
 		var bc: Color = cls["color"]
 		_bevel_panel(r, Color(0.07, 0.06, 0.08, 0.93) if not hov else Color(0.11, 0.09, 0.12, 0.97), bc.lightened(0.28) if hov else GOLD_DIM, GOLD_HI)
 		# Portrait framed in beveled bronze
-		var pr := Rect2(r.position + Vector2(12, 12), Vector2(82, 82))
+		var pr := Rect2(r.position + Vector2(10, 10), Vector2(66, 66))
 		var port: Texture2D = Art.portraits.get(cid, null)
 		if port != null:
 			draw_texture_rect(port, pr, false)
 		else:
 			draw_rect(pr, bc.darkened(0.3))
-		draw_rect(pr, GOLD_HI if hov else GOLD_DIM, false, 2.0)
+		draw_rect(pr, GOLD_HI if hov else GOLD_DIM, false, 1.8)
 		draw_rect(pr.grow(-2.0), Color(0, 0, 0, 0.65), false, 1.0)
-		# Hotkey badge on portrait corner
-		draw_rect(Rect2(pr.position, Vector2(22, 18)), Color(0.05, 0.04, 0.05, 0.9))
-		_text(pr.position + Vector2(0, 14), "%d" % (i + 1), 12, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, 22.0, true)
+		# Class number badge on portrait corner (1..12)
+		draw_rect(Rect2(pr.position, Vector2(22, 16)), Color(0.05, 0.04, 0.05, 0.92))
+		_text(pr.position + Vector2(0, 12), "%d" % (i + 1), 11, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, 22.0, true)
 		# Tier pill & class name
-		_tier_pill(r.position + Vector2(r.size.x - 80, 12), cls["tier"], 68.0, 20.0)
-		_text(r.position + Vector2(104, 54), cls["name"], 22, Color(0.98, 0.91, 0.75), HORIZONTAL_ALIGNMENT_LEFT, -1.0, false, true)
-		_text(r.position + Vector2(104, 74), cls["tag"], 12, Color(0.75, 0.74, 0.76))
-		# Description
-		draw_multiline_string(Art.font_ui, r.position + Vector2(14, 114), cls["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 28, 12, 3, Color(0.83, 0.81, 0.79))
+		_tier_pill(r.position + Vector2(r.size.x - 74, 10), cls["tier"], 64.0, 18.0)
+		_text(r.position + Vector2(84, 46), cls["name"], 19, Color(0.98, 0.91, 0.75), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 94, false, true)
+		_text(r.position + Vector2(84, 63), cls["tag"], 11, Color(0.75, 0.74, 0.76), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 94)
+		# Description (clean 2 lines)
+		draw_multiline_string(Art.font_ui, r.position + Vector2(10, 90), cls["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 20, 11, 2, Color(0.83, 0.81, 0.79))
 		# 2 Meta builds footer
 		var builds: Array = cls["builds"]
-		var by: float = r.position.y + r.size.y - 52.0
-		draw_line(Vector2(r.position.x + 12, by - 10), Vector2(r.end.x - 12, by - 10), Color(0.7, 0.58, 0.36, 0.28), 1.0)
+		var by: float = r.position.y + r.size.y - 36.0
+		draw_line(Vector2(r.position.x + 10, by - 9), Vector2(r.end.x - 10, by - 9), Color(0.7, 0.58, 0.36, 0.28), 1.0)
 		for bi in builds.size():
 			var bd: Dictionary = builds[bi]
 			var btc: Color = Data.TIER_COLORS.get(bd["tier"], Color.WHITE)
-			draw_circle(Vector2(r.position.x + 20, by + bi * 22 + 2), 3.6, btc)
-			_text(Vector2(r.position.x + 30, by + bi * 22 + 7), bd["name"], 13, Color(0.95, 0.92, 0.86), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
-			_text(Vector2(r.position.x, by + bi * 22 + 7), "[%s]" % bd["tier"], 12, btc, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 14, true)
+			draw_circle(Vector2(r.position.x + 18, by + bi * 18 + 2), 3.2, btc)
+			_text(Vector2(r.position.x + 28, by + bi * 18 + 6), bd["name"], 12, Color(0.95, 0.92, 0.86), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+			_text(Vector2(r.position.x, by + bi * 18 + 6), "[%s]" % bd["tier"], 11, btc, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 12, true)
 
 	draw_rect(Rect2(0, size.y - 38, size.x, 38), Color(0.03, 0.025, 0.035, 0.86))
 	draw_line(Vector2(0, size.y - 38), Vector2(size.x, size.y - 38), Color(0.55, 0.44, 0.28, 0.35), 1.0)

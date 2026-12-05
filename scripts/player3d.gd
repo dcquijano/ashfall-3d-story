@@ -125,6 +125,8 @@ func setup(g, id: String, b_idx: int = 0, app_override: Dictionary = {}, stats_o
 		"barbarian": "Worn Greataxe", "sorcerer": "Gnarled Staff", "rogue": "Hunting Bow",
 		"druid": "Totem Staff", "warlock": "Abyssal Focus", "paladin": "Crusader Flail",
 		"spiritborn": "Jungle Glaive", "necromancer": "Bone Scythe",
+		"monk": "Ironwood Bo Staff", "demon_hunter": "Twin Shadow Crossbows",
+		"blood_knight": "Sanguine Halberd", "ronin": "Forged Katana",
 	}
 	w["name"] = starter_names.get(id, "Worn Blade")
 	equipment["weapon"] = w

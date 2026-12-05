@@ -2,6 +2,8 @@ extends Node3D
 ## Ashfall 3D Game Controller: manages the 3D PBR world, isometric Camera3D,
 ## WorldEnvironment (ACES bloom + fog), 3-Act Story Campaign, combat, and UI.
 
+const RosterUIScript = preload("res://scripts/roster_ui.gd")
+
 var state: String = "splash" # splash | title | build_select | hero_create | playing | transition | dead
 var selected_cls: String = "sorcerer"
 var splash_t: float = 0.0
@@ -27,6 +29,8 @@ var waypoint_ui: WaypointUI
 var world_map_ui: WorldMapUI
 var stats_ui: StatsUI
 var skills_ui: SkillsUI
+var roster_ui: Control
+var pending_new_slot: int = -1
 var sky_mat: ProceduralSkyMaterial
 var sfx: Sfx
 
@@ -387,6 +391,10 @@ func _ready() -> void:
 	skills_ui.game = self
 	ui_layer.add_child(skills_ui)
 
+	roster_ui = RosterUIScript.new()
+	roster_ui.game = self
+	ui_layer.add_child(roster_ui)
+
 	Settings.apply_to_engine(self)
 	_start_title()
 	state = "splash"
@@ -434,7 +442,7 @@ func close_dialogue() -> void:
 
 
 func modal_open() -> bool:
-	return (inv != null and inv.visible) or (settings_ui != null and settings_ui.visible) or (shop != null and shop.visible) or (creator_ui != null and creator_ui.visible) or (waypoint_ui != null and waypoint_ui.visible) or (world_map_ui != null and world_map_ui.visible) or (stats_ui != null and stats_ui.visible) or (skills_ui != null and skills_ui.visible)
+	return (inv != null and inv.visible) or (settings_ui != null and settings_ui.visible) or (shop != null and shop.visible) or (creator_ui != null and creator_ui.visible) or (waypoint_ui != null and waypoint_ui.visible) or (world_map_ui != null and world_map_ui.visible) or (stats_ui != null and stats_ui.visible) or (skills_ui != null and skills_ui.visible) or (roster_ui != null and roster_ui.visible)
 
 
 func stop_player_move() -> void:
@@ -774,6 +782,9 @@ func _start_title() -> void:
 		stats_ui.visible = false
 	if skills_ui != null:
 		skills_ui.visible = false
+	if roster_ui != null:
+		roster_ui.visible = false
+	pending_new_slot = -1
 	dialogue.clear()
 	for e in enemies.duplicate():
 		if is_instance_valid(e):
@@ -819,6 +830,14 @@ func select_class(cls_id: String) -> void:
 
 
 func start_game(cls_id: String, build_idx: int = 0, app_override: Dictionary = {}, stats_override: Dictionary = {}) -> void:
+	# Assign a fresh open character slot automatically so creating a new hero NEVER overwrites existing characters!
+	if pending_new_slot >= 0:
+		Settings.select_slot(pending_new_slot)
+		pending_new_slot = -1
+	else:
+		var emp_slot: int = Settings.first_empty_slot()
+		if emp_slot >= 0:
+			Settings.select_slot(emp_slot)
 	if player != null:
 		player.queue_free()
 	for m in minions.duplicate():
@@ -845,8 +864,10 @@ func start_game(cls_id: String, build_idx: int = 0, app_override: Dictionary = {
 	sfx.play("click")
 
 
-func continue_saved_hero() -> void:
-	var sv: Dictionary = Settings.peek_save()
+func continue_saved_hero(slot_idx: int = -1) -> void:
+	if slot_idx >= 0:
+		Settings.select_slot(slot_idx)
+	var sv: Dictionary = Settings.peek_slot(Settings.active_slot) if slot_idx >= 0 else Settings.peek_save()
 	if sv.is_empty():
 		return
 	var cid: String = String(sv.get("cls_id", "sorcerer"))
@@ -864,7 +885,7 @@ func continue_saved_hero() -> void:
 	entities.add_child(player)
 	var chosen_diff: String = story_difficulty
 	var picked_override: bool = _user_picked_diff
-	Settings.load_hero_into(self, player)
+	Settings.load_hero_into(self, player, Settings.active_slot)
 	if picked_override and Data.DIFFICULTIES.has(chosen_diff):
 		story_difficulty = chosen_diff
 	_user_picked_diff = false
@@ -872,7 +893,7 @@ func continue_saved_hero() -> void:
 	hud.help_t = 20.0
 	build_floor(true)
 	var d_lbl: String = String(Data.get_difficulty(story_difficulty)["name"])
-	hud.log_msg("Welcome back, %s! (Lv %d %s · %s · %d Gold · %d Acts Cleared)" % [player.hero_name, player.level, player.cls["name"], d_lbl, player.gold, completed_acts.size()], Color(0.55, 0.95, 0.65))
+	hud.log_msg("Welcome back, %s! (Slot #%d · Lv %d %s · %s · %d/10 Acts)" % [player.hero_name, Settings.active_slot + 1, player.level, player.cls["name"], d_lbl, completed_acts.size()], Color(0.55, 0.95, 0.65))
 	sfx.play("levelup", -5.0)
 
 
@@ -1520,6 +1541,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and (event.keycode == KEY_ESCAPE or event.keycode == KEY_J):
 			skills_ui.close()
 		return
+	if roster_ui != null and roster_ui.visible:
+		if event is InputEventKey and event.pressed and (event.keycode == KEY_ESCAPE or event.keycode == KEY_H):
+			roster_ui.close()
+		return
 	if dialogue_active():
 		if (event is InputEventKey and event.pressed and (event.keycode == KEY_SPACE or event.keycode == KEY_ENTER or event.keycode == KEY_ESCAPE)) or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 			close_dialogue()
@@ -1539,6 +1564,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if Settings.has_save() and hud.title_continue_rect().has_point(event.position):
 				continue_saved_hero()
 				return
+			if hud.title_roster_rect().has_point(event.position):
+				roster_ui.open()
+				return
 			for di in Data.DIFFICULTY_ORDER.size():
 				if hud.title_diff_rect(di).has_point(event.position):
 					story_difficulty = String(Data.DIFFICULTY_ORDER[di])
@@ -1553,6 +1581,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.keycode == KEY_C and Settings.has_save():
 				continue_saved_hero()
 				return
+			if event.keycode == KEY_H or event.keycode == KEY_R:
+				roster_ui.open()
+				return
 			if event.keycode == KEY_LEFT or event.keycode == KEY_RIGHT:
 				var cur_i: int = Data.DIFFICULTY_ORDER.find(story_difficulty)
 				if cur_i < 0:
@@ -1562,7 +1593,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				_user_picked_diff = true
 				sfx.play("click")
 				return
-			var idx: int = event.keycode - KEY_1
+			var idx: int = -1
+			if event.keycode >= KEY_1 and event.keycode <= KEY_9:
+				idx = event.keycode - KEY_1
+			elif event.keycode == KEY_0:
+				idx = 9
+			elif event.keycode == KEY_MINUS:
+				idx = 10
+			elif event.keycode == KEY_EQUAL:
+				idx = 11
 			if idx >= 0 and idx < Data.CLASS_ORDER.size():
 				select_class(Data.CLASS_ORDER[idx])
 				return
@@ -1837,7 +1876,7 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	for _k in 1000:
 		var it_t: Dictionary = Items.generate(3, 0.0)
 		r_cnt[int(it_t["rarity"])] += 1
-	# Verify Additive Patch-Safe Save Schema v5 (Mounts, Pets, Crystals, Random Stats, Story, Level, Gold & Items ALL preserved!)
+	# Verify Additive Multi-Character Save Roster (10 Slots, Schema v7 — Creating Hero #2 & #3 NEVER overwrites Slot #1!)
 	player.level = 4
 	player.gold = 777
 	player.crystals = 3
@@ -1850,14 +1889,49 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	var pre_bag_n: int = player.bag.size()
 	Settings.save_hero(self)
 	Settings.save_settings()
+	# Create Hero #2 (Ronin on Nightmare) & Hero #3 (Blood Knight on Hell) in automatic new slots!
+	story_difficulty = "nightmare"
+	start_game("ronin", 0)
+	await get_tree().create_timer(0.18).timeout
+	close_dialogue()
+	player.level = 6
+	player.gold = 240
+	Settings.save_hero(self)
+	cam_zoom_mult = 0.58
+	cam_yaw = 0.30
+	await get_tree().create_timer(0.22).timeout
+	_shot(shots.path_join("hero_ronin_3d.png"))
+	story_difficulty = "hell"
+	start_game("blood_knight", 0)
+	await get_tree().create_timer(0.18).timeout
+	close_dialogue()
+	player.level = 5
+	player.gold = 185
+	Settings.save_hero(self)
+	await get_tree().create_timer(0.22).timeout
+	_shot(shots.path_join("hero_blood_knight_3d.png"))
+	reset_camera()
+	var roster_count_ok: bool = (Settings.saved_hero_count() == 3 and Data.CLASS_ORDER.size() == 12)
 	_start_title()
 	await get_tree().create_timer(0.25).timeout
 	_shot(shots.path_join("title_saved.png"))
-	# Verify Continue Saved Hero preserves ALL story, level, gold, crystals, mounts, pets, items, stats & skills without reset
-	continue_saved_hero()
+	roster_ui.open()
+	await get_tree().create_timer(0.22).timeout
+	_shot(shots.path_join("roster_10_slots.png"))
+	roster_ui.close()
+	# Verify switching back to Slot #1 (Torvald) preserves ALL stats/items without overwrite by Hero #2 & #3!
+	continue_saved_hero(0)
 	await get_tree().create_timer(0.25).timeout
 	close_dialogue()
-	var save_preserved: bool = (story_difficulty == "hard" and player.level == 4 and player.gold == 777 and player.crystals == 2 and player.crystal_rolls == 1 and not cry_res.is_empty() and player.equipped_mount == "frost_wolf" and player.equipped_pet == "mini_dragon" and shrines_done == 1 and completed_acts.has(1) and player.bag.size() == pre_bag_n)
+	var save_preserved: bool = (roster_count_ok and story_difficulty == "hard" and player.hero_name == "Torvald" and player.level == 4 and player.gold == 777 and player.crystals == 2 and player.crystal_rolls == 1 and not cry_res.is_empty() and player.equipped_mount == "frost_wolf" and player.equipped_pet == "mini_dragon" and shrines_done == 1 and completed_acts.has(1) and player.bag.size() == pre_bag_n)
+	# Verify switching to Slot #2 loads Ronin on Nightmare cleanly!
+	continue_saved_hero(1)
+	await get_tree().create_timer(0.18).timeout
+	close_dialogue()
+	var slot2_ok: bool = (player.cls_id == "ronin" and player.level == 6 and player.gold == 240 and story_difficulty == "nightmare")
+	continue_saved_hero(0)
+	await get_tree().create_timer(0.18).timeout
+	close_dialogue()
 	# Verify Mount Stables, Pet Menagerie & Arcane Crystal Shop screens!
 	shop.open_for("mounts")
 	await get_tree().create_timer(0.18).timeout
@@ -1947,7 +2021,7 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	_shot(shots.path_join("hero_realistic_blood.png"))
 	reset_camera()
 	var win_title: String = get_window().title if get_window() != null else ""
-	print("AUTOTEST_UI DONE cls=%s ver=%s title=%s save_preserved=%s diff_ok=%s diff_hps=%s auto_sk=%s q_vis=%s q_hide=%s q_revisit=%s rare7_val=%d low_sell=%s loot1000=%s" % [cls_id, Settings.game_version, win_title, str(save_preserved), str(diff_scaling_ok), str(diff_hps), str(auto_skills_ok), str(quest_vis_before), str(quest_hidden_after_boss), str(quest_stays_hidden_revisit), rare7_val, str(low_sell_ok), str(r_cnt)])
+	print("AUTOTEST_UI DONE cls=%s ver=%s classes=%d slots_used=%d save_preserved=%s slot2_ok=%s diff_ok=%s auto_sk=%s q_hide=%s rare7_val=%d" % [cls_id, Settings.game_version, Data.CLASS_ORDER.size(), Settings.saved_hero_count(), str(save_preserved), str(slot2_ok), str(diff_scaling_ok), str(auto_skills_ok), str(quest_hidden_after_boss), rare7_val])
 	Settings.cleanup_autotest_files()
 	get_tree().quit()
 

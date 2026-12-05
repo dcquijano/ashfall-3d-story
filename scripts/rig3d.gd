@@ -245,7 +245,7 @@ func build_hero(cls_id: String, appearance: Dictionary = {}) -> void:
 		trim_c = dye["trim"]
 
 	_accent = glow_c
-	var bare_arms: bool = (cls_id in ["barbarian", "spiritborn"]) and String(cost["id"]) in ["default", "wildheart", "frostborne"]
+	var bare_arms: bool = (cls_id in ["barbarian", "spiritborn", "monk"]) and String(cost["id"]) in ["default", "wildheart", "frostborne"]
 	_init_skeleton(col, skin, glow_c, h_scale, bool(body_def["slender"]), float(body_def["w"]), trim_c, cloak_c, true, bare_arms)
 
 	# Apply physical Muscle / Bulk proportions to torso, arms & legs
@@ -1173,6 +1173,66 @@ func _decorate_hero(cls_id: String, col: Color, glow: Color, include_class_helm:
 			_add_part(wrb, _box(Vector3(0.68, 0.22, 0.032)), m_steel, Vector3(0, 0.96, 0)) # keen honed cutting edge
 			_add_part(wrb, _cyl(0.010, 0.042, 0.24), m_steel, Vector3(0, 1.24, 0)) # top spear spike
 			weapon_tip.position = Vector3(0, -0.88, 0.78)
+		"monk":
+			# Golden monastic prayer-bead necklace draped across muscular bare chest!
+			for bi in 9:
+				var ba: float = lerpf(-0.95, 0.95, float(bi) / 8.0)
+				_add_part(torso, _sph(0.042), m_wood if bi % 2 == 0 else m_gold, Vector3(sin(ba) * 0.24, 0.44 - cos(ba) * 0.16, 0.175 + cos(ba) * 0.04))
+			if include_class_helm:
+				_add_part(head_pivot, _cyl(0.194, 0.196, 0.045), m_gold, Vector3(0, 0.30, -0.01))
+				_add_part(head_pivot, _sph(0.036), m_glow, Vector3(0, 0.31, 0.19), Vector3.ZERO, Vector3.ONE, false)
+			# Twin-tipped Dragon Quarterstaff + glowing chi hand wraps!
+			var wrm := _weapon_root(forearm_r, Vector3(0, -0.31, 0.05), Vector3(0.55, 0, 0))
+			_add_part(wrm, _cyl(0.028, 0.028, 2.02), m_wood, Vector3(0, 0.25, 0))
+			_add_part(wrm, _cyl(0.038, 0.038, 0.14), m_gold, Vector3(0, 1.18, 0))
+			_add_part(wrm, _cyl(0.038, 0.038, 0.14), m_gold, Vector3(0, -0.68, 0))
+			_add_part(wrm, _sph(0.075), m_glow, Vector3(0, 1.28, 0), Vector3.ZERO, Vector3.ONE, false)
+			_add_part(wrm, _sph(0.065), m_glow, Vector3(0, -0.78, 0), Vector3.ZERO, Vector3.ONE, false)
+			_add_part(forearm_l, _sph(0.095), m_glow, Vector3(0, -0.32, 0.06), Vector3.ZERO, Vector3.ONE, false)
+			weapon_tip.position = Vector3(0, -0.78, 0.88)
+		"demon_hunter":
+			var m_scarf_dh := _mat(Color(0.62, 0.08, 0.12), 0.05, 0.88, Color.BLACK, 0.0, "cloth")
+			_add_part(torso, _cyl(0.22, 0.26, 0.12), m_scarf_dh, Vector3(0, 0.57, 0.01), Vector3.ZERO, Vector3(1.05, 1.0, 0.86))
+			if include_class_helm:
+				_add_part(head_pivot, _sph(0.205), _mat(Color(0.10, 0.09, 0.12), 0.08, 0.86, Color.BLACK, 0.0, "cloth"), Vector3(0, 0.28, -0.04), Vector3.ZERO, Vector3(1.05, 0.88, 1.08))
+			# Twin hand-anchored Dark-Steel Hand-Crossbows with glowing ember bolts!
+			var m_cbow := _mat(Color(0.20, 0.19, 0.24), 0.86, 0.30, Color.BLACK, 0.0, "metal")
+			for arm_c in [forearm_r, forearm_l]:
+				var wrc := _weapon_root(arm_c, Vector3(0, -0.31, 0.06), Vector3(1.25, 0, 0))
+				_add_part(wrc, _box(Vector3(0.055, 0.42, 0.075)), m_cbow, Vector3(0, 0.16, 0))
+				_add_part(wrc, _box(Vector3(0.42, 0.048, 0.045)), m_steel, Vector3(0, 0.34, 0))
+				_add_part(wrc, _cyl(0.008, 0.016, 0.36), m_glow, Vector3(0, 0.38, 0.04), Vector3.ZERO, Vector3.ONE, false)
+			weapon_tip.position = Vector3(0, -0.58, 0.62)
+		"blood_knight":
+			if include_class_helm:
+				var m_bk := _mat(Color(0.22, 0.05, 0.08), 0.84, 0.28, Color.BLACK, 0.0, "metal")
+				_add_part(head_pivot, _sph(0.20), m_bk, Vector3(0, 0.28, -0.02), Vector3.ZERO, Vector3(1.02, 0.76, 1.06))
+				_add_part(head_pivot, _box(Vector3(0.032, 0.13, 0.038)), m_gold, Vector3(0, 0.23, 0.18))
+				for sd in [-1.0, 1.0]:
+					_add_part(head_pivot, _cyl(0.010, 0.038, 0.32), m_glow, Vector3(sd * 0.17, 0.39, 0), Vector3(-0.18, 0, -sd * 0.52))
+			# Towering Crimson Blood Halberd anchored cleanly to right hand!
+			var wrk := _weapon_root(forearm_r, Vector3(0, -0.31, 0.05), Vector3(0.68, 0, 0))
+			_add_part(wrk, _cyl(0.030, 0.034, 2.08), _mat(Color(0.18, 0.15, 0.18), 0.82, 0.32, Color.BLACK, 0.0, "metal"), Vector3(0, 0.56, 0))
+			_add_part(wrk, _sph(0.068), m_glow, Vector3(0, 1.38, 0), Vector3.ZERO, Vector3.ONE, false)
+			_add_part(wrk, _box(Vector3(0.42, 0.44, 0.048)), m_glow, Vector3(0.18, 1.44, 0))
+			_add_part(wrk, _box(Vector3(0.24, 0.14, 0.045)), m_steel, Vector3(-0.14, 1.48, 0))
+			_add_part(wrk, _cyl(0.008, 0.052, 0.48), m_steel, Vector3(0, 1.82, 0))
+			weapon_tip.position = Vector3(0, -0.92, 1.05)
+		"ronin":
+			if include_class_helm:
+				# Lacquered Samurai Kabuto helm + golden crescent Kuwagata crest!
+				var m_kab := _mat(Color(0.14, 0.14, 0.20), 0.78, 0.32, Color.BLACK, 0.0, "metal")
+				_add_part(head_pivot, _sph(0.20), m_kab, Vector3(0, 0.28, -0.02), Vector3.ZERO, Vector3(1.06, 0.72, 1.08))
+				_add_part(head_pivot, _cyl(0.22, 0.25, 0.07), m_kab, Vector3(0, 0.21, -0.04))
+				for sd in [-1.0, 1.0]:
+					_add_part(head_pivot, _box(Vector3(0.028, 0.24, 0.018)), m_gold, Vector3(sd * 0.10, 0.42, 0.14), Vector3(0.12, 0, -sd * 0.58))
+			# Gleaming Curved Odachi Katana with wrapped hilt, golden tsuba & azure spirit edge!
+			var wrr := _weapon_root(forearm_r, Vector3(0, -0.31, 0.05), Vector3(0.95, 0, 0))
+			_add_part(wrr, _cyl(0.022, 0.024, 0.38), _mat(Color(0.32, 0.08, 0.10), 0.08, 0.85, Color.BLACK, 0.0, "cloth"), Vector3(0, -0.06, 0))
+			_add_part(wrr, _cyl(0.085, 0.085, 0.022), m_gold, Vector3(0, 0.14, 0))
+			_add_part(wrr, _box(Vector3(0.028, 1.28, 0.068)), m_steel, Vector3(0, 0.78, 0.01), Vector3(-0.04, 0, 0))
+			_add_part(wrr, _box(Vector3(0.014, 1.24, 0.022)), m_glow, Vector3(0, 0.78, 0.048), Vector3(-0.04, 0, 0), Vector3.ONE, false)
+			weapon_tip.position = Vector3(0, -0.92, 0.86)
 
 
 func get_weapon_tip_pos() -> Vector3:

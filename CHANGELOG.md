@@ -5,6 +5,23 @@
 
 ---
 
+## v1.9.0 — 12 Playable Hero Classes & 10-Slot Multi-Character Save Roster (2026-12-05)
+### 4 Brand-New Playable Hero Classes (8 → 12 Total Heroes, 24 Meta Builds!)
+- **#9 Monk (`S-TIER`)** — *Chi | Martial Mystic*: Bare-arm muscular Shaolin warrior with golden prayer beads, Dragon Quarterstaff & glowing chi fists. Builds: **Seven-Sided Strike `[S]`** & **Wave of Light `[A]`** (7 new skills).
+- **#10 Demon Hunter (`S-TIER`)** — *Hatred | Crossbow Slayer*: Hooded obsidian slayer with scarlet scarf & twin hand-crossbows with glowing ember bolts. Builds: **Multishot Strafe `[S]`** & **Vengeance Rain `[A+]`** (7 new skills).
+- **#11 Blood Knight (`A+ TIER`)** — *Sanguine | Crimson Lancer*: Gothic vampire-slayer in spiked scarlet-obsidian plate wielding a towering Crimson Blood Halberd. Builds: **Crimson Halberd `[A+]`** & **Swarm of Bats `[A]`** (7 new skills).
+- **#12 Ronin (`A+ TIER`)** — *Focus | Shadow Blade*: Battle-hardened dark-fantasy samurai wearing lacquered lamellar armor, kabuto crest & gleaming azure-runed Odachi Katana. Builds: **Iaido Shadow Slash `[S]`** & **Tempest Katana `[A]`** (7 new skills).
+- Added **4 custom painted dark-fantasy class portraits** (`monk.png`, `demon_hunter.png`, `blood_knight.png`, `ronin.png`) and upgraded the Title Screen to a clean **4×3 12-Hero Roster Grid** (`[1]`–`[9]`, `[0]`, `[-]`, `[=]`).
+
+### Multi-Character Save Roster (Up to 10 Saved Characters!)
+- Added a full **10-Slot Hero Character Roster (`[H] Heroes · N/10`)** right on the Title Screen:
+  - Create and play **up to 10 independent saved characters** without EVER overwriting existing heroes!
+  - Existing heroes (e.g., your legacy `savegame.json` hero) automatically migrate safely into **Slot #1** on first launch (`Save Schema v7`).
+  - Creating a new hero automatically claims the next open slot (`#2..#10`), or you can pick any empty slot inside the Roster modal.
+  - Switch seamlessly between any of your 10 saved characters (each preserving its own Class, Appearance, Costume, Level, Gold, Crystals, Mounts, Pets, Story Difficulty, Equipment, Bag & 10-Act Progress), or safely delete unwanted slots with 2-click confirmation.
+
+---
+
 ## v1.8.0 — 5 Story Difficulties, Auto Random Skills, Completed Quest Hide & Boss DONE Badges, Hard Gold Economy (2026-12-05)
 ### 5 Story Difficulty Tiers Before Hero Selection (Mobs & Bosses Scale!)
 - Added a **5-Tier Story Difficulty Selector** right on the **Title Screen BEFORE choosing your Hero**:

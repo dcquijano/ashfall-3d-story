@@ -36,6 +36,15 @@ const SKILL_ICON_MAP: Dictionary = {
 	"jaguar_rush": "sk_bear_claw", "vortex_strike": "sk_feathers",
 	"blight_storm": "sk_apocalypse", "blood_wave": "sk_scythe_blood",
 	"hammer_ancients": "sk_boulder", "iron_maelstrom": "sk_axe",
+	# 28 New Hero Class Skills (Monk, Demon Hunter, Blood Knight, Ronin)
+	"crippling_wave": "sk_holy_lance", "seven_sided": "sk_storm", "wave_of_light": "sk_apocalypse", "dashing_strike": "ui_dodge",
+	"cyclone_strike": "sk_frost_nova", "mantra_light": "sk_shield", "sweeping_wind": "sk_lightning_orb",
+	"hungering_bolt": "sk_arrows", "multishot": "sk_arrows", "cluster_arrow": "sk_fireball", "vault_dash": "ui_dodge",
+	"rain_vengeance": "sk_apocalypse", "vengeance_mode": "sk_abyss_claw", "strafe_storm": "sk_daggers",
+	"shadow_edge": "sk_scythe_blood", "skewer_lance": "sk_holy_lance", "whirling_strike": "sk_axe", "siphon_blood": "sk_scythe_blood",
+	"blood_tendrils": "sk_abyss_claw", "swarm_of_bats": "sk_demon_summon", "transfusion": "sk_shield",
+	"katana_draw": "sk_daggers", "moonlight_slash": "sk_frost_nova", "flash_step": "sk_teleport", "blade_focus": "ui_dodge",
+	"dragon_fang": "sk_storm", "blossom_storm": "sk_apocalypse", "phantom_blades": "sk_holy_lance",
 }
 
 

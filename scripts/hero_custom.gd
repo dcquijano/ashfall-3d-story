@@ -130,6 +130,10 @@ const NAME_POOLS: Dictionary = {
 	"spiritborn": ["Koa", "Zahara", "Talon", "Nyxia", "Riku", "Soren"],
 	"necromancer": ["Draven", "Morwen", "Voss", "Orlok", "Selene", "Thanatos"],
 	"barbarian": ["Thane", "Ragnar", "Brynja", "Kael", "Ulric", "Grom"],
+	"monk": ["Shen", "Kharazim", "Tenzin", "Meilin", "Bodhi", "Jiro"],
+	"demon_hunter": ["Valla", "Vane", "Sylas", "Kira", "Dante", "Nadia"],
+	"blood_knight": ["Alucard", "Sorin", "Carmilla", "Vladis", "Lucian", "Riven"],
+	"ronin": ["Kenshin", "Musashi", "Akira", "Tomoe", "Raiden", "Hattori"],
 }
 
 const STARTING_STAT_POINTS: int = 10
@@ -212,8 +216,8 @@ static func presets_for(cls_id: String) -> Array:
 
 static func default_for(cls_id: String) -> Dictionary:
 	var pool: Array = presets_for(cls_id)
-	var body_def: int = 2 if cls_id in ["barbarian", "paladin", "druid"] else (0 if cls_id in ["rogue", "sorcerer", "necromancer"] else 1)
-	var mus_def: int = 2 if cls_id in ["barbarian", "druid", "paladin"] else 1
+	var body_def: int = 2 if cls_id in ["barbarian", "paladin", "druid", "blood_knight"] else (0 if cls_id in ["rogue", "sorcerer", "necromancer", "demon_hunter"] else 1)
+	var mus_def: int = 2 if cls_id in ["barbarian", "druid", "paladin", "monk", "blood_knight"] else 1
 	return {
 		"hero_name": pool[0],
 		"body_type": body_def,

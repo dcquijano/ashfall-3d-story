@@ -1,6 +1,6 @@
 # ASHFALL — 3D Dark-Fantasy Story ARPG (Godot 4)
 
-A Diablo 4-inspired **3D Action RPG** built in **Godot 4.7+**, featuring articulated 3D combat animations, a 3-Act Story Campaign, a 7-NPC Sanctuary Town with 3D medieval houses & Mayor Aldric, all 8 Season 16 Classes / 16 Meta Builds, strict 1% Legendary randomized loot, and hardware-adaptive graphics settings for NVIDIA RTX, GTX, and Dell/Intel laptops.
+A Diablo 4-inspired **3D Action RPG** built in **Godot 4.7+**, featuring articulated 3D combat animations, a **10-Act / 10-Realm Story Campaign** with **5 Story Difficulties** (*Easy, Normal, Hard, Hell, Nightmare*), an **8-NPC Walled Sanctuary Town** with realistic medieval houses, **12 Playable Hero Classes / 24 Meta Builds**, a **10-Slot Multi-Character Save Roster**, rideable 3D Mounts, 3D Companion Pets, Arcane Crystals, strict 1.0% Legendary loot, and hardware-adaptive graphics settings for NVIDIA RTX, GTX, and Dell/Intel laptops.
 
 ## Quick Start
 Double-click **`Ashfall.exe`** (native Windows launcher with official Ashfall 3D Shield Logo — no `.bat` console window), or open this folder in **Godot 4.4+** and press `F5`.
@@ -32,15 +32,19 @@ Each Act opens in a 3D Sanctuary Town Square framed by 7 custom 3D medieval buil
 6. **Quartermaster Torin** (*Fortified Guardhouse*) — Claim Slayer Kill Bounties, hire 3D Sanctuary Sellsword Companions, Garrison Armor & War Logs.
 7. **Sister Isolde** (*Abbey Chapel*) — Free 100% Life & Resource Restore, Blessing of the Light (`+35%` XP & Regen) & Cathedral Lore.
 
-## Season 16 Classes & Meta Builds
-- **Sorcerer `[S-TIER]`** (Mana): *Ball Lightning `[S]`* | *Inferno Fireball `[A]`*
-- **Rogue `[S-TIER]`** (Energy): *Dance of Knives `[S]`* | *Heartseeker Volley `[A]`*
-- **Druid `[S-TIER]`** (Spirit): *Trample Earth `[S]`* | *Lightning Storm `[A]`*
-- **Warlock `[A+ TIER]`** (Wrath): *Dread Claws `[S]`* | *Abyssal Colossus `[A]`*
-- **Paladin `[A-TIER]`** (Faith): *Shield of Retribution `[A]`* | *Divine Lance Zealot `[A]`*
-- **Spiritborn `[A-TIER]`** (Vigor): *Quill Volley `[A]`* | *Pestilent Payback `[B+]`*
-- **Necromancer `[B+ TIER]`** (Essence): *Corpse Zoo `[A]`* | *Bone Spear `[B+]`*
-- **Barbarian `[B+ TIER]`** (Fury): *Leapquake `[A]`* | *Whirlwind `[B+]`*
+## 12 Playable Hero Classes & 24 Meta Builds (Up to 10 Saved Characters!)
+- **1. Sorcerer `[S-TIER]`** (Mana): *Ball Lightning `[S]`* | *Inferno Fireball `[A]`*
+- **2. Rogue `[S-TIER]`** (Energy): *Dance of Knives `[S]`* | *Heartseeker Volley `[A]`*
+- **3. Druid `[S-TIER]`** (Spirit): *Trample Earth `[S]`* | *Lightning Storm `[A]`*
+- **4. Warlock `[A+ TIER]`** (Wrath): *Dread Claws `[S]`* | *Abyssal Colossus `[A]`*
+- **5. Paladin `[A-TIER]`** (Faith): *Shield of Retribution `[A]`* | *Divine Lance Zealot `[A]`*
+- **6. Spiritborn `[A-TIER]`** (Vigor): *Quill Volley `[A]`* | *Pestilent Payback `[B+]`*
+- **7. Necromancer `[B+ TIER]`** (Essence): *Corpse Zoo `[A]`* | *Bone Spear `[B+]`*
+- **8. Barbarian `[B+ TIER]`** (Fury): *Leapquake `[A]`* | *Whirlwind `[B+]`*
+- **9. Monk `[S-TIER]`** (Chi): *Seven-Sided Strike `[S]`* | *Wave of Light `[A]`*
+- **10. Demon Hunter `[S-TIER]`** (Hatred): *Multishot Strafe `[S]`* | *Vengeance Rain `[A+]`*
+- **11. Blood Knight `[A+ TIER]`** (Sanguine): *Crimson Halberd `[A+]`* | *Swarm of Bats `[A]`*
+- **12. Ronin `[A+ TIER]`** (Focus): *Iaido Shadow Slash `[S]`* | *Tempest Katana `[A]`*
 
 ## Key Features
 - **Full 3D PBR World & Articulated Rigs**: Normal-mapped stone floors/walls, dynamic lighting/shadows, procedural flame shader, 3D arcing blood spray & wet splatters, 3D slashes, lightning bolts, and ground auras.

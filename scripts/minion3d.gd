@@ -67,6 +67,7 @@ func die() -> void:
 
 
 func _process(delta: float) -> void:
+	delta = minf(delta, 0.05)
 	if dead or game.state != "playing":
 		return
 	var p = game.player
@@ -136,7 +137,7 @@ func _find_target(p):
 	var best = null
 	var bd: float = 14.5
 	for e in game.enemies:
-		if e.dead or e.is_prop:
+		if not is_instance_valid(e) or e.dead or e.is_prop:
 			continue
 		if _dist(e.position, p.position) > 15.5:
 			continue

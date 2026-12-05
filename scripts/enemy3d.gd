@@ -311,6 +311,7 @@ func _pick_unit(p):
 
 
 func _process(delta: float) -> void:
+	delta = minf(delta, 0.05)
 	if dead:
 		return
 	if is_prop:

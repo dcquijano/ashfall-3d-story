@@ -38,6 +38,7 @@ class Hazard3D extends Node3D:
 		outer_m.mesh = tr
 		outer_m.scale = Vector3(1.0, 0.2, 1.0)
 		outer_m.material_override = mat_o
+		outer_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(outer_m)
 
 		var mat_f := StandardMaterial3D.new()
@@ -56,6 +57,7 @@ class Hazard3D extends Node3D:
 		fill_m.mesh = cy
 		fill_m.scale = Vector3(0.05, 1.0, 0.05)
 		fill_m.material_override = mat_f
+		fill_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(fill_m)
 
 	func _process(delta: float) -> void:
@@ -113,6 +115,7 @@ class Pickup3D extends Node3D:
 				mi.mesh = cy
 				mi.position.y = 0.12
 				mi.material_override = m
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				body.add_child(mi)
 			"potion":
 				var m := StandardMaterial3D.new()
@@ -127,6 +130,7 @@ class Pickup3D extends Node3D:
 				mi.mesh = sp
 				mi.position.y = 0.26
 				mi.material_override = m
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				body.add_child(mi)
 			"item":
 				var r: int = int(item["rarity"])
@@ -144,6 +148,7 @@ class Pickup3D extends Node3D:
 				box.mesh = bm
 				box.position.y = 0.36
 				box.material_override = m
+				box.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				body.add_child(box)
 				# Dramatic vertical Diablo loot light beam!
 				if r >= 1:
@@ -164,12 +169,13 @@ class Pickup3D extends Node3D:
 					bmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 					bmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 					beam.material_override = bmat
+					beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					add_child(beam)
-				if r >= 2:
+				if r >= 3:
 					var l := OmniLight3D.new()
 					l.light_color = c
-					l.light_energy = 2.5 if r == 3 else 1.4
-					l.omni_range = 6.0
+					l.light_energy = 2.5
+					l.omni_range = 6.5
 					l.position.y = 1.0
 					add_child(l)
 
@@ -217,10 +223,12 @@ class Pickup3D extends Node3D:
 					p.gold += v
 					game.sfx.play("coin", -6.0)
 					game.float_text(position + Vector3(0, 1.0, 0), "+%d gold (salvaged)" % v, Color(0.8, 0.8, 0.8), 14)
+					game.item_pickups.erase(self)
 					queue_free()
 				elif p.add_item(item):
 					game.sfx.play("pickup")
 					game.hud.log_msg("Picked up: %s" % item["name"], Items.RARITY_COLORS[item["rarity"]])
+					game.item_pickups.erase(self)
 					queue_free()
 				elif full_msg_t <= 0.0:
 					full_msg_t = 2.0

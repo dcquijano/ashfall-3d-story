@@ -30,6 +30,9 @@ var bag: Array = []
 var stats: Dictionary = {}
 var custom_stats: Dictionary = {}
 var stat_points: int = HeroCustom.STARTING_STAT_POINTS
+var skill_points: int = 3
+var skill_ranks: Dictionary = {}
+var _cast_rank_mult: float = 1.0
 var max_hp: float = 100.0
 var max_res: float = 100.0
 
@@ -71,6 +74,7 @@ var stuck_t: float = 0.0
 var msg_cd: float = 0.0
 var step_dist: float = 0.0
 var _thorns_guard: bool = false
+var _last_reveal_tile: Vector2i = Vector2i(-999, -999)
 
 var rig: Rig3D
 var light: OmniLight3D
@@ -87,6 +91,10 @@ func setup(g, id: String, b_idx: int = 0, app_override: Dictionary = {}, stats_o
 	hero_name = appearance["hero_name"]
 	custom_stats = HeroCustom.sanitize_stats(stats_override)
 	stat_points = maxi(0, HeroCustom.STARTING_STAT_POINTS - HeroCustom.total_spent(custom_stats))
+	skill_points = 3
+	skill_ranks = {}
+	for sid_p in Data.CLASS_SKILL_POOLS.get(id, []):
+		skill_ranks[sid_p] = 1
 	level = 1
 	xp = 0.0
 	xp_next = 60.0
@@ -130,7 +138,7 @@ func apply_build(idx: int, notify: bool = true) -> void:
 	var builds: Array = cls["builds"]
 	build_idx = posmod(idx, builds.size())
 	build = builds[build_idx]
-	skill_ids = build["skills"]
+	skill_ids = (build["skills"] as Array).duplicate()
 	for i in 4:
 		cds[i] = 0.0
 	buffs.clear()
@@ -204,6 +212,64 @@ func apply_stat_preset(idx: int) -> void:
 
 func gold_xp_mult() -> float:
 	return 1.0 + _cs("fort") * 0.02
+
+
+func skill_rank(sid: String) -> int:
+	return clampi(int(skill_ranks.get(sid, 1)), 1, 5)
+
+
+func skill_dmg_mult(sid: String) -> float:
+	return 1.0 + float(skill_rank(sid) - 1) * 0.18
+
+
+func skill_cd_mult(sid: String) -> float:
+	return 1.0 - float(skill_rank(sid) - 1) * 0.05
+
+
+func skill_cost_mult(sid: String) -> float:
+	return 1.0 - float(skill_rank(sid) - 1) * 0.05
+
+
+func upgrade_skill(sid: String) -> bool:
+	if skill_points <= 0 or not Data.SKILLS.has(sid):
+		return false
+	var r: int = skill_rank(sid)
+	if r >= 5:
+		return false
+	skill_ranks[sid] = r + 1
+	skill_points -= 1
+	return true
+
+
+func downgrade_skill(sid: String) -> bool:
+	var r: int = skill_rank(sid)
+	if r <= 1:
+		return false
+	skill_ranks[sid] = r - 1
+	skill_points += 1
+	return true
+
+
+func respec_skills() -> void:
+	for k in skill_ranks.keys():
+		var r: int = clampi(int(skill_ranks[k]), 1, 5)
+		if r > 1:
+			skill_points += (r - 1)
+			skill_ranks[k] = 1
+
+
+func assign_skill(slot_idx: int, sid: String) -> bool:
+	if slot_idx < 0 or slot_idx >= 4 or not Data.SKILLS.has(sid):
+		return false
+	var existing: int = skill_ids.find(sid)
+	if existing == slot_idx:
+		return true
+	if existing >= 0:
+		skill_ids[existing] = skill_ids[slot_idx]
+		cds[existing] = 0.0
+	skill_ids[slot_idx] = sid
+	cds[slot_idx] = 0.0
+	return true
 
 
 func life_on_kill_total() -> float:
@@ -335,7 +401,7 @@ func roll(mult: float) -> Array:
 	var wmin: float = float(stats["wmin"]) if float(stats["wmin"]) > 0.0 else float(cls["dmin"])
 	var wmax: float = float(stats["wmax"]) if float(stats["wmax"]) > 0.0 else float(cls["dmax"])
 	var base: float = randf_range(wmin, wmax) + level * 1.45
-	var d: float = base * mult * dmg_mult()
+	var d: float = base * mult * dmg_mult() * _cast_rank_mult
 	var is_crit: bool = randf() * 100.0 < crit_chance()
 	if is_crit:
 		d *= crit_mult()
@@ -416,20 +482,29 @@ func _dist(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
+func reset_reveal_cache() -> void:
+	_last_reveal_tile = Vector2i(-999, -999)
+
+
 func _process(delta: float) -> void:
+	delta = minf(delta, 0.05)
 	if dead or game.state != "playing":
 		if rig != null:
 			rig.animate(delta, "idle")
 		return
 	_tick(delta)
-	if not game.dialogue_active():
+	if not game.dialogue_active() and not game.modal_open():
 		_orders(delta)
 		_move(delta)
 	else:
+		lmb = false
 		moving = false
 	_sync_buff_aura()
 	_animate_rig(delta)
-	game.dungeon.reveal(position, 6)
+	var cur_tile: Vector2i = game.dungeon.world_to_cell(position)
+	if cur_tile != _last_reveal_tile:
+		_last_reveal_tile = cur_tile
+		game.dungeon.reveal(position, 6)
 
 
 func _sync_buff_aura() -> void:
@@ -708,7 +783,7 @@ func _use(slot: int, aim: Vector3) -> bool:
 	var sk: Dictionary = Data.SKILLS[id]
 	if cds[slot] > 0.0:
 		return false
-	var cost: float = float(sk.get("cost", 0.0))
+	var cost: float = float(sk.get("cost", 0.0)) * skill_cost_mult(id)
 	if res < cost:
 		if msg_cd <= 0.0:
 			msg_cd = 1.0
@@ -720,11 +795,12 @@ func _use(slot: int, aim: Vector3) -> bool:
 	if sk["type"] != "aura":
 		path.clear()
 	res -= cost
-	var cd: float = float(sk["cd"]) * cd_mult()
+	var cd: float = float(sk["cd"]) * cd_mult() * skill_cd_mult(id)
 	cds[slot] = cd
 	cd_max[slot] = maxf(cd, 0.01)
 	act_total = float(sk["time"]) / aspd_mult()
 	act_t = act_total
+	_cast_rank_mult = skill_dmg_mult(id)
 	match sk["type"]:
 		"melee":
 			act_mode = "melee"
@@ -762,6 +838,7 @@ func _use(slot: int, aim: Vector3) -> bool:
 		"corpse_boom":
 			act_mode = "cast_nova"
 			_do_corpse_boom(sk, aim)
+	_cast_rank_mult = 1.0
 	return true
 
 
@@ -899,6 +976,10 @@ func _do_storm(sk: Dictionary, aim: Vector3) -> void:
 		for e in game.enemies_in_radius(pt, 2.4):
 			var r: Array = roll(float(sk["mult"]))
 			game.hit_enemy(e, r[0], r[1], pt, 4.0)
+			if float(sk.get("burn_dps", 0.0)) > 0.0:
+				e.apply_dot("burn", float(sk["burn_dps"]) * dmg_mult() * _cast_rank_mult, 4.0)
+			if float(sk.get("poison_dps", 0.0)) > 0.0:
+				e.apply_dot("poison", float(sk["poison_dps"]) * dmg_mult() * _cast_rank_mult, 4.0)
 
 
 func _do_summon(sk: Dictionary) -> void:
@@ -1139,6 +1220,7 @@ func add_xp(amount: float) -> void:
 		xp -= xp_next
 		level += 1
 		stat_points += HeroCustom.LEVEL_STAT_POINTS
+		skill_points += 1
 		xp_next = 60.0 * pow(level, 1.4)
 		recalc()
 		hp = max_hp
@@ -1147,7 +1229,7 @@ func add_xp(amount: float) -> void:
 		game.vfx.ring(position, 0.4, 6.2, 0.8, Color(1.0, 0.88, 0.35))
 		game.vfx.burst(position, Color(1.0, 0.9, 0.4), 24, 9.0, 1.1, 0.85)
 		game.float_text(position + Vector3(0, 2.8, 0), "LEVEL %d!" % level, Color(1.0, 0.9, 0.4), 30)
-		game.hud.show_banner("Level %d" % level, "+%d Custom Stat Points!  Press [U] to customize" % HeroCustom.LEVEL_STAT_POINTS)
+		game.hud.show_banner("Level %d" % level, "+%d Stat Pts [U]  ·  +1 Skill Pt [J]" % HeroCustom.LEVEL_STAT_POINTS)
 		game.save_all(false)
 
 

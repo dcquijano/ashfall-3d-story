@@ -23,6 +23,8 @@ var _disc_mesh: CylinderMesh
 var _torus_mesh: TorusMesh
 var _blood_mats: Dictionary = {}
 var _add_mats: Dictionary = {}
+var _char_mat: StandardMaterial3D
+var _dust_mat: StandardMaterial3D
 
 
 class Aura3D extends Node3D:
@@ -122,6 +124,14 @@ func _ready() -> void:
 	_torus_mesh.outer_radius = 1.0
 	_torus_mesh.rings = 32
 	_torus_mesh.ring_segments = 6
+	_char_mat = StandardMaterial3D.new()
+	_char_mat.albedo_color = Color(0.03, 0.025, 0.025, 0.85)
+	_char_mat.roughness = 0.95
+	_char_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_dust_mat = StandardMaterial3D.new()
+	_dust_mat.albedo_color = Color(0.52, 0.48, 0.44, 0.35)
+	_dust_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_dust_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
 
 func clear_all() -> void:
@@ -137,9 +147,17 @@ func clear_all() -> void:
 
 
 func _add_mat(col: Color, emit_e: float = 3.0) -> StandardMaterial3D:
+	# Shared cached material ONLY for non-mutating VFX (sparks, scorch embers)
 	var key: String = "%d_%d_%d_%d" % [int(col.r * 16), int(col.g * 16), int(col.b * 16), int(emit_e * 4)]
 	if _add_mats.has(key):
 		return _add_mats[key]
+	var m := _unique_add_mat(col, emit_e)
+	_add_mats[key] = m
+	return m
+
+
+func _unique_add_mat(col: Color, emit_e: float = 3.0) -> StandardMaterial3D:
+	# Per-instance material for fading VFX (rings, slashes, bolts, move pings) so fading never corrupts shared cache!
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
 	m.emission_enabled = true
@@ -149,7 +167,6 @@ func _add_mat(col: Color, emit_e: float = 3.0) -> StandardMaterial3D:
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_add_mats[key] = m
 	return m
 
 
@@ -168,7 +185,8 @@ func _wet_blood_mat(col: Color) -> StandardMaterial3D:
 
 
 func flash_light(pos: Vector3, col: Color, range_m: float = 10.0, energy: float = 4.0, dur: float = 0.28) -> void:
-	if flashes.size() > 14:
+	# Cap simultaneous dynamic flashes to stay well within OpenGL 3.3's 8-light-per-object limit
+	if flashes.size() >= 3:
 		return
 	var l := OmniLight3D.new()
 	l.light_color = col
@@ -182,7 +200,7 @@ func flash_light(pos: Vector3, col: Color, range_m: float = 10.0, energy: float 
 func blood_spray(pos: Vector3, dir: Vector3, n: int = 12, spd: float = 7.0, col: Color = Color(0.42, 0.018, 0.022, 0.94), splat_chance: float = 0.32) -> void:
 	var bm: float = Settings.blood_mult()
 	var count: int = maxi(2, int(roundf(float(n) * bm)))
-	if drops.size() > int(160.0 * bm) + 20:
+	if drops.size() > int(90.0 * bm) + 16:
 		return
 	var mat: StandardMaterial3D = _wet_blood_mat(col)
 	var base_a: float = atan2(dir.z, dir.x) if Vector2(dir.x, dir.z).length_squared() > 0.001 else randf() * TAU
@@ -192,6 +210,7 @@ func blood_spray(pos: Vector3, dir: Vector3, n: int = 12, spd: float = 7.0, col:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _drop_mesh
 		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = pos + Vector3(randf_range(-0.2, 0.2), randf_range(0.5, 1.35), randf_range(-0.2, 0.2))
 		mi.scale = Vector3.ONE * randf_range(0.65, 1.45)
 		add_child(mi)
@@ -213,6 +232,7 @@ func add_blood_pool(pos: Vector3, dir: Vector3, sc: float = 1.0, col: Color = Co
 		var mi := MeshInstance3D.new()
 		mi.mesh = _disc_mesh
 		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var r: float = (randf_range(0.65, 1.15) if i == 0 else randf_range(0.18, 0.52)) * sc
 		var dist: float = 0.0 if i == 0 else randf_range(0.35, 1.45) * sc
 		var da: float = ang + randf_range(-0.65, 0.65)
@@ -228,18 +248,16 @@ func add_blood_pool(pos: Vector3, dir: Vector3, sc: float = 1.0, col: Color = Co
 func add_scorch(pos: Vector3, radius: float, ember_col: Color = Color(1.0, 0.4, 0.1)) -> void:
 	var root := Node3D.new()
 	root.position = Vector3(pos.x, 0.02, pos.z)
-	var m_char := StandardMaterial3D.new()
-	m_char.albedo_color = Color(0.03, 0.025, 0.025, 0.85)
-	m_char.roughness = 0.95
-	m_char.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var disc := MeshInstance3D.new()
 	disc.mesh = _disc_mesh
-	disc.material_override = m_char
+	disc.material_override = _char_mat
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	disc.scale = Vector3(radius * 1.4, 1.0, radius * 1.4)
 	root.add_child(disc)
 	var ring_m := MeshInstance3D.new()
 	ring_m.mesh = _torus_mesh
 	ring_m.material_override = _add_mat(ember_col, 2.2)
+	ring_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ring_m.scale = Vector3(radius * 0.52, 0.15, radius * 0.52)
 	ring_m.position.y = 0.02
 	root.add_child(ring_m)
@@ -291,7 +309,7 @@ func consume_corpses_near(pos: Vector3, max_d: float, count: int) -> Array:
 
 
 func burst(pos: Vector3, col: Color, n: int = 12, spd: float = 6.0, sz: float = 1.0, life: float = 0.45) -> void:
-	if sparks.size() > 220:
+	if sparks.size() > 120:
 		return
 	var mat := _add_mat(col, 3.2)
 	for _i in n:
@@ -300,6 +318,7 @@ func burst(pos: Vector3, col: Color, n: int = 12, spd: float = 6.0, sz: float = 
 		var mi := MeshInstance3D.new()
 		mi.mesh = _sph_mesh
 		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = pos + Vector3(0, 0.9, 0)
 		mi.scale = Vector3.ONE * sz * randf_range(0.5, 1.2)
 		add_child(mi)
@@ -307,17 +326,14 @@ func burst(pos: Vector3, col: Color, n: int = 12, spd: float = 6.0, sz: float = 
 
 
 func dust(pos: Vector3, n: int = 3) -> void:
-	if sparks.size() > 220:
+	if sparks.size() > 120:
 		return
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.52, 0.48, 0.44, 0.35)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	for _i in n:
 		var a: float = randf() * TAU
 		var mi := MeshInstance3D.new()
 		mi.mesh = _sph_mesh
-		mi.material_override = m
+		mi.material_override = _dust_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.position = pos + Vector3(randf_range(-0.2, 0.2), 0.12, randf_range(-0.2, 0.2))
 		mi.scale = Vector3.ONE * randf_range(0.8, 1.5)
 		add_child(mi)
@@ -327,8 +343,9 @@ func dust(pos: Vector3, n: int = 3) -> void:
 func ring(pos: Vector3, r0: float, r1: float, dur: float, col: Color) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _torus_mesh
-	var mat := _add_mat(col, 3.4)
+	var mat := _unique_add_mat(col, 3.4)
 	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = Vector3(pos.x, 0.14, pos.z)
 	mi.scale = Vector3(r0, 0.35, r0)
 	add_child(mi)
@@ -339,8 +356,9 @@ func ring(pos: Vector3, r0: float, r1: float, dur: float, col: Color) -> void:
 func move_ping(pos: Vector3) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _torus_mesh
-	var mat := _add_mat(Color(0.98, 0.82, 0.38), 2.6)
+	var mat := _unique_add_mat(Color(0.98, 0.82, 0.38), 2.6)
 	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = Vector3(pos.x, 0.06, pos.z)
 	mi.scale = Vector3(0.75, 0.2, 0.75)
 	add_child(mi)
@@ -373,8 +391,9 @@ func slash(pos: Vector3, yaw: float, arc: float, radius: float, dur: float, col:
 		st.add_vertex(i0)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	var mat := _add_mat(col, 3.8)
+	var mat := _unique_add_mat(col, 3.8)
 	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = Vector3(pos.x, 1.05, pos.z)
 	mi.rotation.y = yaw
 	add_child(mi)
@@ -384,7 +403,7 @@ func slash(pos: Vector3, yaw: float, arc: float, radius: float, dur: float, col:
 
 func bolt(a: Vector3, b: Vector3, col: Color, dur: float = 0.2) -> void:
 	var root := Node3D.new()
-	var mat := _add_mat(col, 4.4)
+	var mat := _unique_add_mat(col, 4.4)
 	var segs: int = maxi(4, int(a.distance_to(b) * 1.4))
 	var prev: Vector3 = a
 	for i in range(1, segs + 1):
@@ -405,6 +424,7 @@ func _add_beam_seg(parent: Node3D, a: Vector3, b: Vector3, mat: Material, rad: f
 	var mi := MeshInstance3D.new()
 	mi.mesh = _cyl_mesh
 	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.position = (a + b) * 0.5
 	var up: Vector3 = (b - a).normalized()
 	var ref: Vector3 = Vector3.RIGHT if absf(up.y) > 0.95 else Vector3.UP
@@ -415,6 +435,7 @@ func _add_beam_seg(parent: Node3D, a: Vector3, b: Vector3, mat: Material, rad: f
 
 
 func _process(delta: float) -> void:
+	delta = minf(delta, 0.05)
 	# 3D blood droplets arcing with gravity & splattering on the stone floor!
 	for i in range(drops.size() - 1, -1, -1):
 		var d: Dictionary = drops[i]
@@ -424,7 +445,8 @@ func _process(delta: float) -> void:
 		d["v"] = v
 		n.position += v * delta
 		if v.length_squared() > 0.1:
-			n.look_at(n.position + v, Vector3.UP)
+			var up_v := Vector3.FORWARD if absf(v.normalized().y) > 0.94 else Vector3.UP
+			n.look_at(n.position + v, up_v)
 			n.rotate_object_local(Vector3.RIGHT, PI * 0.5)
 		if n.position.y <= 0.03:
 			if d["splat"]:

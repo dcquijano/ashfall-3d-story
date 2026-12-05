@@ -29,6 +29,32 @@ var orbit_cds: Dictionary = {}
 var trail_t: float = 0.0
 var mesh_node: MeshInstance3D
 
+static var _mesh_cache: Dictionary = {}
+
+static func _get_mesh(k: String) -> Mesh:
+	if _mesh_cache.has(k):
+		return _mesh_cache[k]
+	var m: Mesh
+	match k:
+		"boulder":
+			var sp := SphereMesh.new(); sp.radius = 0.62; sp.height = 1.24; sp.radial_segments = 12; sp.rings = 6; m = sp
+		"lance":
+			var cyl := CylinderMesh.new(); cyl.top_radius = 0.02; cyl.bottom_radius = 0.11; cyl.height = 1.55; cyl.radial_segments = 8; m = cyl
+		"bolt":
+			var cyl2 := CylinderMesh.new(); cyl2.top_radius = 0.02; cyl2.bottom_radius = 0.06; cyl2.height = 0.85; cyl2.radial_segments = 6; m = cyl2
+		"claw":
+			var bx := BoxMesh.new(); bx.size = Vector3(1.15, 0.14, 0.36); m = bx
+		"bone":
+			var bx2 := BoxMesh.new(); bx2.size = Vector3(0.55, 0.12, 0.12); m = bx2
+		"axe":
+			var bx3 := BoxMesh.new(); bx3.size = Vector3(0.82, 0.12, 0.56); m = bx3
+		"orb_big":
+			var sp2 := SphereMesh.new(); sp2.radius = 0.36; sp2.height = 0.72; sp2.radial_segments = 10; sp2.rings = 6; m = sp2
+		_:
+			var sp3 := SphereMesh.new(); sp3.radius = 0.24; sp3.height = 0.48; sp3.radial_segments = 10; sp3.rings = 6; m = sp3
+	_mesh_cache[k] = m
+	return m
+
 
 func setup(g, o: Dictionary) -> void:
 	game = g
@@ -65,50 +91,42 @@ func setup(g, o: Dictionary) -> void:
 
 func _build_visual() -> void:
 	mesh_node = MeshInstance3D.new()
+	mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.emission_enabled = true
 	mat.emission = color
 	mat.emission_energy_multiplier = 3.8 if kind != "boulder" else 0.25
 	if kind == "boulder":
-		var sp := SphereMesh.new()
-		sp.radius = 0.62
-		sp.height = 1.24
-		mesh_node.mesh = sp
+		mesh_node.mesh = _get_mesh("boulder")
 		mat.albedo_color = Color(0.42, 0.36, 0.3)
 		mat.roughness = 0.92
 	elif kind in ["lance", "arrow", "feather", "dagger"]:
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.02
-		cyl.bottom_radius = 0.11 if kind == "lance" else 0.06
-		cyl.height = 1.55 if kind == "lance" else 0.85
-		mesh_node.mesh = cyl
+		mesh_node.mesh = _get_mesh("lance" if kind == "lance" else "bolt")
 		mesh_node.rotation.x = PI * 0.5
 	elif kind == "claw":
-		var box := BoxMesh.new()
-		box.size = Vector3(1.15, 0.14, 0.36)
-		mesh_node.mesh = box
+		mesh_node.mesh = _get_mesh("claw")
 	elif kind == "bone":
-		var box := BoxMesh.new()
-		box.size = Vector3(0.55, 0.12, 0.12)
-		mesh_node.mesh = box
+		mesh_node.mesh = _get_mesh("bone")
+	elif kind == "axe":
+		mesh_node.mesh = _get_mesh("axe")
+		mat.metallic = 0.78
+		mat.roughness = 0.28
 	else:
-		var sp2 := SphereMesh.new()
-		var rr: float = 0.36 if kind in ["fire", "ball_lightning"] else 0.24
-		sp2.radius = rr
-		sp2.height = rr * 2.0
-		mesh_node.mesh = sp2
+		mesh_node.mesh = _get_mesh("orb_big" if kind in ["fire", "ball_lightning"] else "orb_sm")
 	mesh_node.material_override = mat
 	add_child(mesh_node)
-	if kind in ["fire", "ball_lightning", "lance", "orb", "shadow", "claw", "swarm"]:
+	# Only heavy signature orbs carry an OmniLight3D so multi-projectile volleys stay smooth in OpenGL 3.3
+	if kind in ["fire", "ball_lightning"]:
 		var l := OmniLight3D.new()
 		l.light_color = color
-		l.light_energy = 2.6 if kind in ["fire", "ball_lightning"] else 1.5
-		l.omni_range = 7.5 if kind in ["fire", "ball_lightning"] else 5.0
+		l.light_energy = 2.4
+		l.omni_range = 7.0
 		add_child(l)
 
 
 func _process(delta: float) -> void:
+	delta = minf(delta, 0.05)
 	life -= delta
 	if orbit:
 		_process_orbit(delta)
@@ -121,8 +139,8 @@ func _process(delta: float) -> void:
 			_impact(null)
 			return
 		if friendly:
-			for e in game.enemies:
-				if e.dead or hit_list.has(e):
+			for e in game.enemies.duplicate():
+				if not is_instance_valid(e) or e.dead or hit_list.has(e):
 					continue
 				if _dist_xz(position, e.position) < e.radius + hit_r:
 					hit_list.append(e)
@@ -130,7 +148,7 @@ func _process(delta: float) -> void:
 					if is_queued_for_deletion():
 						return
 		else:
-			for m in game.minions:
+			for m in game.minions.duplicate():
 				if is_instance_valid(m) and not m.dead and _dist_xz(position, m.position) < m.radius + hit_r:
 					m.take_damage(dmg, position - dir)
 					_impact(null)
@@ -143,13 +161,15 @@ func _process(delta: float) -> void:
 					return
 	trail_t -= delta
 	if trail_t <= 0.0:
-		trail_t = 0.045
+		trail_t = 0.06
 		if kind == "boulder":
 			game.vfx.dust(Vector3(position.x, 0.0, position.z), 1)
 		else:
-			game.vfx.burst(Vector3(position.x, position.y - 0.8, position.z), color, 1, 1.2, 0.55, 0.22)
+			game.vfx.burst(Vector3(position.x, position.y - 0.8, position.z), color, 1, 1.2, 0.55, 0.2)
 	if kind == "boulder" or kind == "bone" or kind == "dagger":
 		mesh_node.rotation.x += delta * 12.0
+	elif kind == "axe":
+		mesh_node.rotation.y += delta * 16.0
 	if life <= 0.0:
 		_impact(null)
 
@@ -167,13 +187,15 @@ func _process_orbit(delta: float) -> void:
 		return
 	orbit_angle += orbit_spd * delta
 	position = Vector3(p.position.x + cos(orbit_angle) * orbit_r, 1.15 + sin(orbit_angle * 2.0) * 0.16, p.position.z + sin(orbit_angle) * orbit_r)
+	if kind == "axe":
+		mesh_node.rotation.y += delta * 16.0
 	for k in orbit_cds.keys():
 		orbit_cds[k] -= delta
 		if orbit_cds[k] <= 0.0:
 			orbit_cds.erase(k)
 	var zap_r: float = hit_r + (1.6 if kind == "ball_lightning" else 1.2)
-	for e in game.enemies:
-		if e.dead:
+	for e in game.enemies.duplicate():
+		if not is_instance_valid(e) or e.dead:
 			continue
 		var eid: int = e.get_instance_id()
 		if orbit_cds.has(eid):

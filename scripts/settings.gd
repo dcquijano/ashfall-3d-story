@@ -201,6 +201,9 @@ static func save_hero(game) -> bool:
 		"appearance": p.appearance,
 		"custom_stats": p.custom_stats,
 		"stat_points": p.stat_points,
+		"skill_points": p.skill_points,
+		"skill_ranks": p.skill_ranks,
+		"skill_ids": p.skill_ids,
 		"build_idx": p.build_idx,
 		"level": p.level,
 		"xp": p.xp,
@@ -233,6 +236,23 @@ static func load_hero_into(game, p) -> Dictionary:
 	p.custom_stats = HeroCustom.sanitize_stats(s.get("custom_stats", {}))
 	var expected_pts: int = HeroCustom.STARTING_STAT_POINTS + maxi(0, p.level - 1) * HeroCustom.LEVEL_STAT_POINTS
 	p.stat_points = maxi(0, int(s.get("stat_points", maxi(0, expected_pts - HeroCustom.total_spent(p.custom_stats)))))
+	var sr_raw = s.get("skill_ranks", {})
+	if sr_raw is Dictionary:
+		for k in sr_raw.keys():
+			if Data.SKILLS.has(k):
+				p.skill_ranks[k] = clampi(int(sr_raw[k]), 1, 5)
+	var spent_sk: int = 0
+	for k in p.skill_ranks.keys():
+		spent_sk += maxi(0, int(p.skill_ranks[k]) - 1)
+	p.skill_points = maxi(0, int(s.get("skill_points", maxi(0, (3 + maxi(0, p.level - 1)) - spent_sk))))
+	var sids = s.get("skill_ids", [])
+	if sids is Array and sids.size() == 4:
+		var ok_ids: bool = true
+		for sid_c in sids:
+			if not Data.SKILLS.has(sid_c):
+				ok_ids = false
+		if ok_ids:
+			p.skill_ids = sids.duplicate()
 	var app_s = s.get("appearance", {})
 	if app_s is Dictionary and not app_s.is_empty():
 		p.apply_appearance(app_s)

@@ -8,6 +8,8 @@ static var font_title: Font
 static var font_ui: Font
 static var font_bold: Font
 static var title_bg: Texture2D
+static var game_logo: Texture2D
+static var studio_logo: Texture2D
 static var floors: Array = [] # Array of CanvasTexture (crypt, catacombs, hell)
 static var wall_tex: CanvasTexture
 static var portraits: Dictionary = {} # cls_id -> Texture2D
@@ -67,6 +69,8 @@ static func ensure_loaded() -> void:
 	font_bold = _load_font("res://assets/fonts/constanb.ttf")
 	font_ui = _load_font("res://assets/fonts/constan.ttf")
 	title_bg = _load_tex("res://assets/textures/title_bg.png")
+	game_logo = _load_tex("res://assets/branding/ashfall_logo.png")
+	studio_logo = _load_tex("res://assets/branding/studio_logo.png")
 	floors = [
 		_make_canvas_tex("res://assets/textures/floor_crypt.png", "res://assets/textures/floor_crypt_n.png"),
 		_make_canvas_tex("res://assets/textures/floor_catacombs.png", "res://assets/textures/floor_catacombs_n.png"),

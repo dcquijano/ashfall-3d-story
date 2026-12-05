@@ -3,7 +3,9 @@
 A Diablo 4-inspired **3D Action RPG** built in **Godot 4.7+**, featuring articulated 3D combat animations, a 3-Act Story Campaign, a 7-NPC Sanctuary Town with 3D medieval houses & Mayor Aldric, all 8 Season 16 Classes / 16 Meta Builds, strict 1% Legendary randomized loot, and hardware-adaptive graphics settings for NVIDIA RTX, GTX, and Dell/Intel laptops.
 
 ## Quick Start
-Run `play.bat` on Windows, or open this folder in **Godot 4.4+** and press `F5`.
+Double-click **`Ashfall.exe`** (native Windows launcher with official Ashfall 3D Shield Logo — no `.bat` console window), or open this folder in **Godot 4.4+** and press `F5`.
+
+**Created by DCQuijano Studios** (`github.com/dcquijano/ashfall-3d-story`)
 
 ## Controls
 | Input | Action |

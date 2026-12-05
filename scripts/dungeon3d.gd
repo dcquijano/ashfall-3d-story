@@ -19,10 +19,13 @@ var explored: PackedByteArray = PackedByteArray()
 var minimap_img: Image
 var minimap_tex: ImageTexture
 var minimap_dirty: bool = false
+var minimap_rev: int = 0
+var _last_reveal_tile := Vector2i(-999, -999)
 var floor_num: int = 1
 var theme: Dictionary = {}
 var theme_idx: int = 0
 var _braziers: Array = []
+var town_gates: Array = [] # Array of {pos: Vector3, yaw: float, span: float}
 
 
 class Brazier3D extends Node3D:
@@ -227,13 +230,16 @@ func generate(floor_n: int) -> void:
 	rooms.clear()
 	shrine_rooms.clear()
 	_braziers.clear()
+	town_gates.clear()
+	_last_reveal_tile = Vector2i(-999, -999)
+	minimap_rev += 1
 	var attempts: int = 0
 	var target: int = 9 + mini(floor_n, 3)
 	while rooms.size() < target and attempts < 800:
 		attempts += 1
 		var is_camp: bool = rooms.is_empty()
-		var rw: int = 16 if is_camp else randi_range(7, 12)
-		var rh: int = 13 if is_camp else randi_range(6, 10)
+		var rw: int = 18 if is_camp else randi_range(7, 12)
+		var rh: int = 14 if is_camp else randi_range(6, 10)
 		var rx: int = randi_range(2, W - rw - 3)
 		var ry: int = randi_range(2, H - rh - 3)
 		var r := Rect2i(rx, ry, rw, rh)
@@ -387,14 +393,15 @@ func _build_3d_geometry() -> void:
 	mm_caps.material_override = cap_mat
 	add_child(mm_caps)
 
-	# 3. 3D Braziers & Sanctuary Campfire
+	# 3. 3D Braziers, Sanctuary Campfire & Fortified Medieval Town (Walls, 4 Watchtowers, Gates)
 	var tc: Color = theme["torch"]
 	var camp := Brazier3D.new()
 	camp.setup(Color(1.0, 0.58, 0.22), true, true)
 	camp.position = room_center_3d(start_room) + Vector3(0.0, 0.0, -1.6)
 	add_child(camp)
 	_braziers.append(camp)
-	for i in rooms.size():
+	_build_town_fortifications()
+	for i in range(1, rooms.size()):
 		var r: Rect2i = rooms[i]
 		var spots: Array = [
 			Vector3((r.position.x + 1.0) * TILE, 0.0, (r.position.y + 1.0) * TILE),
@@ -410,6 +417,166 @@ func _build_3d_geometry() -> void:
 			b.position = spots[k]
 			add_child(b)
 			_braziers.append(b)
+
+
+func _tmat(c: Color, met: float = 0.08, rough: float = 0.84, em: Color = Color.BLACK, eme: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.metallic = met
+	m.roughness = rough
+	if eme > 0.0:
+		m.emission_enabled = true
+		m.emission = em
+		m.emission_energy_multiplier = eme
+	return m
+
+
+func _tbox(parent: Node3D, sz: Vector3, mat: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO, cast_sh: bool = false) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = sz
+	mi.mesh = bm
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+
+
+func _build_town_fortifications() -> void:
+	## Transforms Room 0 into the Walled Sanctuary Town of Ashfall:
+	## 4 Corner Stone Watchtowers, Crenelated Curtain Walls, Archway City Gates with Portcullis, & Central Plaza.
+	if rooms.is_empty():
+		return
+	var r: Rect2i = rooms[start_room]
+	var town := Node3D.new()
+	add_child(town)
+
+	var stone_m := _tmat(Color(0.32, 0.30, 0.34), 0.08, 0.86)
+	var stone_dark := _tmat(Color(0.20, 0.19, 0.23), 0.10, 0.88)
+	var iron_m := _tmat(Color(0.16, 0.16, 0.19), 0.85, 0.36)
+	var banner_m := _tmat(Color(0.68, 0.12, 0.14), 0.06, 0.80)
+	var gold_m := _tmat(Color(0.82, 0.66, 0.28), 0.84, 0.30)
+	var slit_m := _tmat(Color(1.0, 0.72, 0.28), 0.05, 0.2, Color(1.0, 0.65, 0.22), 1.2)
+	var plaza_m := _tmat(Color(0.24, 0.22, 0.26), 0.12, 0.75)
+
+	# 1. Central Carved-Stone Plaza Trim Ring (hollow so PBR cobblestones shine right through!)
+	var center: Vector3 = room_center_3d(start_room)
+	var ring_mi := MeshInstance3D.new()
+	var rt := TorusMesh.new()
+	rt.inner_radius = 4.35
+	rt.outer_radius = 4.72
+	ring_mi.mesh = rt
+	ring_mi.position = Vector3(center.x, 0.04, center.z)
+	ring_mi.scale = Vector3(1.0, 0.16, 1.0)
+	ring_mi.material_override = plaza_m
+	ring_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	town.add_child(ring_mi)
+
+	# 2. Four Towering 3D Stone Watchtowers on the Corners of Ashfall Town
+	var corners: Array = [
+		[Vector3((r.position.x + 0.35) * TILE, 0.0, (r.position.y + 0.35) * TILE), 0.78],
+		[Vector3((r.end.x - 0.35) * TILE, 0.0, (r.position.y + 0.35) * TILE), -0.78],
+		[Vector3((r.position.x + 0.35) * TILE, 0.0, (r.end.y - 0.35) * TILE), 2.35],
+		[Vector3((r.end.x - 0.35) * TILE, 0.0, (r.end.y - 0.35) * TILE), -2.35],
+	]
+	for cf in corners:
+		var tw := Node3D.new()
+		tw.position = cf[0]
+		tw.rotation.y = float(cf[1])
+		town.add_child(tw)
+		# Octagonal stone keep shaft
+		var shaft := MeshInstance3D.new()
+		var cy := CylinderMesh.new()
+		cy.top_radius = 1.45; cy.bottom_radius = 1.72; cy.height = 5.2; cy.radial_segments = 8
+		shaft.mesh = cy; shaft.position = Vector3(0, 2.6, 0); shaft.material_override = stone_m
+		tw.add_child(shaft)
+		# Flared corbeled parapet crown
+		var crown := MeshInstance3D.new()
+		var cy2 := CylinderMesh.new()
+		cy2.top_radius = 1.82; cy2.bottom_radius = 1.48; cy2.height = 0.7; cy2.radial_segments = 8
+		crown.mesh = cy2; crown.position = Vector3(0, 5.45, 0); crown.material_override = stone_dark
+		tw.add_child(crown)
+		# 8 Stone Crenelated Merlons around Watchtower parapet
+		for mi in 8:
+			var a: float = TAU * mi / 8.0
+			_tbox(tw, Vector3(0.55, 0.58, 0.36), stone_m, Vector3(sin(a) * 1.62, 6.02, cos(a) * 1.62), Vector3(0, a, 0))
+		# Glowing arrow-slit windows + hanging Crimson Ashfall Banner facing town center
+		_tbox(tw, Vector3(0.22, 0.72, 0.14), slit_m, Vector3(0, 3.6, 1.52))
+		_tbox(tw, Vector3(0.76, 1.85, 0.1), banner_m, Vector3(0, 2.1, 1.66))
+		_tbox(tw, Vector3(0.84, 0.12, 0.14), gold_m, Vector3(0, 3.04, 1.68))
+		# Watchtower Beacon Flame on top (light disabled on high tower top to keep <= 8 OpenGL lights for zero stutter)
+		var tb := Brazier3D.new()
+		tb.setup(Color(1.0, 0.58, 0.2), false, false)
+		tb.position = Vector3(0, 5.65, 0)
+		if tb.light != null:
+			tb.light.visible = false
+		tw.add_child(tb)
+
+	# 3. Crenelated Curtain Wall Merlons & Stone City Gate Archways along Town Perimeter
+	# North & South perimeter walls
+	for y_wall in [r.position.y - 1, r.end.y]:
+		var gate_runs: Array = []
+		var cur_start: int = -1
+		for x in range(r.position.x, r.end.x):
+			if is_wall(x, y_wall):
+				if cur_start >= 0:
+					gate_runs.append([cur_start, x - 1])
+					cur_start = -1
+				if x % 2 == 0:
+					_tbox(town, Vector3(0.85, 0.65, 0.75), stone_m, Vector3((x + 0.5) * TILE, 2.95, (y_wall + 0.5) * TILE))
+			else:
+				if cur_start < 0:
+					cur_start = x
+		if cur_start >= 0:
+			gate_runs.append([cur_start, r.end.x - 1])
+		for gr in gate_runs:
+			var gx: float = ((float(gr[0]) + float(gr[1]) + 1.0) * 0.5) * TILE
+			var gw: float = float(gr[1] - gr[0] + 1) * TILE
+			var gz: float = (y_wall + 0.5) * TILE
+			_build_city_gate(town, Vector3(gx, 0.0, gz), gw, 0.0, stone_m, stone_dark, iron_m, banner_m)
+
+	# West & East perimeter walls
+	for x_wall in [r.position.x - 1, r.end.x]:
+		var gate_runs2: Array = []
+		var cur_s2: int = -1
+		for y in range(r.position.y, r.end.y):
+			if is_wall(x_wall, y):
+				if cur_s2 >= 0:
+					gate_runs2.append([cur_s2, y - 1])
+					cur_s2 = -1
+				if y % 2 == 0:
+					_tbox(town, Vector3(0.75, 0.65, 0.85), stone_m, Vector3((x_wall + 0.5) * TILE, 2.95, (y + 0.5) * TILE))
+			else:
+				if cur_s2 < 0:
+					cur_s2 = y
+		if cur_s2 >= 0:
+			gate_runs2.append([cur_s2, r.end.y - 1])
+		for gr2 in gate_runs2:
+			var gz2: float = ((float(gr2[0]) + float(gr2[1]) + 1.0) * 0.5) * TILE
+			var gw2: float = float(gr2[1] - gr2[0] + 1) * TILE
+			var gx2: float = (x_wall + 0.5) * TILE
+			_build_city_gate(town, Vector3(gx2, 0.0, gz2), gw2, PI * 0.5, stone_m, stone_dark, iron_m, banner_m)
+
+
+func _build_city_gate(parent: Node3D, pos: Vector3, span: float, yaw: float, stone_m: Material, dark_m: Material, iron_m: Material, ban_m: Material) -> void:
+	town_gates.append({"pos": pos, "yaw": yaw, "span": span})
+	var g := Node3D.new()
+	g.position = pos
+	g.rotation.y = yaw
+	parent.add_child(g)
+	var half: float = span * 0.5 + 0.45
+	for side in [-1.0, 1.0]:
+		_tbox(g, Vector3(0.95, 4.1, 1.4), stone_m, Vector3(side * half, 2.05, 0))
+		_tbox(g, Vector3(1.15, 0.35, 1.6), dark_m, Vector3(side * half, 4.2, 0))
+		_tbox(g, Vector3(0.5, 1.2, 0.08), ban_m, Vector3(side * half, 2.6, 0.74))
+	# Overhead stone archway lintel + raised iron portcullis teeth
+	_tbox(g, Vector3(span + 1.8, 0.78, 1.35), dark_m, Vector3(0, 3.65, 0))
+	_tbox(g, Vector3(span + 0.6, 0.25, 0.22), iron_m, Vector3(0, 3.18, 0))
+	var spikes: int = maxi(4, int(span * 1.4))
+	for si in spikes:
+		var sx: float = -span * 0.44 + (span * 0.88) * float(si) / float(maxi(1, spikes - 1))
+		_tbox(g, Vector3(0.08, 0.52, 0.08), iron_m, Vector3(sx, 2.92, 0))
 
 
 func apply_shadow_quality(mode: int) -> void:
@@ -557,6 +724,10 @@ func find_path(from: Vector3, to: Vector3, radius: float = 0.48) -> Array:
 func reveal(pos: Vector3, r: int) -> void:
 	var cx: int = floori(pos.x / TILE)
 	var cy: int = floori(pos.z / TILE)
+	var cur := Vector2i(cx, cy)
+	if cur == _last_reveal_tile and r <= 6:
+		return
+	_last_reveal_tile = cur
 	for y in range(cy - r, cy + r + 1):
 		for x in range(cx - r, cx + r + 1):
 			if x < 0 or y < 0 or x >= W or y >= H:
@@ -579,3 +750,4 @@ func flush_minimap() -> void:
 	if minimap_dirty:
 		minimap_tex.update(minimap_img)
 		minimap_dirty = false
+		minimap_rev += 1

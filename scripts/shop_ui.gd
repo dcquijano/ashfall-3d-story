@@ -4,7 +4,7 @@ extends Control
 ## Blacksmith Varek, Mystic Lyra, Alchemist Seraphina, Quartermaster Torin, and Sister Isolde.
 
 var game
-var mode: String = "varek" # mayor | varek | lyra | seraphina | torin | isolde
+var mode: String = "varek" # mayor | varek | lyra | seraphina | torin | isolde | garrick
 var hover_btn: int = -1
 var msg: String = ""
 var msg_col: Color = Color(0.95, 0.86, 0.55)
@@ -312,6 +312,38 @@ func _action(i: int) -> void:
 						msg = "Purchased: %s!" % armor_item["name"]
 						msg_col = Items.RARITY_COLORS[armor_item["rarity"]]
 						game.save_all(false)
+		"garrick":
+			match i:
+				0:
+					visible = false
+					game.waypoint_ui.open()
+				1:
+					if p.gold < 25:
+						msg = "Need 25 gold to sound the Watchtower Horn."
+						msg_col = Color(1.0, 0.38, 0.35)
+					else:
+						p.gold -= 25
+						p.buffs["town_watch"] = 120.0
+						game.sfx.play("roar", -6.0, 1.25)
+						game.vfx.ring(p.position, 0.5, 4.2, 0.5, Color(0.38, 0.86, 1.0))
+						msg = "Watchtower Horn Sounded! (+40 Armor & +20% Speed, 120s)"
+						msg_col = Color(0.48, 0.9, 1.0)
+				2:
+					if p.gold < 35:
+						msg = "Need 35 gold to rally the Watchtower Garrison."
+						msg_col = Color(1.0, 0.38, 0.35)
+					else:
+						p.gold -= 35
+						for m in game.minions:
+							if is_instance_valid(m) and not m.dead:
+								m.heal_full()
+						if game.count_player_minions("guard") < 2:
+							var a: float = randf() * TAU
+							var sp: Vector3 = game.dungeon.ray_clip(p.position, p.position + Vector3(cos(a) * 2.0, 0.0, sin(a) * 2.0), 0.6)
+							game.spawn_minion("guard", sp)
+						game.sfx.play("buff")
+						msg = "Garrison Rallied! All companions healed & Watchman deployed."
+						msg_col = Color(0.55, 0.88, 1.0)
 		"isolde":
 			match i:
 				0:
@@ -417,6 +449,19 @@ func _meta_for_mode() -> Dictionary:
 					["Purchase Garrison Armor (Random Magic/Rare · 1% Legendary)", "%d Gold" % (40 + al * 12)],
 					["Ask Torin about the Fallen Garrison", "Story"],
 					["Leave War Chest", "[ESC]"],
+				],
+			}
+		"garrick":
+			return {
+				"title": "CAPTAIN GARRICK · WATCHTOWER",
+				"sub": "Gate & Tower Commander  ·  Town Walls, Waypoints & Garrison",
+				"accent": Color(0.38, 0.86, 1.0),
+				"opts": [
+					["Open Waypoint Teleportation Map (Fast-Travel)", "Free"],
+					["Sound Watchtower Horn (+40 Armor & +20% Speed, 120s)", "25 Gold"],
+					["Rally Watchtower Guard & Heal All Minions", "35 Gold"],
+					["Ask Captain Garrick about the Town Walls & Towers", "Story"],
+					["Leave Watchtower Post", "[ESC]"],
 				],
 			}
 		_:

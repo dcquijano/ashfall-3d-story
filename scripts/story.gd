@@ -111,6 +111,12 @@ const NPC_STORY: Dictionary = {
 		{"title": "Torin's War Log · Act III", "text": "This is the final push, champion. Azmodrak's cultists guard the Abyssal Anchors in force. Claim every gold piece on the bounty board, gear up at my rack, and end the Ashfall!"},
 		{"title": "Torin's War Log · Nightmare", "text": "The garrison sings your name back in the surface camps. Keep stacking kills in the Nightmare Depths — the war chest never runs dry for a proven slayer."},
 	],
+	"garrick": [
+		{"title": "Captain Garrick · Town Walls & Watchtowers", "text": "Look up at those four stone watchtowers and the iron portcullis gates — they're the only reason Ashfall wasn't wiped off the map the night Malgrath rose. My signal beacons still burn across the courtyard, and our cyan Town Waypoint can pull you straight home from the darkest crypt with a single word ([H])."},
+		{"title": "Captain Garrick · Bonewood Defense", "text": "Vorkha's plague crawlers tried climbing the west curtain wall at dawn. We poured burning pitch from the battlements and held the gatehouse. Use the Waypoint Plaza whenever you need to resupply or warp straight back to your dungeon portal."},
+		{"title": "Captain Garrick · Siege of Ashfall", "text": "The mortar in our watchtowers cracks every time Azmodrak's hammer strikes below, yet not a single sentinel has abandoned the wall. Sound my horn before you enter the Hellfire Depths — the whole garrison stands behind you!"},
+		{"title": "Captain Garrick · Eternal Watch", "text": "The Nightmare Rift tests every wall and watchman we have. Our Waypoint stone is tuned to every Act floor — jump wherever the fighting is fiercest, champion."},
+	],
 	"isolde": [
 		{"title": "Sister Isolde · Act I", "text": "Before the fall, this hearth was the Abbey's blessing font. Though darkness presses at the archway, the Light still answers here. Kneel at my font to mend your wounds for free before facing Malgrath."},
 		{"title": "Sister Isolde · Act II", "text": "Vorkha's Blighted Altars were once shrines of healing. When you cleanse them, the Light returns a sliver of warmth to these stones. Accept my Blessing of the Light to grow stronger with every foe vanquished."},
@@ -132,5 +138,6 @@ static func npc_lore(role: String, floor_n: int) -> Dictionary:
 	var names: Dictionary = {
 		"mayor": "Mayor Aldric", "varek": "Blacksmith Varek", "lyra": "Mystic Lyra",
 		"seraphina": "Alchemist Seraphina", "torin": "Quartermaster Torin", "isolde": "Sister Isolde",
+		"garrick": "Captain Garrick",
 	}
 	return {"speaker": names.get(role, "Sanctuary"), "title": entry["title"], "text": entry["text"]}

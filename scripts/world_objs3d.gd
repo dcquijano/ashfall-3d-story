@@ -404,6 +404,11 @@ class SanctuaryNpc3D extends Node3D:
 				accent = Color(1.0, 0.94, 0.68)
 				rig.build_enemy("npc_isolde", 1.0)
 				_build_font()
+			"garrick":
+				display_name = "Captain Garrick"
+				subtitle = "Watchtower & Walls"
+				accent = Color(0.38, 0.86, 1.0)
+				rig.build_enemy("npc_garrick", 1.0)
 		add_child(rig)
 		_build_house(r, house_yaw)
 		var ring := Vfx3D.Aura3D.new()
@@ -421,7 +426,7 @@ class SanctuaryNpc3D extends Node3D:
 			m.emission_energy_multiplier = eme
 		return m
 
-	func _add_hb(parent: Node3D, sz: Vector3, mat: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> void:
+	func _add_hb(parent: Node3D, sz: Vector3, mat: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO, cast_sh: bool = false) -> void:
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = sz
@@ -429,6 +434,7 @@ class SanctuaryNpc3D extends Node3D:
 		mi.material_override = mat
 		mi.position = pos
 		mi.rotation = rot
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mi)
 
 	func _build_house(r: String, house_yaw: float) -> void:
@@ -444,6 +450,36 @@ class SanctuaryNpc3D extends Node3D:
 		var door_m := _hmat(Color(0.16, 0.095, 0.055), 0.08, 0.85)
 		var stone_base := _hmat(Color(0.24, 0.23, 0.26), 0.06, 0.88)
 		var gold_m := _hmat(Color(0.76, 0.58, 0.24), 0.82, 0.34)
+
+		if r == "garrick":
+			# Captain Garrick: Tall 3D Stone Watchtower flanked by Crenelated Fortress Curtain Wall Wings!
+			var st_m := _hmat(Color(0.32, 0.30, 0.35), 0.08, 0.86)
+			var st_d := _hmat(Color(0.20, 0.19, 0.24), 0.10, 0.88)
+			var bn_m := _hmat(Color(0.70, 0.13, 0.14), 0.06, 0.78)
+			var sl_m := _hmat(Color(1.0, 0.76, 0.32), 0.05, 0.2, Color(1.0, 0.68, 0.22), 1.2)
+			var tsh := MeshInstance3D.new()
+			var tcy := CylinderMesh.new()
+			tcy.top_radius = 1.08; tcy.bottom_radius = 1.26; tcy.height = 4.2; tcy.radial_segments = 8
+			tsh.mesh = tcy; tsh.position = Vector3(0, 2.1, 0); tsh.material_override = st_m
+			h.add_child(tsh)
+			var tcr := MeshInstance3D.new()
+			var tcy2 := CylinderMesh.new()
+			tcy2.top_radius = 1.38; tcy2.bottom_radius = 1.1; tcy2.height = 0.55; tcy2.radial_segments = 8
+			tcr.mesh = tcy2; tcr.position = Vector3(0, 4.35, 0); tcr.material_override = st_d
+			h.add_child(tcr)
+			for mi in 8:
+				var a: float = TAU * mi / 8.0
+				_add_hb(h, Vector3(0.42, 0.48, 0.28), st_m, Vector3(sin(a) * 1.24, 4.82, cos(a) * 1.24), Vector3(0, a, 0))
+			_add_hb(h, Vector3(0.22, 0.65, 0.12), sl_m, Vector3(0, 2.95, 1.12))
+			_add_hb(h, Vector3(0.68, 1.45, 0.08), bn_m, Vector3(0, 1.65, 1.2))
+			_add_hb(h, Vector3(0.76, 0.1, 0.12), gold_m, Vector3(0, 2.4, 1.22))
+			# Connected Crenelated Curtain Wall Wings on both sides of Watchtower
+			for side in [-1.0, 1.0]:
+				_add_hb(h, Vector3(2.1, 2.25, 0.78), st_m, Vector3(side * 2.05, 1.12, -0.15))
+				_add_hb(h, Vector3(2.15, 0.22, 0.92), st_d, Vector3(side * 2.05, 2.32, -0.15))
+				for wx in [-0.65, 0.0, 0.65]:
+					_add_hb(h, Vector3(0.44, 0.42, 0.34), st_m, Vector3(side * 2.05 + wx, 2.6, 0.1))
+			return
 
 		if r == "lyra":
 			# Mystic Lyra: Dark-violet octagonal Arcane Tower with glowing rune window & conical steeple
@@ -703,10 +739,273 @@ class SanctuaryNpc3D extends Node3D:
 		add_child(basin)
 
 	func _process(delta: float) -> void:
-		t += delta
-		rig.animate(delta, "idle")
 		var p = game.player
 		if p != null and not p.dead:
-			var to: Vector3 = p.position - position
-			if Vector2(to.x, to.z).length_squared() > 0.05:
-				rig.rotation.y = lerp_angle(rig.rotation.y, atan2(to.x, to.z), minf(1.0, delta * 6.0))
+			var dx: float = p.position.x - position.x
+			var dz: float = p.position.z - position.z
+			var d2: float = dx * dx + dz * dz
+			if d2 > 625.0: # Skip off-screen Town NPC animation when player is deep in the dungeon!
+				return
+			t += delta
+			rig.animate(delta, "idle")
+			if d2 > 0.05:
+				rig.rotation.y = lerp_angle(rig.rotation.y, atan2(dx, dz), minf(1.0, delta * 6.0))
+		else:
+			t += delta
+			rig.animate(delta, "idle")
+
+
+class Waypoint3D extends Node3D:
+	## 3D Ashfall Town Waypoint Pedestal: carved rune dais, 4 obsidian obelisks, floating cyan crystal.
+	var game
+	var crystal: MeshInstance3D
+	var t: float = 0.0
+
+	func setup(g, pos: Vector3) -> void:
+		game = g
+		position = Vector3(pos.x, 0.0, pos.z)
+		var stone := StandardMaterial3D.new()
+		stone.albedo_color = Color(0.22, 0.22, 0.27)
+		stone.roughness = 0.78
+		stone.metallic = 0.18
+		var dais := MeshInstance3D.new()
+		var cy := CylinderMesh.new()
+		cy.top_radius = 1.45; cy.bottom_radius = 1.65; cy.height = 0.22; cy.radial_segments = 16
+		dais.mesh = cy; dais.position.y = 0.11; dais.material_override = stone
+		add_child(dais)
+		# 4 Rune Obelisks around the Waypoint dais
+		var ob_m := StandardMaterial3D.new()
+		ob_m.albedo_color = Color(0.16, 0.18, 0.24)
+		ob_m.metallic = 0.45; ob_m.roughness = 0.5
+		for i in 4:
+			var a: float = TAU * i / 4.0 + PI * 0.25
+			var ob := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.22, 1.05, 0.22)
+			ob.mesh = bm
+			ob.position = Vector3(cos(a) * 1.25, 0.56, sin(a) * 1.25)
+			ob.rotation.y = -a
+			ob.material_override = ob_m
+			add_child(ob)
+		var aura := Vfx3D.Aura3D.new()
+		aura.setup(1.42, Color(0.32, 0.86, 1.0), 1.0, 0.42)
+		aura.position.y = 0.24
+		add_child(aura)
+		var cmat := StandardMaterial3D.new()
+		cmat.albedo_color = Color(0.4, 0.92, 1.0)
+		cmat.emission_enabled = true
+		cmat.emission = Color(0.3, 0.86, 1.0)
+		cmat.emission_energy_multiplier = 2.0
+		crystal = MeshInstance3D.new()
+		var pm := PrismMesh.new()
+		pm.size = Vector3(0.45, 0.72, 0.45)
+		crystal.mesh = pm
+		crystal.position.y = 1.35
+		crystal.material_override = cmat
+		add_child(crystal)
+		var l := OmniLight3D.new()
+		l.light_color = Color(0.35, 0.86, 1.0)
+		l.light_energy = 2.4
+		l.omni_range = 8.5
+		l.position.y = 1.5
+		add_child(l)
+
+	func _process(delta: float) -> void:
+		t += delta
+		if crystal != null:
+			crystal.rotation.y = t * 1.6
+			crystal.position.y = 1.35 + sin(t * 2.8) * 0.14
+
+
+class TownPortal3D extends Node3D:
+	## Bi-directional glowing cyan Diablo-style Town Portal (links Dungeon <-> Ashfall Town).
+	var game
+	var label: String = "Town Portal"
+	var target_kind: String = "town" # town | dungeon
+	var ring_m: MeshInstance3D
+	var t: float = 0.0
+
+	func setup(g, pos: Vector3, kind: String) -> void:
+		game = g
+		position = Vector3(pos.x, 0.0, pos.z)
+		target_kind = kind
+		label = "Portal to Ashfall Town" if kind == "town" else "Return to Dungeon"
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color(0.32, 0.86, 1.0, 0.9)
+		mat.emission_enabled = true
+		mat.emission = Color(0.28, 0.82, 1.0)
+		mat.emission_energy_multiplier = 2.6
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		ring_m = MeshInstance3D.new()
+		var tr := TorusMesh.new()
+		tr.inner_radius = 0.72; tr.outer_radius = 0.98
+		ring_m.mesh = tr
+		ring_m.position.y = 1.35
+		ring_m.rotation.x = PI * 0.5
+		ring_m.scale = Vector3(0.82, 1.0, 1.25)
+		ring_m.material_override = mat
+		add_child(ring_m)
+		var core := MeshInstance3D.new()
+		var sp := SphereMesh.new()
+		sp.radius = 0.7; sp.height = 1.9
+		core.mesh = sp; core.position.y = 1.35; core.scale = Vector3(0.85, 1.0, 0.18)
+		var cmat := StandardMaterial3D.new()
+		cmat.albedo_color = Color(0.24, 0.72, 1.0, 0.42)
+		cmat.emission_enabled = true
+		cmat.emission = Color(0.28, 0.82, 1.0)
+		cmat.emission_energy_multiplier = 1.4
+		cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		core.material_override = cmat
+		add_child(core)
+		var aura := Vfx3D.Aura3D.new()
+		aura.setup(1.25, Color(0.3, 0.84, 1.0), 1.4, 0.45)
+		add_child(aura)
+		var l := OmniLight3D.new()
+		l.light_color = Color(0.35, 0.86, 1.0)
+		l.light_energy = 2.6
+		l.omni_range = 8.0
+		l.position.y = 1.4
+		add_child(l)
+
+	func _process(delta: float) -> void:
+		t += delta
+		if ring_m != null:
+			ring_m.rotation.z = t * 2.2
+
+
+class TownGuard3D extends Node3D:
+	## Armored Ashfall Town Guard: supports "standby" (holding Gate/Watchtower posts)
+	## and "roving" (marching perimeter patrol routes around Ashfall Town). Actively defends
+	## the town gates against any approaching dungeon monsters, and players can click or press [E]
+	## to switch any guard between Roving Patrol and Standby Post!
+	var game
+	var mode: String = "standby" # standby | roving
+	var display_name: String = "Gate Sentinel"
+	var subtitle: String = "Standby Watch"
+	var accent: Color = Color(0.52, 0.82, 1.0)
+	var home_pos: Vector3 = Vector3.ZERO
+	var home_yaw: float = 0.0
+	var patrol_pts: Array = []
+	var patrol_idx: int = 0
+	var pause_t: float = 0.0
+	var atk_cd: float = 0.0
+	var swing_t: float = 0.0
+	var rig: Rig3D
+
+	func setup(g, pos: Vector3, guard_mode: String, yaw: float = 0.0, route: Array = []) -> void:
+		game = g
+		position = Vector3(pos.x, 0.0, pos.z)
+		home_pos = position
+		home_yaw = yaw
+		patrol_pts = route
+		mode = guard_mode
+		_sync_labels()
+		rig = Rig3D.new()
+		rig.build_minion("guard")
+		rig.rotation.y = yaw
+		add_child(rig)
+		var ring := Vfx3D.Aura3D.new()
+		ring.setup(0.75, accent, 0.75, 0.25)
+		add_child(ring)
+
+	func _sync_labels() -> void:
+		if mode == "roving":
+			display_name = "Town Patrol"
+			subtitle = "Roving Watch"
+			accent = Color(0.48, 0.88, 1.0)
+		else:
+			display_name = "Gate Sentinel"
+			subtitle = "Standby Post"
+			accent = Color(0.72, 0.82, 0.94)
+
+	func toggle_stance() -> void:
+		if mode == "standby":
+			mode = "roving"
+			if patrol_pts.is_empty():
+				var c: Vector3 = game.dungeon.room_center_3d(game.dungeon.start_room)
+				patrol_pts = [
+					c + Vector3(-11.0, 0, -8.5), c + Vector3(11.0, 0, -8.5),
+					c + Vector3(11.0, 0, 8.5), c + Vector3(-11.0, 0, 8.5),
+				]
+			patrol_idx = randi() % patrol_pts.size()
+			pause_t = 0.0
+		else:
+			mode = "standby"
+			home_pos = position
+		_sync_labels()
+		game.sfx.play("click")
+		game.hud.log_msg("%s → %s" % [display_name, subtitle], accent)
+
+	func _process(delta: float) -> void:
+		var p = game.player
+		if p == null or game.state != "playing":
+			return
+		var d2_p: float = (p.position.x - position.x) * (p.position.x - position.x) + (p.position.z - position.z) * (p.position.z - position.z)
+		if d2_p > 900.0: # Sleep when player is deep in dungeon (> 30m away)
+			return
+		atk_cd = maxf(0.0, atk_cd - delta)
+		swing_t = maxf(0.0, swing_t - delta)
+
+		# 1. Intercept any enemy approaching the Town Walls/Gates!
+		var foe = null
+		var best_d: float = 9.5
+		for e in game.enemies:
+			if not is_instance_valid(e) or e.dead or e.is_prop:
+				continue
+			var d: float = Vector2(e.position.x - position.x, e.position.z - position.z).length()
+			if d < best_d:
+				best_d = d
+				foe = e
+		if foe != null:
+			var to_f := Vector3(foe.position.x - position.x, 0.0, foe.position.z - position.z)
+			var df: float = to_f.length()
+			if df > 0.05:
+				rig.rotation.y = lerp_angle(rig.rotation.y, atan2(to_f.x, to_f.z), minf(1.0, delta * 12.0))
+			if df > 1.85:
+				position = game.dungeon.move_entity(position, to_f.normalized() * 5.6 * delta, 0.52)
+				rig.animate(delta, "run", 0.0, 1.15)
+			else:
+				if atk_cd <= 0.0:
+					atk_cd = 0.95
+					swing_t = 0.34
+					var dmg_v: float = 16.0 + float(game.area_level) * 5.0
+					game.hit_enemy(foe, dmg_v, false, position, 6.0)
+					game.vfx.slash(position, atan2(to_f.x, to_f.z), 1.35, 1.8, 0.22, Color(0.55, 0.88, 1.0))
+					game.sfx.play("swing", -9.0, 1.05)
+				if swing_t > 0.0:
+					rig.animate(delta, "melee", 1.0 - swing_t / 0.34)
+				else:
+					rig.animate(delta, "idle")
+			return
+
+		# 2. Roving Perimeter Patrol OR Standby Guard Post
+		if mode == "roving" and patrol_pts.size() > 0:
+			if pause_t > 0.0:
+				pause_t -= delta
+				rig.animate(delta, "idle")
+				return
+			var goal: Vector3 = patrol_pts[patrol_idx]
+			var diff := Vector3(goal.x - position.x, 0.0, goal.z - position.z)
+			var dist: float = diff.length()
+			if dist < 0.75:
+				patrol_idx = (patrol_idx + 1) % patrol_pts.size()
+				pause_t = randf_range(1.6, 3.2)
+				rig.animate(delta, "idle")
+			else:
+				var dir: Vector3 = diff / dist
+				position = game.dungeon.move_entity(position, dir * 3.4 * delta, 0.5)
+				rig.rotation.y = lerp_angle(rig.rotation.y, atan2(dir.x, dir.z), minf(1.0, delta * 8.0))
+				rig.animate(delta, "run", 0.0, 0.72)
+		else:
+			var back := Vector3(home_pos.x - position.x, 0.0, home_pos.z - position.z)
+			if back.length() > 0.55:
+				var dir_b: Vector3 = back.normalized()
+				position = game.dungeon.move_entity(position, dir_b * 3.8 * delta, 0.5)
+				rig.rotation.y = lerp_angle(rig.rotation.y, atan2(dir_b.x, dir_b.z), minf(1.0, delta * 8.0))
+				rig.animate(delta, "run", 0.0, 0.8)
+			else:
+				rig.rotation.y = lerp_angle(rig.rotation.y, home_yaw, minf(1.0, delta * 5.0))
+				rig.animate(delta, "idle")

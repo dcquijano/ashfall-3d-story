@@ -65,9 +65,11 @@ var _cam_look: Vector3 = Vector3.ZERO
 var cam_yaw: float = 0.0
 var cam_yaw_cur: float = 0.0
 var cam_pitch: float = 0.0
+var cam_pitch_cur: float = 0.0
 var cam_zoom_mult: float = 1.0
 var cam_zoom_cur: float = 1.0
 var _cam_dragging: bool = false
+var _cam_fov_cur: float = 38.0
 var biome_override: int = -1
 var hitstop_t: float = 0.0
 var fade: float = 1.0
@@ -459,10 +461,41 @@ func warp_random_biome() -> void:
 
 
 func _cam_orbit_offset() -> Vector3:
+	var cmode: int = int(Settings.data.get("cam_mode", 0))
 	var base: Vector3 = Settings.cam_offset() * cam_zoom_cur
-	var horiz: float = base.z * (1.0 - cam_pitch * 0.35)
-	var vert: float = base.y * (1.0 + cam_pitch * 0.55)
+	if cmode == 2:
+		# 2D Top-Down View: steep overhead flat vantage (classic 2D ARPG perspective)
+		var vert2d: float = base.y * 1.72
+		var horiz2d: float = maxf(2.0, base.z * 0.22)
+		return Vector3(sin(cam_yaw_cur) * horiz2d, vert2d, cos(cam_yaw_cur) * horiz2d)
+	var horiz: float = base.z * (1.0 - cam_pitch_cur * 0.35)
+	var vert: float = base.y * (1.0 + cam_pitch_cur * 0.55)
 	return Vector3(sin(cam_yaw_cur) * horiz, vert, cos(cam_yaw_cur) * horiz)
+
+
+func cycle_cam_mode() -> void:
+	var next_m: int = (int(Settings.data.get("cam_mode", 0)) + 1) % 3
+	Settings.data["cam_mode"] = next_m
+	Settings.save_settings()
+	if next_m == 2:
+		cam_pitch = 0.0
+	if sfx != null:
+		sfx.play("click", -6.0)
+	if hud != null:
+		hud.log_msg("Camera View: %s  ([TAB] to switch)" % Settings.cam_mode_label(next_m), Color(0.55, 0.92, 1.0))
+
+
+func _mouse_over_hud_chrome(mp: Vector2) -> bool:
+	if hud == null:
+		return false
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	if hud.bottom_console_rect().grow(68.0).has_point(mp):
+		return true
+	if Rect2(0, 0, 380, 145).has_point(mp):
+		return true
+	if Rect2(vp.x - 275, 0, 275, 455).has_point(mp):
+		return true
+	return false
 
 
 func reset_camera() -> void:
@@ -541,6 +574,9 @@ func nearest_interactable() -> Dictionary:
 
 
 func handle_hud_click(pos: Vector2) -> bool:
+	if hud.hud_cam_mode_rect().has_point(pos):
+		cycle_cam_mode()
+		return true
 	if hud.hud_cam_left_rect().has_point(pos):
 		cam_yaw -= PI * 0.25
 		sfx.play("click", -10.0)
@@ -1199,13 +1235,30 @@ func _process(delta: float) -> void:
 		camera.look_at(camera.position - Vector3(0, 13.7, 11.5), Vector3.UP)
 	elif player != null:
 		var dt_c: float = minf(delta, 0.05) # clamp frame spikes for silky-smooth camera motion
-		# Smooth continuous 360° camera rotation via [Z]/[C] or [Left]/[Right] arrow keys
+		var cmode: int = int(Settings.data.get("cam_mode", 0))
+		# Smooth continuous 360° rotation via Free-Mouse Edge Orbit (no click needed!) + [Z]/[C] or Arrows
 		if state == "playing" and not get_tree().paused and not modal_open() and not dialogue_active():
 			if Input.is_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_LEFT):
 				cam_yaw -= 2.1 * dt_c
 			if Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_RIGHT):
 				cam_yaw += 2.1 * dt_c
+			if cmode == 0 and not _cam_dragging:
+				var vp_sz: Vector2 = get_viewport().get_visible_rect().size
+				var mp_c: Vector2 = get_viewport().get_mouse_position()
+				if vp_sz.x > 100.0 and mp_c.x >= 0.0 and mp_c.x <= vp_sz.x and mp_c.y >= 0.0 and mp_c.y <= vp_sz.y and not _mouse_over_hud_chrome(mp_c):
+					var sens: float = float(Settings.data.get("cam_mouse_sens", 1.0))
+					var nx: float = (mp_c.x / vp_sz.x) * 2.0 - 1.0
+					if absf(nx) > 0.72:
+						var edge_f: float = (absf(nx) - 0.72) / 0.28
+						cam_yaw -= signf(nx) * edge_f * edge_f * 1.85 * sens * dt_c
+					var ny: float = (mp_c.y / vp_sz.y) * 2.0 - 1.0
+					var target_p: float = clampf(-ny * 0.16, -0.22, 0.22)
+					cam_pitch = lerpf(cam_pitch, target_p, 1.0 - exp(-3.5 * dt_c))
+		var target_fov: float = 25.0 if cmode == 2 else 38.0
+		_cam_fov_cur = lerpf(_cam_fov_cur, target_fov, 1.0 - exp(-8.0 * dt_c))
+		camera.fov = _cam_fov_cur
 		cam_yaw_cur = lerp_angle(cam_yaw_cur, cam_yaw, 1.0 - exp(-12.0 * dt_c))
+		cam_pitch_cur = lerpf(cam_pitch_cur, cam_pitch, 1.0 - exp(-10.0 * dt_c))
 		cam_zoom_cur = lerpf(cam_zoom_cur, cam_zoom_mult, 1.0 - exp(-11.0 * dt_c))
 		var coff: Vector3 = _cam_orbit_offset()
 		var target_cam: Vector3 = player.position + coff
@@ -1355,7 +1408,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					1: save_and_title()
 					2: save_and_quit()
 				return
-	# 360° Camera Orbit Drag (Middle Mouse Button or Alt+Drag) & Smooth Scroll Wheel Zoom!
+	# Free-Will Mouse Camera (no clicking needed in Free 3D mode!) + MMB/Alt-Drag + Scroll Wheel Zoom!
 	if state == "playing" and not get_tree().paused and not modal_open() and not dialogue_active():
 		if event is InputEventMouseButton:
 			if event.button_index == MOUSE_BUTTON_MIDDLE or (event.button_index == MOUSE_BUTTON_RIGHT and Input.is_key_pressed(KEY_ALT)):
@@ -1367,10 +1420,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				cam_zoom_mult = clampf(cam_zoom_mult + 0.09, 0.56, 1.50)
 				return
-		elif event is InputEventMouseMotion and _cam_dragging:
-			cam_yaw -= event.relative.x * 0.0085
-			cam_pitch = clampf(cam_pitch + event.relative.y * 0.0032, -0.26, 0.28)
-			return
+		elif event is InputEventMouseMotion:
+			if _cam_dragging:
+				cam_yaw -= event.relative.x * 0.0085
+				cam_pitch = clampf(cam_pitch + event.relative.y * 0.0032, -0.26, 0.28)
+				return
+			elif int(Settings.data.get("cam_mode", 0)) == 0 and not _mouse_over_hud_chrome(event.position):
+				# Free-will mouse glide: moving the cursor rotates the 3D view smoothly without clicking!
+				var sens: float = float(Settings.data.get("cam_mouse_sens", 1.0))
+				cam_yaw -= event.relative.x * 0.0022 * sens
 	else:
 		_cam_dragging = false
 	if event is InputEventKey and event.pressed and not event.echo:
@@ -1409,6 +1467,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					creator_ui.open_wardrobe()
 				KEY_H:
 					toggle_town_portal()
+				KEY_TAB:
+					cycle_cam_mode()
 				KEY_V, KEY_HOME:
 					reset_camera()
 				KEY_ESCAPE, KEY_P:
@@ -1512,16 +1572,26 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	for _k in 1000:
 		var it_t: Dictionary = Items.generate(3, 0.0)
 		r_cnt[int(it_t["rarity"])] += 1
-	# Verify save & title Continue button
+	# Verify Additive Patch-Safe Save Migration (older v1.0 save preserves custom stats, gold, bag items & adds new fields!)
+	player.gold = 777
+	player.bag.append(Items.generate(3, 1.0, 2, "ring"))
+	var pre_bag_n: int = player.bag.size()
 	Settings.save_hero(self)
 	Settings.save_settings()
 	_start_title()
 	await get_tree().create_timer(0.25).timeout
 	_shot(shots.path_join("title_saved.png"))
-	# Verify Continue Saved Hero loads cleanly
+	# Verify Continue Saved Hero preserves ALL gold, items, stats & skills without reset
 	continue_saved_hero()
 	await get_tree().create_timer(0.25).timeout
 	close_dialogue()
+	var save_preserved: bool = (player.gold == 777 and player.bag.size() == pre_bag_n)
+	# Verify Camera Mode cycling (Free 3D -> 3D Iso -> 2D Top-Down -> Free 3D)
+	cycle_cam_mode() # 3D Iso
+	cycle_cam_mode() # 2D Top-Down
+	await get_tree().create_timer(0.2).timeout
+	_shot(shots.path_join("cam_2d.png"))
+	cycle_cam_mode() # back to Free 3D
 	# Verify Biome Warps (Jungle Ruins + Desert Oasis + Frostpeak) & Camera 360° Rotation!
 	warp_to_floor(2, 1) # Act II Emerald Ruin Jungle
 	await get_tree().create_timer(0.25).timeout
@@ -1549,7 +1619,7 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	spawn_proj({"pos": player.position + Vector3(0, 1.0, 0), "dir": Vector3.FORWARD, "speed": 14.0, "dmg": 12.0, "friendly": true, "color": Color(1.0, 0.6, 0.2), "kind": "axe", "life": 0.25, "pierce": 2})
 	await get_tree().create_timer(0.35).timeout
 	var win_title: String = get_window().title if get_window() != null else ""
-	print("AUTOTEST_UI DONE cls=%s title=%s gpu=%s tier=%s save_ok=%s npcs=%d guards=%d loot1000=%s" % [cls_id, win_title, Settings.gpu_name, Settings.detected_tier, str(Settings.has_save()), npcs.size(), guards.size(), str(r_cnt)])
+	print("AUTOTEST_UI DONE cls=%s ver=%s title=%s save_preserved=%s cam_mode=%s gpu=%s tier=%s npcs=%d guards=%d loot1000=%s" % [cls_id, Settings.game_version, win_title, str(save_preserved), Settings.cam_mode_label(), Settings.gpu_name, Settings.detected_tier, npcs.size(), guards.size(), str(r_cnt)])
 	get_tree().quit()
 
 

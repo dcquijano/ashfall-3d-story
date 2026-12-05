@@ -17,8 +17,8 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("DCQuijano Studios")]
 [assembly: AssemblyProduct("Ashfall 3D: Dark-Fantasy Story Edition")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 DCQuijano Studios")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 public class SetupForm : Form
 {
@@ -29,7 +29,7 @@ public class SetupForm : Form
     const string GITHUB_VER = "https://raw.githubusercontent.com/dcquijano/ashfall-3d-story/main/version.txt";
 
     static readonly string[] INCLUDE_FILES = {
-        "Ashfall.exe", "AshfallSetup.exe", "project.godot", "main.tscn", "version.txt", "README.md"
+        "Ashfall.exe", "AshfallSetup.exe", "project.godot", "main.tscn", "version.txt", "CHANGELOG.md", "README.md"
     };
     static readonly string[] INCLUDE_DIRS = { "scripts", "assets" };
 
@@ -306,7 +306,27 @@ public class SetupForm : Form
             if (File.Exists(vp)) return File.ReadAllText(vp).Trim();
         }
         catch { }
-        return "1.2.0";
+        return "1.3.0";
+    }
+
+    void BackupHeroSaveBeforePatch(string currentVer)
+    {
+        try
+        {
+            string saveDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Godot", "app_userdata", "Ashfall 3D");
+            string saveFile = Path.Combine(saveDir, "savegame.json");
+            if (File.Exists(saveFile))
+            {
+                string safeVer = currentVer.Replace(".", "_");
+                string bakFile = Path.Combine(saveDir, "savegame_pre_patch_v" + safeVer + ".bak.json");
+                File.Copy(saveFile, bakFile, true);
+                Log("Backed up Hero Save before patch -> " + Path.GetFileName(bakFile) + " (Items & stats 100% preserved!)");
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("Save backup note: " + ex.Message);
+        }
     }
 
     void RefreshVersionBanner()
@@ -564,11 +584,12 @@ public class SetupForm : Form
                 string src = DownloadLatestZipFromGitHub(tempDir);
 
                 StopRunningGame();
-                SetProgress(48, "Applying update (preserving Hero Save Files)...");
+                BackupHeroSaveBeforePatch(localVer);
+                SetProgress(48, "Applying update (preserving Hero Save Files & Stats)...");
                 CopyPackageAndWriteManifest(src, dst);
                 RegisterShortcutsAndUninstall(dst);
                 SetProgress(100, "Ashfall 3D updated to v" + ReadVersion(dst) + "!");
-                Log("Update complete! Your Hero saves & settings were safely preserved.");
+                Log("Update complete! Your Hero characters, items, gold & stats were safely preserved.");
             }
             catch (Exception ex)
             {
@@ -641,6 +662,7 @@ public class SetupForm : Form
                         src = DownloadLatestZipFromGitHub(tempDir);
                     }
                     StopRunningGame();
+                    BackupHeroSaveBeforePatch(ReadVersion(dst));
                     CopyPackageAndWriteManifest(src, dst);
                 }
 

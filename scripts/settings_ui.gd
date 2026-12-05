@@ -8,7 +8,7 @@ var hover_row: int = -1
 var hover_btn: int = -1
 var saved_flash: float = 0.0
 
-const PANEL := Vector2(760, 588)
+const PANEL := Vector2(760, 628)
 const IRON_DARK := Color(0.05, 0.045, 0.058, 0.97)
 const GOLD_DIM := Color(0.48, 0.38, 0.22, 0.94)
 const GOLD_HI := Color(0.86, 0.72, 0.42, 0.96)
@@ -24,9 +24,11 @@ const ROWS: Array = [
 	{"key": "vsync", "label": "V-Sync", "type": "bool"},
 	{"key": "fps_cap", "label": "Max Frame Rate", "vals": [30, 60, 120, 144, 0], "opts": ["30 FPS", "60 FPS", "120 FPS", "144 FPS", "Uncapped"]},
 	{"key": "blood_level", "label": "Blood & Gore Detail", "opts": ["Low", "Medium", "High"]},
+	{"key": "cam_mode", "label": "Camera View Mode [TAB]", "opts": ["Free 3D (Mouse)", "3D Isometric", "2D Top-Down"]},
+	{"key": "cam_mouse_sens", "label": "Free-Cam Mouse Speed", "vals": [0.5, 1.0, 1.5], "opts": ["Gentle", "Balanced", "Fast"]},
 	{"key": "cam_zoom", "label": "Camera Distance", "opts": ["Close", "Standard", "Far"]},
 	{"key": "master_vol", "label": "Master Audio Volume", "type": "vol"},
-	{"key": "show_fps", "label": "Show FPS & GPU Info", "type": "bool"},
+	{"key": "show_fps", "label": "Show FPS & Version", "type": "bool"},
 ]
 
 
@@ -55,7 +57,7 @@ func _center() -> void:
 
 
 func _row_rect(i: int) -> Rect2:
-	return Rect2(26, 114 + i * 31, PANEL.x - 52, 27)
+	return Rect2(26, 110 + i * 30, PANEL.x - 52, 26)
 
 
 func _btn_rect(i: int) -> Rect2:

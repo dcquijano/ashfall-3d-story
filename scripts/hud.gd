@@ -136,6 +136,10 @@ func hud_cam_right_rect() -> Rect2:
 	return Rect2(size.x - 62.0, 392.0, 48.0, 24.0)
 
 
+func hud_cam_mode_rect() -> Rect2:
+	return Rect2(size.x - 256.0, 420.0, 242.0, 24.0)
+
+
 func hud_tp_rect() -> Rect2:
 	return Rect2(size.x - 256.0, 324.0, 242.0, 28.0)
 
@@ -392,7 +396,7 @@ func _draw_splash() -> void:
 			draw_texture_rect(Art.game_logo, Rect2(cx - esz * 0.5, cy - esz * 0.5 - 64.0, esz, esz), false, Color(1, 1, 1, a2))
 		_text(Vector2(0, cy + 132), "ASHFALL", 64, Color(0.95, 0.24, 0.14, a2), HORIZONTAL_ALIGNMENT_CENTER, size.x, false, true)
 		draw_line(Vector2(cx - 220, cy + 146), Vector2(cx + 220, cy + 146), Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, a2 * 0.85), 1.6)
-		_text(Vector2(0, cy + 174), "3D DARK-FANTASY STORY EDITION  ·  CREATED BY DCQUIJANO", 15, Color(0.94, 0.86, 0.66, a2), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
+		_text(Vector2(0, cy + 174), "v%s %s  ·  3D & 2D DARK-FANTASY EDITION  ·  CREATED BY DCQUIJANO" % [Settings.game_version, Settings.BUILD_CHANNEL.to_upper()], 15, Color(0.94, 0.86, 0.66, a2), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
 	_text(Vector2(0, size.y - 22), "Click or press SPACE to skip", 12, Color(0.62, 0.6, 0.62, 0.75), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
@@ -413,7 +417,7 @@ func _draw_credits_modal() -> void:
 	var rows: Array = [
 		["Creator & Lead Developer", "DCQuijano  (Darius Cumpio Quijano)"],
 		["Studio & Publisher", "DCQuijano Studios"],
-		["Edition", "Ashfall 3D: Dark-Fantasy Story Edition  (v1.0)"],
+		["Edition & Version", "Ashfall 3D v%s (%s · Patch-Safe Hero Saves)" % [Settings.game_version, Settings.BUILD_CHANNEL]],
 		["Engine & 3D Graphics", "Godot 4.7  ·  PBR Normal Maps  ·  ACES Bloom & Shaders"],
 		["Hardware Optimization", "Auto-Adaptive NVIDIA RTX, GTX & Dell / Laptop Profiles"],
 		["Campaign & Systems", "6-Act World (Jungle, Desert, Frost, Crypt) · 8 Human NPCs · 360° Cam"],
@@ -440,7 +444,7 @@ func _draw_title() -> void:
 	_text(Vector2(0, 68), "ASHFALL", 64, Color(0.92, 0.22, 0.14), HORIZONTAL_ALIGNMENT_CENTER, size.x, false, true)
 	draw_line(Vector2(size.x * 0.5 - 230, 82), Vector2(size.x * 0.5 + 230, 82), GOLD_DIM, 1.5)
 	draw_circle(Vector2(size.x * 0.5, 82), 4.0, GOLD_HI)
-	_text(Vector2(0, 105), "3D DARK-FANTASY EDITION  ·  DCQUIJANO STUDIOS", 16, Color(0.93, 0.85, 0.66), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
+	_text(Vector2(0, 105), "v%s %s  ·  3D & 2D DARK-FANTASY EDITION  ·  DCQUIJANO STUDIOS" % [Settings.game_version, Settings.BUILD_CHANNEL.to_upper()], 16, Color(0.93, 0.85, 0.66), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
 	_text(Vector2(0, 128), "Click any class or press [1]–[8] to customize your Hero, Costumes & Meta Build", 13, Color(0.76, 0.74, 0.72), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	var mp: Vector2 = get_local_mouse_position()
 	# Top-right Settings & Exit Game buttons on Title Screen
@@ -499,7 +503,7 @@ func _draw_title() -> void:
 
 	draw_rect(Rect2(0, size.y - 38, size.x, 38), Color(0.03, 0.025, 0.035, 0.86))
 	draw_line(Vector2(0, size.y - 38), Vector2(size.x, size.y - 38), Color(0.55, 0.44, 0.28, 0.35), 1.0)
-	_text(Vector2(18, size.y - 14), "LMB Move/Attack · RMB/1/2 Skills · MMB/Z/C Rotate Cam · Scroll Zoom · H Town Portal · J Skills · U Stats · K Wardrobe", 12, Color(0.80, 0.77, 0.72), HORIZONTAL_ALIGNMENT_LEFT)
+	_text(Vector2(18, size.y - 14), "LMB Move/Attack · Mouse Free-Cam · [TAB] 3D/2D View · Scroll Zoom · H Portal · J Skills · U Stats · K Wardrobe", 12, Color(0.80, 0.77, 0.72), HORIZONTAL_ALIGNMENT_LEFT)
 	# Official Creator Credits Button (bottom-right)
 	var crr: Rect2 = title_credits_rect()
 	var crh: bool = crr.has_point(mp)
@@ -873,11 +877,21 @@ func _draw_game() -> void:
 		draw_rect(br_c, GOLD_HI if ch_c else GOLD_DIM, false, 1.3)
 		_text(br_c.position + Vector2(0, 16), cb[1], 10, GOLD_HI if ch_c else Color(0.84, 0.82, 0.78), HORIZONTAL_ALIGNMENT_CENTER, br_c.size.x, true)
 
-	# Kill Streak / Massacre Counter Plaque (right side below Camera Control bar)
+	# Clickable View Mode Switcher Pill ([TAB] Free 3D Mouse / 3D Isometric / 2D Top-Down)
+	var cmr: Rect2 = hud_cam_mode_rect()
+	var cmh: bool = cmr.has_point(mp) and not get_tree().paused
+	var cmode_i: int = int(Settings.data.get("cam_mode", 0))
+	var cm_col: Color = Color(0.42, 0.96, 0.72) if cmode_i == 0 else (Color(0.55, 0.86, 1.0) if cmode_i == 1 else Color(0.98, 0.78, 0.36))
+	draw_rect(cmr, Color(0.14, 0.17, 0.22, 0.94) if cmh else Color(0.05, 0.052, 0.072, 0.88))
+	draw_rect(Rect2(cmr.position, Vector2(4.0, cmr.size.y)), cm_col)
+	draw_rect(cmr, cm_col if cmh else Color(cm_col.r, cm_col.g, cm_col.b, 0.65), false, 1.3)
+	_text(cmr.position + Vector2(0, 16), "[TAB] View: %s" % Settings.cam_mode_label(cmode_i), 10, cm_col.lightened(0.18) if cmh else cm_col, HORIZONTAL_ALIGNMENT_CENTER, cmr.size.x, true)
+
+	# Kill Streak / Massacre Counter Plaque (right side below Camera Mode switcher)
 	if game.kill_streak >= 3 and game.kill_streak_t > 0.0:
 		var kw: float = 212.0
 		var kh: float = 48.0
-		var kr_m := Rect2(size.x - kw - 14.0, 424.0, kw, kh)
+		var kr_m := Rect2(size.x - kw - 14.0, 452.0, kw, kh)
 		var ka: float = clampf(game.kill_streak_t / 4.6, 0.0, 1.0)
 		_bevel_panel(kr_m, Color(0.14, 0.03, 0.025, 0.9), Color(1.0, 0.45, 0.15, 0.9), Color(1.0, 0.82, 0.35))
 		var tier_lbl: String = "CARNAGE!" if game.kill_streak >= 20 else ("SLAUGHTER!" if game.kill_streak >= 10 else "MASSACRE!")
@@ -886,12 +900,12 @@ func _draw_game() -> void:
 		draw_rect(bar_m, Color(0.05, 0.02, 0.02, 0.9))
 		draw_rect(Rect2(bar_m.position, Vector2(bar_m.size.x * ka, bar_m.size.y)), Color(1.0, 0.42, 0.12))
 
-	# Optional Live FPS & GPU Hardware Telemetry Badge (bottom-right)
+	# Optional Live Version, FPS & GPU Hardware Telemetry Badge (bottom-right)
 	if bool(Settings.data.get("show_fps", true)):
 		var fps: int = Engine.get_frames_per_second()
-		var short_gpu: String = Settings.gpu_name.replace("NVIDIA GeForce ", "").replace("Intel(R) ", "").substr(0, 22)
-		var perf_s: String = "%d FPS  ·  %s  ·  %s" % [fps, short_gpu, Settings.preset_label(String(Settings.data["preset"]))]
-		var pw: float = 340.0
+		var short_gpu: String = Settings.gpu_name.replace("NVIDIA GeForce ", "").replace("Intel(R) ", "").substr(0, 18)
+		var perf_s: String = "v%s  ·  %d FPS  ·  %s  ·  %s" % [Settings.game_version, fps, short_gpu, Settings.cam_mode_label()]
+		var pw: float = 368.0
 		var pr_f := Rect2(size.x - pw - 12.0, size.y - 28.0, pw, 22.0)
 		draw_rect(pr_f, Color(0.03, 0.025, 0.04, 0.72))
 		draw_rect(pr_f, Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, 0.45), false, 1.0)
@@ -957,7 +971,7 @@ func _draw_game() -> void:
 		draw_circle(Vector2(cx, div_y), 3.6, GOLD_HI)
 		# Hero summary & save status badge
 		_text(Vector2(pr_p.position.x, pr_p.position.y + 84), "%s  ·  Lv %d %s  ·  Floor %d  ·  %d Gold" % [p.hero_name, p.level, p.cls["name"], game.floor_n, p.gold], 13, Color(0.88, 0.85, 0.78), HORIZONTAL_ALIGNMENT_CENTER, pr_p.size.x, true)
-		var sv_txt: String = "✓ Saved at %s  (user://savegame.json)" % game.last_saved_time if game.last_saved_time != "" else "Auto-saves on floor entry, level up & exit"
+		var sv_txt: String = "v%s · ✓ Saved at %s (Patch-Safe · Items & Stats Preserved)" % [Settings.game_version, game.last_saved_time] if game.last_saved_time != "" else "v%s · Patch-Safe Auto-Save (Items & Stats Never Reset)" % Settings.game_version
 		var sv_col: Color = Color(0.48, 0.96, 0.58) if game.last_saved_time != "" else Color(0.7, 0.68, 0.66)
 		_text(Vector2(pr_p.position.x, pr_p.position.y + 106), sv_txt, 11, sv_col, HORIZONTAL_ALIGNMENT_CENTER, pr_p.size.x)
 		# 5 Clickable Gothic Menu Buttons

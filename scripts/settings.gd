@@ -5,7 +5,12 @@ extends RefCounted
 
 const CFG_PATH: String = "user://settings.cfg"
 const SAVE_PATH: String = "user://savegame.json"
+const SAVE_BAK_PATH: String = "user://savegame.bak.json"
+const SAVE_TMP_PATH: String = "user://savegame.tmp.json"
+const SAVE_SCHEMA: int = 3
+const BUILD_CHANNEL: String = "Release"
 
+static var game_version: String = "1.3.0"
 static var loaded: bool = false
 static var gpu_name: String = "Unknown GPU"
 static var gpu_vendor: String = "Unknown"
@@ -24,16 +29,35 @@ static var data: Dictionary = {
 	"vsync": true,
 	"fps_cap": 120,            # 30 | 60 | 120 | 144 | 0 (Uncapped)
 	"blood_level": 2,          # 0 Low, 1 Medium, 2 High
+	"cam_mode": 0,             # 0 Free 3D (Mouse), 1 3D Isometric, 2 2D Top-Down
+	"cam_mouse_sens": 1.0,     # 0.5 | 1.0 | 1.5
 	"cam_zoom": 1,             # 0 Close, 1 Standard, 2 Far
 	"master_vol": 0.85,        # 0.0..1.0
 	"show_fps": true,
 }
 
 
+static func _load_version() -> void:
+	if FileAccess.file_exists("res://version.txt"):
+		var v: String = FileAccess.get_file_as_string("res://version.txt").strip_edges()
+		if v != "":
+			game_version = v
+
+
+static func cam_mode_label(m: int = -1) -> String:
+	var idx: int = int(data.get("cam_mode", 0)) if m < 0 else m
+	match idx:
+		0: return "Free 3D (Mouse)"
+		1: return "3D Isometric"
+		2: return "2D Top-Down"
+		_: return "Free 3D (Mouse)"
+
+
 static func ensure_loaded() -> void:
 	if loaded:
 		return
 	loaded = true
+	_load_version()
 	detect_hardware()
 	var cfg := ConfigFile.new()
 	if cfg.load(CFG_PATH) == OK:
@@ -178,73 +202,202 @@ static func cam_offset() -> Vector3:
 		_: return Vector3(0, 14.4, 11.4)
 
 
-# ------------------------------------------------------------------ Hero Save / Load
+# ------------------------------------------------------------------ Patch-Safe Additive Hero Save / Load
 static func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+	return FileAccess.file_exists(SAVE_PATH) or FileAccess.file_exists(SAVE_BAK_PATH)
+
+
+static func _read_json_dict(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var txt: String = FileAccess.get_file_as_string(path)
+	if txt.strip_edges() == "":
+		return {}
+	var parsed = JSON.parse_string(txt)
+	return parsed if parsed is Dictionary else {}
 
 
 static func peek_save() -> Dictionary:
-	if not has_save():
+	var s: Dictionary = _read_json_dict(SAVE_PATH)
+	if s.is_empty():
+		# Automatic fallback recovery from backup if primary save was ever interrupted
+		s = _read_json_dict(SAVE_BAK_PATH)
+	return s
+
+
+static func _sanitize_saved_item(raw, fallback_slot: String = "") -> Dictionary:
+	## Preserves EVERY existing item stat/affix from older patches and only adds missing new fields.
+	if not (raw is Dictionary) or raw.is_empty():
 		return {}
-	var txt: String = FileAccess.get_file_as_string(SAVE_PATH)
-	var parsed = JSON.parse_string(txt)
-	return parsed if parsed is Dictionary else {}
+	var it: Dictionary = raw.duplicate(true)
+	if not it.has("slot") or String(it["slot"]) == "":
+		it["slot"] = fallback_slot if fallback_slot != "" else "weapon"
+	if not it.has("name"):
+		it["name"] = "Relic " + String(it["slot"]).capitalize()
+	if not it.has("rarity"):
+		it["rarity"] = 1
+	if not it.has("ilvl"):
+		it["ilvl"] = 1
+	if not it.has("affixes") or not (it["affixes"] is Array):
+		it["affixes"] = []
+	return it
+
+
+static func _migrate_save_additive(raw: Dictionary, cls_id: String) -> Dictionary:
+	## Forward-compatible additive migration: NEVER resets characters, items, gold, or stats across patches.
+	## Only adds newly introduced patch fields with safe defaults while preserving every existing value.
+	var s: Dictionary = raw.duplicate(true)
+	var old_ver: String = String(s.get("game_version", "1.0.0"))
+	var old_schema: int = int(s.get("save_schema", 1))
+	if old_ver != game_version or old_schema < SAVE_SCHEMA:
+		# Archive a non-destructive pre-patch backup once per version upgrade!
+		var ver_safe: String = old_ver.replace(".", "_")
+		var pre_path: String = "user://savegame_backup_v%s.json" % ver_safe
+		if not FileAccess.file_exists(pre_path):
+			var bf := FileAccess.open(pre_path, FileAccess.WRITE)
+			if bf != null:
+				bf.store_string(JSON.stringify(raw, "\t"))
+				bf.close()
+	# Additively ensure all new patch containers exist without erasing older entries
+	if not s.has("created_version"):
+		s["created_version"] = old_ver
+	s["game_version"] = game_version
+	s["save_schema"] = SAVE_SCHEMA
+	if not s.has("patch_history") or not (s["patch_history"] is Array):
+		s["patch_history"] = [old_ver]
+	if not (s["patch_history"] as Array).has(game_version):
+		(s["patch_history"] as Array).append(game_version)
+
+	# Additive custom stats merge (keeps all existing stats, adds any newly added stat keys at 0)
+	var cs_merged: Dictionary = HeroCustom.sanitize_stats(s.get("custom_stats", {}))
+	if s.get("custom_stats") is Dictionary:
+		for k in (s["custom_stats"] as Dictionary).keys():
+			if not cs_merged.has(k):
+				cs_merged[k] = s["custom_stats"][k]
+	s["custom_stats"] = cs_merged
+
+	# Additive skill ranks merge (keeps all existing skill ranks, adds newly added class skills at Rank 1)
+	var sr_merged: Dictionary = {}
+	if s.get("skill_ranks") is Dictionary:
+		for k in (s["skill_ranks"] as Dictionary).keys():
+			sr_merged[k] = clampi(int(s["skill_ranks"][k]), 1, 5)
+	for sid_p in Data.CLASS_SKILL_POOLS.get(cls_id, []):
+		if not sr_merged.has(sid_p):
+			sr_merged[sid_p] = 1
+	s["skill_ranks"] = sr_merged
+
+	# Additive appearance merge (keeps existing look/costume/name, adds new appearance keys with defaults)
+	var app_def: Dictionary = HeroCustom.default_for(cls_id)
+	var app_merged: Dictionary = app_def.duplicate(true)
+	if s.get("appearance") is Dictionary:
+		for k in (s["appearance"] as Dictionary).keys():
+			app_merged[k] = s["appearance"][k]
+	elif s.has("hero_name"):
+		app_merged["hero_name"] = String(s["hero_name"])
+	s["appearance"] = HeroCustom.sanitize(app_merged, cls_id)
+
+	# Additive equipment & bag merge (never drops items; fills missing item fields safely)
+	var eq_merged: Dictionary = {}
+	var raw_eq: Dictionary = s.get("equipment", {}) if s.get("equipment") is Dictionary else {}
+	for slot in Items.SLOTS:
+		var raw_it = raw_eq.get(slot, null)
+		eq_merged[slot] = _sanitize_saved_item(raw_it, slot) if raw_it is Dictionary else null
+	for extra_slot in raw_eq.keys():
+		if not eq_merged.has(extra_slot):
+			eq_merged[extra_slot] = raw_eq[extra_slot]
+	s["equipment"] = eq_merged
+
+	var bag_merged: Array = []
+	if s.get("bag") is Array:
+		for it_r in s["bag"]:
+			if it_r is Dictionary and not it_r.is_empty():
+				bag_merged.append(_sanitize_saved_item(it_r))
+	s["bag"] = bag_merged
+	return s
 
 
 static func save_hero(game) -> bool:
 	if game == null or game.player == null:
 		return false
 	var p = game.player
-	var payload: Dictionary = {
-		"cls_id": p.cls_id,
-		"hero_name": p.hero_name,
-		"appearance": p.appearance,
-		"custom_stats": p.custom_stats,
-		"stat_points": p.stat_points,
-		"skill_points": p.skill_points,
-		"skill_ranks": p.skill_ranks,
-		"skill_ids": p.skill_ids,
-		"build_idx": p.build_idx,
-		"level": p.level,
-		"xp": p.xp,
-		"xp_next": p.xp_next,
-		"gold": p.gold,
-		"potions": p.potions,
-		"floor_n": game.floor_n,
-		"kills": game.kills,
-		"town_rank": game.town_rank,
-		"equipment": p.equipment,
-		"bag": p.bag,
-	}
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f == null:
+	# Start from existing save dictionary so any future/extra keys are preserved additively!
+	var existing: Dictionary = peek_save()
+	var payload: Dictionary = existing.duplicate(true) if (not existing.is_empty() and String(existing.get("cls_id", "")) == p.cls_id) else {}
+	if not payload.has("created_version"):
+		payload["created_version"] = game_version
+	var hist: Array = payload.get("patch_history", []) if payload.get("patch_history") is Array else []
+	if not hist.has(game_version):
+		hist.append(game_version)
+	payload["save_schema"] = SAVE_SCHEMA
+	payload["game_version"] = game_version
+	payload["patch_history"] = hist
+	payload["cls_id"] = p.cls_id
+	payload["hero_name"] = p.hero_name
+	payload["appearance"] = p.appearance.duplicate(true)
+	payload["custom_stats"] = p.custom_stats.duplicate(true)
+	payload["stat_points"] = p.stat_points
+	payload["skill_points"] = p.skill_points
+	payload["skill_ranks"] = p.skill_ranks.duplicate(true)
+	payload["skill_ids"] = p.skill_ids.duplicate()
+	payload["build_idx"] = p.build_idx
+	payload["level"] = p.level
+	payload["xp"] = p.xp
+	payload["xp_next"] = p.xp_next
+	payload["gold"] = p.gold
+	payload["potions"] = p.potions
+	payload["floor_n"] = game.floor_n
+	payload["biome_override"] = game.biome_override
+	payload["kills"] = game.kills
+	payload["bounty_claimed_kills"] = game.bounty_claimed_kills
+	payload["town_rank"] = game.town_rank
+	payload["equipment"] = p.equipment.duplicate(true)
+	payload["bag"] = p.bag.duplicate(true)
+
+	var json_str: String = JSON.stringify(payload, "\t")
+	# Backup previous valid save before atomic overwrite so a crash never wipes progress
+	if FileAccess.file_exists(SAVE_PATH):
+		var prev_txt: String = FileAccess.get_file_as_string(SAVE_PATH)
+		if prev_txt.strip_edges() != "":
+			var bf := FileAccess.open(SAVE_BAK_PATH, FileAccess.WRITE)
+			if bf != null:
+				bf.store_string(prev_txt)
+				bf.close()
+	var tf := FileAccess.open(SAVE_TMP_PATH, FileAccess.WRITE)
+	if tf == null:
 		return false
-	f.store_string(JSON.stringify(payload, "\t"))
-	f.close()
+	tf.store_string(json_str)
+	tf.close()
+	var err: Error = DirAccess.rename_absolute(ProjectSettings.globalize_path(SAVE_TMP_PATH), ProjectSettings.globalize_path(SAVE_PATH))
+	if err != OK:
+		# Fallback direct write if rename was blocked
+		var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+		if f == null:
+			return false
+		f.store_string(json_str)
+		f.close()
 	return true
 
 
 static func load_hero_into(game, p) -> Dictionary:
-	var s: Dictionary = peek_save()
-	if s.is_empty():
+	var raw: Dictionary = peek_save()
+	if raw.is_empty():
 		return {}
-	p.level = int(s.get("level", 1))
-	p.xp = float(s.get("xp", 0.0))
-	p.xp_next = float(s.get("xp_next", 60.0))
-	p.gold = int(s.get("gold", 0))
-	p.potions = int(s.get("potions", 3))
-	p.custom_stats = HeroCustom.sanitize_stats(s.get("custom_stats", {}))
+	var s: Dictionary = _migrate_save_additive(raw, p.cls_id)
+	p.level = maxi(1, int(s.get("level", 1)))
+	p.xp = maxf(0.0, float(s.get("xp", 0.0)))
+	p.xp_next = maxf(60.0, float(s.get("xp_next", 60.0 * pow(p.level, 1.4))))
+	p.gold = maxi(0, int(s.get("gold", 0)))
+	p.potions = clampi(int(s.get("potions", 3)), 0, 9)
+	p.custom_stats = s["custom_stats"]
 	var expected_pts: int = HeroCustom.STARTING_STAT_POINTS + maxi(0, p.level - 1) * HeroCustom.LEVEL_STAT_POINTS
-	p.stat_points = maxi(0, int(s.get("stat_points", maxi(0, expected_pts - HeroCustom.total_spent(p.custom_stats)))))
-	var sr_raw = s.get("skill_ranks", {})
-	if sr_raw is Dictionary:
-		for k in sr_raw.keys():
-			if Data.SKILLS.has(k):
-				p.skill_ranks[k] = clampi(int(sr_raw[k]), 1, 5)
+	var min_pts: int = maxi(0, expected_pts - HeroCustom.total_spent(p.custom_stats))
+	p.stat_points = maxi(min_pts, int(s.get("stat_points", min_pts)))
+	p.skill_ranks = s["skill_ranks"]
 	var spent_sk: int = 0
 	for k in p.skill_ranks.keys():
 		spent_sk += maxi(0, int(p.skill_ranks[k]) - 1)
-	p.skill_points = maxi(0, int(s.get("skill_points", maxi(0, (3 + maxi(0, p.level - 1)) - spent_sk))))
+	var min_skp: int = maxi(0, (3 + maxi(0, p.level - 1)) - spent_sk)
+	p.skill_points = maxi(min_skp, int(s.get("skill_points", min_skp)))
 	var sids = s.get("skill_ids", [])
 	if sids is Array and sids.size() == 4:
 		var ok_ids: bool = true
@@ -253,24 +406,21 @@ static func load_hero_into(game, p) -> Dictionary:
 				ok_ids = false
 		if ok_ids:
 			p.skill_ids = sids.duplicate()
-	var app_s = s.get("appearance", {})
-	if app_s is Dictionary and not app_s.is_empty():
-		p.apply_appearance(app_s)
-	elif s.has("hero_name"):
-		var a0: Dictionary = HeroCustom.default_for(p.cls_id)
-		a0["hero_name"] = String(s["hero_name"])
-		p.apply_appearance(a0)
-	var eq = s.get("equipment", {})
-	if eq is Dictionary:
-		for slot in Items.SLOTS:
-			p.equipment[slot] = eq.get(slot, null)
-	var bg = s.get("bag", [])
-	if bg is Array:
+	p.apply_appearance(s["appearance"])
+	var eq: Dictionary = s["equipment"]
+	for slot in Items.SLOTS:
+		var it = eq.get(slot, null)
+		if it is Dictionary and not it.is_empty():
+			p.equipment[slot] = it
+	var bg: Array = s["bag"]
+	if not bg.is_empty() or raw.has("bag"):
 		p.bag = bg
 	p.recalc()
 	p.hp = p.max_hp
 	p.res = 0.0 if p.cls_id == "barbarian" else p.max_res * 0.6
 	game.floor_n = maxi(1, int(s.get("floor_n", 1)))
-	game.kills = int(s.get("kills", 0))
+	game.biome_override = int(s.get("biome_override", -1))
+	game.kills = maxi(0, int(s.get("kills", 0)))
+	game.bounty_claimed_kills = maxi(0, int(s.get("bounty_claimed_kills", game.kills)))
 	game.town_rank = clampi(int(s.get("town_rank", 1)), 1, 5)
 	return s

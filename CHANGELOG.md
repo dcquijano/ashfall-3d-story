@@ -1,0 +1,42 @@
+# Ashfall 3D — Release History & Changelog
+
+**Studio:** DCQuijano Studios  
+**Repository:** https://github.com/dcquijano/ashfall-3d-story  
+
+---
+
+## v1.3.0 — Official Release (2026-12-05)
+### Patch-Safe Additive Hero Saves (Zero Character Resets!)
+- Upgraded Hero Save schema to **v3** (`user://savegame.json`) with **atomic temp-file writes**, automatic rolling backup recovery (`user://savegame.bak.json`), and versioned pre-patch backups (`savegame_backup_v<ver>.json`).
+- Every future patch performs **additive merging** — existing characters, equipment, bag items, gold, level, XP, custom stats, stat points, skill ranks, skill points, costumes, and town progression are **never reset or wiped**. Newly added stats, skills, or appearance options are merged cleanly with defaults.
+- **AshfallSetup.exe** automatically backs up `%APPDATA%\Godot\app_userdata\Ashfall 3D\savegame.json` before applying any Update or Repair.
+
+### Free-Will Mouse Camera + User Choice of 3D or 2D View
+- **Free 3D (Mouse)** (Default): Simply moving your mouse smoothly orbits and tilts the 3D camera with **zero clicking required** — HUD chrome areas automatically pause steering so menu clicks stay rock-steady.
+- **3D Isometric**: Classic steady Diablo-style 3D camera (still supports optional `[Z]`/`[C]`, Arrow keys, and MMB orbit + scroll zoom).
+- **2D Top-Down**: Crisp steep overhead top-down view (`25°` FOV) for players who prefer a classic 2D perspective.
+- Switch view modes anytime with **`[TAB]`**, the HUD **`[TAB] View`** button, or **`[O] Settings`**.
+
+### Versioning & Official Release Packaging
+- Live version indicator (`v1.3.0 Release`) on Splash Screen, Title Screen, Credits Modal, Pause Menu, HUD Telemetry Bar, `Ashfall.exe`, and `AshfallSetup.exe`.
+- Official annotated Git release tag `v1.3.0` and standalone Windows release archive (`Ashfall-3D-v1.3.0-Windows.zip`).
+
+---
+
+## v1.2.0 — World Biomes, Realistic 3D Humans & Setup Suite
+- **6 Distinct PBR Biomes & 6-Act Story Campaign**: Sunken Crypt, **Emerald Ruin Jungle**, **Sunscorch Desert Oasis**, Bonewood Catacombs, **Frostpeak Citadel**, and Hellfire Depths — plus **Random Biome Expeditions** in the 2-column World Waypoint Map.
+- **Realistic 3D Human Design**: Sculpted human anatomy (neck, jawline, nose, ears, eyebrows, realistic sclera/iris/pupil eyes, lips, athletic torso, sculpted hands & boots) across the Hero, all 8 Town NPCs, and Town Guards.
+- **360° Camera Orbit, Scroll Zoom & Rotating Compass Minimap**.
+- **Official Windows Installer, Updater, Repair & Uninstaller** (`AshfallSetup.exe`) with SHA-256 integrity checks, Desktop/Start Menu shortcuts, and Windows *Apps & Features* registration.
+
+---
+
+## v1.1.0 — Skill Points, Custom Stats, Fortified Town & Optimizations
+- Added **6-Attribute Custom Stats** (`[U]`) and **Skill Points (Rank 1–5) + 16 Selectable Class Skills** (`[J]`).
+- Built **Fortified Walled Sanctuary Town** with 8 Story NPCs + medieval houses, Mayor Aldric Town Hall rebuilds, 4 Watchtowers, Gates, **Roving & Standby Town Guards**, Waypoint Fast-Travel, and `[H]` Bi-Directional Town Portal.
+- Removed `(DEBUG)` from the window caption, fixed shared fading VFX materials, piercing projectile skips, vertical blood `look_at()` errors, and optimized shadow/light budgets for smooth frame rates.
+
+---
+
+## v1.0.0 — Initial Dark-Fantasy 3D Edition
+- 8 Season 16 Hero Classes & 16 Meta Builds, 3D Hero Creator & 8 Costumes Studio (`[K]`), official `DCQuijano Studios` & `Ashfall.exe` native launcher, and strict `1%` Legendary non-Normal loot system.

@@ -5,6 +5,7 @@ extends Node3D
 const S: float = 1.0 / 24.0
 
 var game
+var net_id: int = 0
 var kind: String = "skeleton"
 var def: Dictionary = {}
 var display_name: String = ""
@@ -83,7 +84,8 @@ func setup(g, k: String, al: int, elite: bool) -> void:
 	var diff_id: String = game.story_difficulty if game != null else "normal"
 	var diff: Dictionary = Data.get_difficulty(diff_id)
 	if not is_prop:
-		max_hp = maxf(8.0, roundf(max_hp * float(diff["hp"])))
+		var mp_hp: float = game.net.party_hp_mult() if (game != null and game.net != null and game.net.is_multiplayer()) else 1.0
+		max_hp = maxf(8.0, roundf(max_hp * float(diff["hp"]) * mp_hp))
 		dmg = maxf(1.0, dmg * float(diff["dmg"]))
 		speed = speed * float(diff["speed"])
 		xp_value = maxf(2.0, roundf(xp_value * float(diff["xp"])))

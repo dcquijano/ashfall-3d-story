@@ -329,6 +329,15 @@ func _draw_full_floor_map(mr: Rect2, th: Dictionary) -> void:
 		draw_arc(pt, float(pin["r"]), 0, TAU, 24, Color.WHITE if hov else col, 2.0 if hov else 1.4)
 		_t(pt + Vector2(-95, -14), pin["label"], 11, Color.WHITE if hov else col.lightened(0.22), HORIZONTAL_ALIGNMENT_CENTER, 190.0, true)
 
+	# Connected Co-Op Teammate Markers!
+	if game.net != null and game.net.is_multiplayer():
+		for rh in game.net.remote_heroes.values():
+			if is_instance_valid(rh) and not rh.dead:
+				var rp_ally: Vector2 = _world_to_ui(rh.position)
+				draw_circle(rp_ally, 6.5, Color(0.32, 1.0, 0.72, 0.35))
+				draw_circle(rp_ally, 4.0, Color(0.38, 1.0, 0.76))
+				draw_arc(rp_ally, 5.8, 0, TAU, 16, Color.WHITE, 1.4)
+				_t(rp_ally + Vector2(-60, -14), rh.hero_name, 10, Color(0.55, 1.0, 0.82), HORIZONTAL_ALIGNMENT_CENTER, 120.0, true)
 	# Live Hero Marker
 	if game.player != null:
 		var hp: Vector2 = _world_to_ui(game.player.position)

@@ -993,6 +993,9 @@ func _use(slot: int, aim: Vector3) -> bool:
 		"corpse_boom":
 			act_mode = "cast_nova"
 			_do_corpse_boom(sk, aim)
+	if game != null and game.net != null and game.net.is_multiplayer():
+		var st_vfx: String = "slash" if sk["type"] == "melee" else ("bolt" if sk["type"] == "proj" else "ring")
+		game.net.broadcast_skill_vfx(position, aim, sk["color"], st_vfx)
 	_cast_rank_mult = 1.0
 	return true
 

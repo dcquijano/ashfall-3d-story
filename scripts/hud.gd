@@ -118,12 +118,16 @@ func back_button_rect() -> Rect2:
 	return Rect2(size.x * 0.5 - 125.0, 610.0, 250.0, 42.0)
 
 
+func title_mp_rect() -> Rect2:
+	return Rect2(size.x - 404.0, 14.0, 150.0, 44.0)
+
+
 func title_settings_rect() -> Rect2:
-	return Rect2(size.x - 364.0, 18.0, 198.0, 38.0)
+	return Rect2(size.x - 246.0, 14.0, 134.0, 44.0)
 
 
 func title_exit_rect() -> Rect2:
-	return Rect2(size.x - 156.0, 18.0, 138.0, 38.0)
+	return Rect2(size.x - 104.0, 14.0, 88.0, 44.0)
 
 
 func title_continue_rect() -> Rect2:
@@ -183,6 +187,10 @@ func hud_map_rect() -> Rect2:
 
 func hud_mount_rect() -> Rect2:
 	return Rect2(size.x - 256.0, _right_dock_y0() + 154.0, 242.0, 26.0)
+
+
+func hud_coop_rect() -> Rect2:
+	return Rect2(size.x - 256.0, _right_dock_y0() + 184.0, 242.0, 26.0)
 
 
 func hud_btn_rect(i: int) -> Rect2:
@@ -457,7 +465,7 @@ func _draw_credits_modal() -> void:
 		["Edition & Version", "Ashfall 3D v%s (%s · Patch-Safe Hero Saves)" % [Settings.game_version, Settings.BUILD_CHANNEL]],
 		["Engine & 3D Graphics", "Godot 4.7  ·  PBR Normal Maps  ·  ACES Bloom & Shaders"],
 		["Hardware Optimization", "Auto-Adaptive NVIDIA RTX, GTX & Dell / Laptop Profiles"],
-		["Campaign & Systems", "12 Hero Classes · 10 Save Slots · 10 Realms · 5 Difficulties"],
+		["Campaign & Systems", "12 Heroes · 10 Save Slots · Solo & 4P Co-Op · 10 Realms · 5 Difficulties"],
 		["Official Repository", "github.com/dcquijano/ashfall-3d-story"],
 	]
 	for i in rows.size():
@@ -503,14 +511,23 @@ func _draw_title() -> void:
 		_text(dr.position + Vector2(0, 20), "%sx HP" % String.num(float(dd["hp"]), 2), 10, Color(0.95, 0.92, 0.86) if dsel else Color(0.75, 0.74, 0.78), HORIZONTAL_ALIGNMENT_RIGHT, dr.size.x - 10, true)
 	var slot_hint: String = "STEP 2: PICK FROM 12 HEROES (Saves to Slot #%d)" % (game.pending_new_slot + 1) if game.pending_new_slot >= 0 else "STEP 2: CHOOSE FROM 12 HERO CLASSES"
 	_text(Vector2(0, 154), "%s: %s   ·   %s" % [cur_diff["name"].to_upper(), cur_diff["desc"], slot_hint], 11, (cur_diff["color"] as Color).lightened(0.22), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
-	# Top-right Settings & Exit Game buttons on Title Screen
+	# Top-right Solo/Co-Op Multiplayer, Settings & Exit buttons on Title Screen
+	var mpr: Rect2 = title_mp_rect()
+	var mphov: bool = mpr.has_point(mp)
+	var mp_on: bool = (game != null and game.net != null and game.net.is_multiplayer())
+	var mp_col: Color = Color(0.38, 1.0, 0.62) if mp_on else Color(0.45, 0.90, 1.0)
+	_bevel_panel(mpr, Color(0.08, 0.24, 0.16, 0.96) if mp_on else (Color(0.10, 0.20, 0.28, 0.96) if mphov else Color(0.055, 0.095, 0.14, 0.94)), mp_col, mp_col)
+	var mp_hdr: String = ("[N] CO-OP (%d/4)" % game.net.party_count()) if mp_on else "[N] Solo / Co-Op"
+	var mp_sub: String = "Hosting / Party" if mp_on else "Solo & 4P Multi"
+	_text(mpr.position + Vector2(0, 18), mp_hdr, 12, mp_col.lightened(0.18), HORIZONTAL_ALIGNMENT_CENTER, mpr.size.x, true)
+	_text(mpr.position + Vector2(0, 34), mp_sub, 10, Color(0.84, 0.90, 0.94), HORIZONTAL_ALIGNMENT_CENTER, mpr.size.x)
 	var sr: Rect2 = title_settings_rect()
 	_bevel_panel(sr, Color(0.15, 0.12, 0.18, 0.96) if sr.has_point(mp) else IRON_DARK, GOLD_HI if sr.has_point(mp) else GOLD_DIM, GOLD_HI)
-	_text(sr.position + Vector2(0, 24), "[O] Settings & GPU", 13, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, true)
+	_text(sr.position + Vector2(0, 27), "[O] Settings", 13, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, true)
 	var er: Rect2 = title_exit_rect()
 	var ehov: bool = er.has_point(mp)
 	_bevel_panel(er, Color(0.24, 0.06, 0.06, 0.96) if ehov else Color(0.11, 0.035, 0.04, 0.94), Color(0.95, 0.35, 0.28) if ehov else Color(0.65, 0.24, 0.2), Color(1.0, 0.55, 0.45))
-	_text(er.position + Vector2(0, 24), "Exit Game", 13, Color(1.0, 0.82, 0.78) if ehov else Color(0.92, 0.65, 0.6), HORIZONTAL_ALIGNMENT_CENTER, er.size.x, true)
+	_text(er.position + Vector2(0, 27), "Exit", 13, Color(1.0, 0.82, 0.78) if ehov else Color(0.92, 0.65, 0.6), HORIZONTAL_ALIGNMENT_CENTER, er.size.x, true)
 	# Top-left Continue Saved Hero + Multi-Character Roster (Up to 10 Saved Characters!)
 	if Settings.has_save():
 		var sv: Dictionary = Settings.peek_save()
@@ -977,11 +994,55 @@ func _draw_game() -> void:
 	draw_rect(mtr, mt_col if (mth or p.mounted) else Color(mt_col.r, mt_col.g, mt_col.b, 0.6), false, 1.4)
 	_text(mtr.position + Vector2(0, 17), mt_lbl, 10, mt_col.lightened(0.14), HORIZONTAL_ALIGNMENT_CENTER, mtr.size.x, true)
 
-	# Kill Streak / Massacre Counter Plaque (right side below Mount button)
+	# Clickable [N] Solo / Co-Op Multiplayer Lobby Button right beneath Mount button!
+	var cor: Rect2 = hud_coop_rect()
+	var coh: bool = cor.has_point(mp) and not get_tree().paused
+	var in_mp: bool = (game.net != null and game.net.is_multiplayer())
+	var co_col: Color = Color(0.36, 1.0, 0.64) if in_mp else Color(0.45, 0.88, 1.0)
+	var co_lbl: String = ("[N] CO-OP %s (%d/4)" % ["HOST" if game.net.is_host() else "PARTY", game.net.party_count()]) if in_mp else "[N] Mode: SOLO · Host Co-Op"
+	draw_rect(cor, Color(0.08, 0.22, 0.15, 0.95) if in_mp else (Color(0.12, 0.18, 0.24, 0.94) if coh else Color(0.045, 0.068, 0.095, 0.88)))
+	draw_rect(Rect2(cor.position, Vector2(4.0, cor.size.y)), co_col)
+	draw_rect(cor, co_col if (coh or in_mp) else Color(co_col.r, co_col.g, co_col.b, 0.65), false, 1.4)
+	_text(cor.position + Vector2(0, 17), co_lbl, 10, co_col.lightened(0.18), HORIZONTAL_ALIGNMENT_CENTER, cor.size.x, true)
+
+	# Active Co-Op Party Frames on Top-Left (below Quick Buttons) when in Multiplayer!
+	if in_mp:
+		var p_cnt: int = game.net.remote_heroes.size()
+		var py0: float = 138.0
+		var phdr := Rect2(14.0, py0, 248.0, 22.0)
+		draw_rect(phdr, Color(0.05, 0.14, 0.10, 0.92))
+		draw_rect(Rect2(phdr.position, Vector2(4.0, phdr.size.y)), Color(0.36, 1.0, 0.64))
+		draw_rect(phdr, Color(0.36, 1.0, 0.64, 0.7), false, 1.1)
+		var pt_s: String = ("CO-OP HOST · %s:%d" % [game.net.local_lan_ip(), game.net.port]) if game.net.is_host() else ("CO-OP PARTY · %d/4 HEROES" % game.net.party_count())
+		_text(phdr.position + Vector2(10, 15), pt_s, 10, Color(0.55, 1.0, 0.78), HORIZONTAL_ALIGNMENT_LEFT, 232.0, true)
+		var ri_p: int = 0
+		for rh in game.net.remote_heroes.values():
+			if not is_instance_valid(rh):
+				continue
+			var rcard := Rect2(14.0, py0 + 26.0 + ri_p * 42.0, 248.0, 38.0)
+			draw_rect(rcard, Color(0.045, 0.055, 0.068, 0.90))
+			draw_rect(Rect2(rcard.position, Vector2(3.5, rcard.size.y)), Color(0.36, 1.0, 0.64))
+			draw_rect(rcard, Color(0.36, 1.0, 0.64, 0.55), false, 1.0)
+			var rp_tex: Texture2D = Art.portraits.get(rh.cls_id, null)
+			if rp_tex != null:
+				draw_texture_rect(rp_tex, Rect2(rcard.position + Vector2(7, 4), Vector2(30, 30)), false)
+			var rcname: String = Data.CLASSES.get(rh.cls_id, {}).get("name", "Hero")
+			_text(rcard.position + Vector2(44, 15), "%s  ·  Lv %d %s" % [rh.hero_name, rh.level, rcname], 10, Color(0.95, 0.96, 0.92), HORIZONTAL_ALIGNMENT_LEFT, 198.0, true)
+			var rhp := Rect2(rcard.position + Vector2(44, 22), Vector2(194.0, 8.0))
+			draw_rect(rhp, Color(0.08, 0.02, 0.02, 0.95))
+			draw_rect(Rect2(rhp.position, Vector2(rhp.size.x * clampf(rh.hp / maxf(rh.max_hp, 1.0), 0.0, 1.0), rhp.size.y)), Color(0.28, 0.92, 0.52))
+			draw_rect(rhp, Color(0.36, 1.0, 0.64, 0.6), false, 1.0)
+			ri_p += 1
+		if p_cnt == 0 and game.net.is_host():
+			var wcard := Rect2(14.0, py0 + 26.0, 248.0, 24.0)
+			draw_rect(wcard, Color(0.045, 0.045, 0.06, 0.85))
+			_text(wcard.position + Vector2(10, 16), "Waiting for friends to join ([N] Copy IP)...", 10, Color(0.80, 0.84, 0.86))
+
+	# Kill Streak / Massacre Counter Plaque (right side below Co-Op button)
 	if game.kill_streak >= 3 and game.kill_streak_t > 0.0:
 		var kw: float = 212.0
 		var kh: float = 48.0
-		var kr_m := Rect2(size.x - kw - 14.0, hud_mount_rect().end.y + 8.0, kw, kh)
+		var kr_m := Rect2(size.x - kw - 14.0, hud_coop_rect().end.y + 8.0, kw, kh)
 		var ka: float = clampf(game.kill_streak_t / 4.6, 0.0, 1.0)
 		_bevel_panel(kr_m, Color(0.14, 0.03, 0.025, 0.9), Color(1.0, 0.45, 0.15, 0.9), Color(1.0, 0.82, 0.35))
 		var tier_lbl: String = "CARNAGE!" if game.kill_streak >= 20 else ("SLAUGHTER!" if game.kill_streak >= 10 else "MASSACRE!")
@@ -1212,6 +1273,16 @@ func _draw_compass_minimap() -> void:
 			var mm: Vector2 = to_map.call(m.position)
 			if mm.distance_to(mc) < mr - 5.0:
 				draw_circle(mm, 2.2, Color(0.4, 0.96, 0.84))
+	# Co-Op Party Teammate dots on Compass Minimap!
+	if game.net != null and game.net.is_multiplayer():
+		for rh in game.net.remote_heroes.values():
+			if is_instance_valid(rh) and not rh.dead:
+				var rm: Vector2 = to_map.call(rh.position)
+				var roff: Vector2 = rm - mc
+				if roff.length() > mr - 7.0:
+					rm = mc + roff.normalized() * (mr - 7.0)
+				draw_circle(rm, 4.4, Color(0.32, 1.0, 0.68))
+				draw_circle(rm, 2.0, Color.WHITE)
 	if game.portal != null and is_instance_valid(game.portal):
 		var pm: Vector2 = to_map.call(game.portal.position)
 		if pm.distance_to(mc) < mr - 5.0:

@@ -24,6 +24,7 @@ var minimap_dirty: bool = false
 var minimap_rev: int = 0
 var _last_reveal_tile := Vector2i(-999, -999)
 var floor_num: int = 1
+var last_seed: int = 0
 var theme: Dictionary = {}
 var theme_idx: int = 0
 var _braziers: Array = []
@@ -220,8 +221,10 @@ func _connect(a: int, b: int) -> void:
 	_carve_corr(x, y)
 
 
-func generate(floor_n: int, biome_override: int = -1) -> void:
+func generate(floor_n: int, biome_override: int = -1, fixed_seed: int = -1) -> void:
 	Art.ensure_loaded()
+	last_seed = fixed_seed if fixed_seed >= 0 else int((Time.get_ticks_usec() ^ randi()) & 0x7FFFFFFF)
+	seed(last_seed)
 	floor_num = floor_n
 	if biome_override >= 0 and biome_override < Data.THEMES.size():
 		theme_idx = biome_override

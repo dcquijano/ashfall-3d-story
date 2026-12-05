@@ -1,6 +1,6 @@
 # ASHFALL — 3D Dark-Fantasy Story ARPG (Godot 4)
 
-A Diablo 4-inspired **3D Action RPG** built in **Godot 4.7+**, featuring articulated 3D combat animations, a **10-Act / 10-Realm Story Campaign** with **5 Story Difficulties** (*Easy, Normal, Hard, Hell, Nightmare*), an **8-NPC Walled Sanctuary Town** with realistic medieval houses, **12 Playable Hero Classes / 24 Meta Builds**, a **10-Slot Multi-Character Save Roster**, rideable 3D Mounts, 3D Companion Pets, Arcane Crystals, strict 1.0% Legendary loot, and hardware-adaptive graphics settings for NVIDIA RTX, GTX, and Dell/Intel laptops.
+A Diablo 4-inspired **3D Action RPG** built in **Godot 4.7+**, featuring **Solo (Offline)** & **4-Player Co-Op Multiplayer (LAN / Online IP)**, articulated 3D combat animations, a **10-Act / 10-Realm Story Campaign** with **5 Story Difficulties** (*Easy, Normal, Hard, Hell, Nightmare*), an **8-NPC Walled Sanctuary Town** with realistic medieval houses, **12 Playable Hero Classes / 24 Meta Builds**, a **10-Slot Multi-Character Save Roster**, rideable 3D Mounts, 3D Companion Pets, Arcane Crystals, strict 1.0% Legendary loot, and hardware-adaptive graphics settings for NVIDIA RTX, GTX, and Dell/Intel laptops.
 
 ## Quick Start
 Double-click **`Ashfall.exe`** (native Windows launcher with official Ashfall 3D Shield Logo — no `.bat` console window), or open this folder in **Godot 4.4+** and press `F5`.
@@ -19,6 +19,8 @@ Double-click **`Ashfall.exe`** (native Windows launcher with official Ashfall 3D
 | `I` / `B` | Inventory & Equipment (left click equip, right click salvage) |
 | `F5` | Quick Save Hero & Settings (`user://savegame.json` & `user://settings.cfg`) |
 | `O` | Hardware & Graphics Settings (RTX / GTX / Dell Laptop / Low presets) |
+| `N` | **Solo & Co-Op Multiplayer Lobby** (Host / Join 4-Player Co-Op Party + Live Chat) |
+| `H` | Title Screen: **10-Slot Character Roster** · In-Game: Town Portal / Waypoint |
 | `Esc` / `P` | Sanctuary Game Menu (Resume, Save, Settings, Save & Title, Save & Exit) |
 | `Shift` | Stand still and attack toward cursor · `M` Mute · `F11` Fullscreen |
 

@@ -5,6 +5,17 @@
 
 ---
 
+## v2.0.0 — Solo Mode & Real 4-Player Co-Op Multiplayer (LAN & Online IP) (2026-12-05)
+### Solo & 4-Player Co-Op Multiplayer Lobby (`[N]`)
+- Added explicit **Solo Mode (Offline)** and **4-Player Co-Op Multiplayer (Host & Join via LAN or Online IP)** powered by Godot 4's native **`ENetMultiplayerPeer`** (`UDP Port 24565`):
+  - **Title Screen & In-Game `[N] Solo / Co-Op` Lobby**: Choose **1. Solo Mode**, **2. Host Co-Op Server** (with live LAN IP display & 1-click **Copy IP:Port**), or **3. Join Co-Op Party** (enter Host IP & Port and bring any of your **10 Saved Heroes**!).
+  - **100% Deterministic Shared 3D Realms**: Host and all joining friends generate the **exact same 3D Dungeon layout, rooms, shrines, hidden treasure vault, town gates, biome, and Story Difficulty** from a shared realm seed!
+  - **Full 3D Remote Co-Op Teammates**: See every friend in real-time 3D with their exact **Class, Body, Muscle, Hair, Beard, Costume (Archangel wings, Frostborne, etc.), Rideable Mount, Weapons, Combat Animations, glowing emerald Party Ring, floating Name/Level/HP nameplate**, and **Minimap / Full Map ally markers**.
+  - **Shared Co-Op Combat, Bosses & Scaling**: Authoritative Host combat & enemy sync (`+45%` HP per extra co-op player), shared Shrine activations, shared Skill VFX, shared Realm warps, and safe Host-disconnect fallback straight to Solo Mode without ever losing hero saves!
+  - **Live Co-Op Party HUD & Built-In Party Chat**: Top-left live Party Frames with teammate portraits & HP bars, plus real-time **Co-Op Party Chat** inside the `[N]` Lobby.
+
+---
+
 ## v1.9.0 — 12 Playable Hero Classes & 10-Slot Multi-Character Save Roster (2026-12-05)
 ### 4 Brand-New Playable Hero Classes (8 → 12 Total Heroes, 24 Meta Builds!)
 - **#9 Monk (`S-TIER`)** — *Chi | Martial Mystic*: Bare-arm muscular Shaolin warrior with golden prayer beads, Dragon Quarterstaff & glowing chi fists. Builds: **Seven-Sided Strike `[S]`** & **Wave of Light `[A]`** (7 new skills).

@@ -3,6 +3,8 @@ extends Node3D
 ## WorldEnvironment (ACES bloom + fog), 3-Act Story Campaign, combat, and UI.
 
 const RosterUIScript = preload("res://scripts/roster_ui.gd")
+const NetCoopScript = preload("res://scripts/net_coop.gd")
+const MultiplayerUIScript = preload("res://scripts/multiplayer_ui.gd")
 
 var state: String = "splash" # splash | title | build_select | hero_create | playing | transition | dead
 var selected_cls: String = "sorcerer"
@@ -30,6 +32,8 @@ var world_map_ui: WorldMapUI
 var stats_ui: StatsUI
 var skills_ui: SkillsUI
 var roster_ui: Control
+var mp_ui: Control
+var net: Node
 var pending_new_slot: int = -1
 var sky_mat: ProceduralSkyMaterial
 var sfx: Sfx
@@ -75,6 +79,9 @@ var shrines_total: int = 2
 var boss_slain: bool = false
 var cur_act: Dictionary = {}
 var cur_mod: Dictionary = {}
+var cur_mod_idx: int = 0
+var _next_enemy_net_id: int = 1
+var enemies_by_net_id: Dictionary = {}
 var dialogue: Dictionary = {} # {speaker, title, text, portrait} when open
 
 var shake_amt: float = 0.0
@@ -181,6 +188,22 @@ class Overlay3D extends Control:
 				var psp_c: Vector2 = cam.unproject_position(petp)
 				draw_string_outline(f, Vector2(psp_c.x - 90, psp_c.y), game.pet_companion.display_name, HORIZONTAL_ALIGNMENT_CENTER, 180, 11, 3, Color(0, 0, 0, 0.9))
 				draw_string(f, Vector2(psp_c.x - 90, psp_c.y), game.pet_companion.display_name, HORIZONTAL_ALIGNMENT_CENTER, 180, 11, game.pet_companion.accent)
+		# Co-Op Party Remote 3D Hero Nameplates & Live HP Bars!
+		if game.net != null and game.net.is_multiplayer():
+			for rh in game.net.remote_heroes.values():
+				if not is_instance_valid(rh) or rh.dead:
+					continue
+				var rhp_w: Vector3 = rh.position + Vector3(0, 2.45, 0)
+				if cam.is_position_behind(rhp_w):
+					continue
+				var rsp_h: Vector2 = cam.unproject_position(rhp_w)
+				var rcn: String = Data.CLASSES.get(rh.cls_id, {}).get("name", "Hero")
+				var rlbl: String = "%s  [Lv %d %s]" % [rh.hero_name, rh.level, rcn]
+				draw_string_outline(f, Vector2(rsp_h.x - 115, rsp_h.y - 8), rlbl, HORIZONTAL_ALIGNMENT_CENTER, 230, 13, 4, Color(0, 0, 0, 0.94))
+				draw_string(f, Vector2(rsp_h.x - 115, rsp_h.y - 8), rlbl, HORIZONTAL_ALIGNMENT_CENTER, 230, 13, Color(0.45, 1.0, 0.72))
+				var rbw: float = 54.0
+				draw_rect(Rect2(rsp_h.x - rbw * 0.5 - 1, rsp_h.y - 1, rbw + 2, 6), Color(0, 0, 0, 0.88))
+				draw_rect(Rect2(rsp_h.x - rbw * 0.5, rsp_h.y, rbw * clampf(rh.hp / maxf(rh.max_hp, 1.0), 0.0, 1.0), 4), Color(0.32, 0.96, 0.56))
 		# Loot labels on ground (clear Rarity prefix: [Uncommon], [Rare], [LEGENDARY]!)
 		for i in range(game.item_pickups.size() - 1, -1, -1):
 			var c = game.item_pickups[i]
@@ -275,7 +298,7 @@ func _notification(what: int) -> void:
 func _ready() -> void:
 	randomize()
 	var early_args: PackedStringArray = OS.get_cmdline_user_args()
-	if early_args.has("--autotest"):
+	if early_args.has("--autotest") or early_args.has("--autotest-mp-host") or early_args.has("--autotest-mp-client"):
 		Settings.test_mode = true
 	get_tree().set_auto_accept_quit(false)
 	_clean_window_title()
@@ -395,13 +418,26 @@ func _ready() -> void:
 	roster_ui.game = self
 	ui_layer.add_child(roster_ui)
 
+	mp_ui = MultiplayerUIScript.new()
+	mp_ui.game = self
+	ui_layer.add_child(mp_ui)
+
+	net = NetCoopScript.new()
+	net.game = self
+	net.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(net)
+
 	Settings.apply_to_engine(self)
 	_start_title()
 	state = "splash"
 	splash_t = 0.0
 	fade = 0.0
 	var args: PackedStringArray = OS.get_cmdline_user_args()
-	if args.has("--autotest"):
+	if args.has("--autotest-mp-host"):
+		_autotest_mp_host()
+	elif args.has("--autotest-mp-client"):
+		_autotest_mp_client()
+	elif args.has("--autotest"):
 		var idx: int = args.find("--autotest")
 		var cls_arg: String = args[idx + 1] if args.size() > idx + 1 else "sorcerer"
 		var b_arg: int = int(args[idx + 2]) if args.size() > idx + 2 and args[idx + 2].is_valid_int() else 0
@@ -442,7 +478,7 @@ func close_dialogue() -> void:
 
 
 func modal_open() -> bool:
-	return (inv != null and inv.visible) or (settings_ui != null and settings_ui.visible) or (shop != null and shop.visible) or (creator_ui != null and creator_ui.visible) or (waypoint_ui != null and waypoint_ui.visible) or (world_map_ui != null and world_map_ui.visible) or (stats_ui != null and stats_ui.visible) or (skills_ui != null and skills_ui.visible) or (roster_ui != null and roster_ui.visible)
+	return (inv != null and inv.visible) or (settings_ui != null and settings_ui.visible) or (shop != null and shop.visible) or (creator_ui != null and creator_ui.visible) or (waypoint_ui != null and waypoint_ui.visible) or (world_map_ui != null and world_map_ui.visible) or (stats_ui != null and stats_ui.visible) or (skills_ui != null and skills_ui.visible) or (roster_ui != null and roster_ui.visible) or (mp_ui != null and mp_ui.visible)
 
 
 func stop_player_move() -> void:
@@ -473,12 +509,16 @@ func save_all(notify: bool = true) -> bool:
 
 func save_and_title() -> void:
 	save_all(false)
+	if net != null and net.is_multiplayer():
+		net.disconnect_to_solo(false)
 	sfx.play("click")
 	_start_title()
 
 
 func save_and_quit() -> void:
 	save_all(false)
+	if net != null and net.is_multiplayer():
+		net.disconnect_to_solo(false)
 	sfx.play("click")
 	get_tree().quit()
 
@@ -566,7 +606,7 @@ func _mouse_over_hud_chrome(mp: Vector2) -> bool:
 		return true
 	if Rect2(0, 0, 380, 145).has_point(mp):
 		return true
-	if Rect2(vp.x - 275, 0, 275, 515).has_point(mp):
+	if Rect2(vp.x - 275, 0, 275, 545).has_point(mp):
 		return true
 	return false
 
@@ -647,6 +687,10 @@ func nearest_interactable() -> Dictionary:
 
 
 func handle_hud_click(pos: Vector2) -> bool:
+	if hud.hud_coop_rect().has_point(pos):
+		stop_player_move()
+		mp_ui.open()
+		return true
 	if hud.hud_mount_rect().has_point(pos):
 		stop_player_move()
 		if player != null and player.equipped_mount != "":
@@ -741,8 +785,12 @@ func interact_npc(npc) -> void:
 		shop.open_for(npc.role)
 
 
-func on_shrine_activated(sh) -> void:
+func on_shrine_activated(sh, from_net: bool = false) -> void:
 	shrines_done += 1
+	if not from_net and net != null and net.is_multiplayer():
+		var sh_i: int = shrines.find(sh)
+		if sh_i >= 0:
+			net.broadcast_shrine_activated(sh_i)
 	sfx.play("levelup", -3.0)
 	vfx.ring(sh.position, 0.5, 6.5, 0.65, sh.color)
 	vfx.burst(sh.position, sh.color, 26, 9.0, 1.1, 0.75)
@@ -784,6 +832,8 @@ func _start_title() -> void:
 		skills_ui.visible = false
 	if roster_ui != null:
 		roster_ui.visible = false
+	if mp_ui != null:
+		mp_ui.visible = false
 	pending_new_slot = -1
 	dialogue.clear()
 	for e in enemies.duplicate():
@@ -829,7 +879,7 @@ func select_class(cls_id: String) -> void:
 	sfx.play("click")
 
 
-func start_game(cls_id: String, build_idx: int = 0, app_override: Dictionary = {}, stats_override: Dictionary = {}) -> void:
+func start_game(cls_id: String, build_idx: int = 0, app_override: Dictionary = {}, stats_override: Dictionary = {}, skip_build: bool = false) -> void:
 	# Assign a fresh open character slot automatically so creating a new hero NEVER overwrites existing characters!
 	if pending_new_slot >= 0:
 		Settings.select_slot(pending_new_slot)
@@ -860,11 +910,12 @@ func start_game(cls_id: String, build_idx: int = 0, app_override: Dictionary = {
 	biome_override = -1
 	state = "playing"
 	hud.help_t = 30.0
-	build_floor(false)
+	if not skip_build:
+		build_floor(false)
 	sfx.play("click")
 
 
-func continue_saved_hero(slot_idx: int = -1) -> void:
+func continue_saved_hero(slot_idx: int = -1, skip_build: bool = false) -> void:
 	if slot_idx >= 0:
 		Settings.select_slot(slot_idx)
 	var sv: Dictionary = Settings.peek_slot(Settings.active_slot) if slot_idx >= 0 else Settings.peek_save()
@@ -891,10 +942,26 @@ func continue_saved_hero(slot_idx: int = -1) -> void:
 	_user_picked_diff = false
 	state = "playing"
 	hud.help_t = 20.0
-	build_floor(true)
+	if not skip_build:
+		build_floor(true)
 	var d_lbl: String = String(Data.get_difficulty(story_difficulty)["name"])
 	hud.log_msg("Welcome back, %s! (Slot #%d · Lv %d %s · %s · %d/10 Acts)" % [player.hero_name, Settings.active_slot + 1, player.level, player.cls["name"], d_lbl, completed_acts.size()], Color(0.55, 0.95, 0.65))
 	sfx.play("levelup", -5.0)
+
+
+func apply_network_realm(payload: Dictionary) -> void:
+	## Synchronizes a joining Co-Op Client to the Host's exact deterministic 3D Realm!
+	floor_n = maxi(1, int(payload.get("floor_n", 1)))
+	biome_override = int(payload.get("biome_idx", -1))
+	var d_net: String = String(payload.get("story_difficulty", "normal"))
+	if Data.DIFFICULTIES.has(d_net):
+		story_difficulty = d_net
+	shrines_done = maxi(0, int(payload.get("shrines_done", 0)))
+	boss_slain = bool(payload.get("boss_slain", false))
+	var f_seed: int = int(payload.get("seed", -1))
+	var f_mod: int = int(payload.get("mod_idx", 0))
+	build_floor(true, f_seed, f_mod)
+	close_dialogue()
 
 
 func sync_pet_companion() -> void:
@@ -908,10 +975,12 @@ func sync_pet_companion() -> void:
 	entities.add_child(pet_companion)
 
 
-func build_floor(restoring_save: bool = false) -> void:
+func build_floor(restoring_save: bool = false, fixed_seed: int = -1, fixed_mod_idx: int = -1) -> void:
 	var saved_shrines: int = shrines_done if restoring_save else 0
 	var saved_boss_slain: bool = boss_slain if restoring_save else false
 	var saved_grant: int = mayor_grant_claimed if restoring_save else 0
+	_next_enemy_net_id = 1
+	enemies_by_net_id.clear()
 	for e in enemies.duplicate():
 		if is_instance_valid(e):
 			e.queue_free()
@@ -939,9 +1008,10 @@ func build_floor(restoring_save: bool = false) -> void:
 	boss_slain = saved_boss_slain
 	highest_floor = maxi(highest_floor, floor_n)
 	area_level = 1 + (floor_n - 1) * 2
-	dungeon.generate(floor_n, biome_override)
+	dungeon.generate(floor_n, biome_override, fixed_seed)
 	cur_act = Story.get_act(floor_n, biome_override if biome_override >= 0 else (dungeon.theme_idx if floor_n > Story.ACTS.size() else -1))
-	cur_mod = Data.DUNGEON_MODS[randi() % Data.DUNGEON_MODS.size()]
+	cur_mod_idx = clampi(fixed_mod_idx, 0, Data.DUNGEON_MODS.size() - 1) if fixed_mod_idx >= 0 else (randi() % Data.DUNGEON_MODS.size())
+	cur_mod = Data.DUNGEON_MODS[cur_mod_idx]
 	shrines_total = int(cur_act["shrine_count"])
 	Settings.apply_to_engine(self)
 	var th: Dictionary = dungeon.theme
@@ -1031,7 +1101,13 @@ func build_floor(restoring_save: bool = false) -> void:
 			entities.add_child(sg)
 			guards.append(sg)
 
+	seed(dungeon.last_seed ^ 0x5A3C91)
 	_populate()
+	randomize()
+	if net != null and net.is_multiplayer():
+		net.rebuild_remote_heroes_in_world()
+		if net.is_host() and fixed_seed < 0:
+			net.broadcast_realm_sync()
 	# Restore persisted floor story progress (shrines & slain boss portal!) so reloading NEVER resets your Act!
 	if restoring_save:
 		for si in mini(shrines_done, shrines.size()):
@@ -1119,6 +1195,9 @@ func _populate() -> void:
 func spawn_enemy(kind: String, pos: Vector3, elite: bool, minion_flag: bool = false) -> Enemy3D:
 	var e := Enemy3D.new()
 	e.setup(self, kind, area_level, elite)
+	e.net_id = _next_enemy_net_id
+	_next_enemy_net_id += 1
+	enemies_by_net_id[e.net_id] = e
 	e.position = Vector3(pos.x, 0.0, pos.z)
 	e.minion = minion_flag
 	if minion_flag:
@@ -1126,6 +1205,10 @@ func spawn_enemy(kind: String, pos: Vector3, elite: bool, minion_flag: bool = fa
 	entities.add_child(e)
 	enemies.append(e)
 	return e
+
+
+func get_enemy_by_net_id(nid: int):
+	return enemies_by_net_id.get(nid, null)
 
 
 func spawn_minion(kind: String, pos: Vector3) -> Minion3D:
@@ -1229,11 +1312,17 @@ func enemies_in_radius(pos: Vector3, r: float) -> Array:
 	return out
 
 
-func hit_enemy(e, dmg: float, crit: bool, from: Vector3, kb: float) -> void:
+func hit_enemy(e, dmg: float, crit: bool, from: Vector3, kb: float, from_net: bool = false) -> void:
 	if not is_instance_valid(e) or e.dead:
 		return
 	var epos: Vector3 = e.position
-	e.take_damage(dmg, crit, from, kb)
+	if net != null and net.is_client() and not from_net and not e.is_prop and e.net_id > 0:
+		# Client sends damage authoritatively to Host & shows instant local hit feedback!
+		net.send_client_damage(e.net_id, dmg, crit, from, kb)
+		var local_dmg: float = minf(dmg, maxf(0.0, e.hp - 1.0))
+		e.take_damage(local_dmg, crit, from, kb)
+	else:
+		e.take_damage(dmg, crit, from, kb)
 	if e.is_prop or _guard:
 		return
 	_guard = true
@@ -1262,6 +1351,8 @@ func hit_enemy(e, dmg: float, crit: bool, from: Vector3, kb: float) -> void:
 
 
 func on_enemy_killed(e) -> void:
+	if net != null and net.is_host() and e.net_id > 0:
+		net.broadcast_enemy_killed(e.net_id)
 	if last_target == e:
 		last_target = null
 	if player != null and player.target == e:
@@ -1514,6 +1605,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not was_w:
 				state = "build_select"
 		return
+	if mp_ui != null and mp_ui.visible:
+		if event is InputEventKey and event.pressed and not event.echo:
+			var typing_mp: bool = (mp_ui.ip_edit.has_focus() or mp_ui.port_edit.has_focus() or mp_ui.chat_edit.has_focus())
+			if event.keycode == KEY_ESCAPE or (event.keycode == KEY_N and not typing_mp):
+				mp_ui.close()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_O:
 		settings_ui.toggle()
 		return
@@ -1561,6 +1658,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if hud.title_settings_rect().has_point(event.position):
 				settings_ui.toggle()
 				return
+			if hud.title_mp_rect().has_point(event.position):
+				mp_ui.open()
+				return
 			if Settings.has_save() and hud.title_continue_rect().has_point(event.position):
 				continue_saved_hero()
 				return
@@ -1580,6 +1680,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event is InputEventKey and event.pressed and not event.echo:
 			if event.keycode == KEY_C and Settings.has_save():
 				continue_saved_hero()
+				return
+			if event.keycode == KEY_N:
+				mp_ui.open()
 				return
 			if event.keycode == KEY_H or event.keycode == KEY_R:
 				roster_ui.open()
@@ -1725,6 +1828,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_R:
 					if player != null:
 						player.toggle_mount()
+				KEY_N:
+					stop_player_move()
+					mp_ui.open()
 				KEY_TAB:
 					cycle_cam_mode()
 				KEY_V, KEY_HOME:
@@ -1919,6 +2025,10 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	await get_tree().create_timer(0.22).timeout
 	_shot(shots.path_join("roster_10_slots.png"))
 	roster_ui.close()
+	mp_ui.open()
+	await get_tree().create_timer(0.22).timeout
+	_shot(shots.path_join("mp_lobby_solo.png"))
+	mp_ui.close()
 	# Verify switching back to Slot #1 (Torvald) preserves ALL stats/items without overwrite by Hero #2 & #3!
 	continue_saved_hero(0)
 	await get_tree().create_timer(0.25).timeout
@@ -2022,6 +2132,68 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	reset_camera()
 	var win_title: String = get_window().title if get_window() != null else ""
 	print("AUTOTEST_UI DONE cls=%s ver=%s classes=%d slots_used=%d save_preserved=%s slot2_ok=%s diff_ok=%s auto_sk=%s q_hide=%s rare7_val=%d" % [cls_id, Settings.game_version, Data.CLASS_ORDER.size(), Settings.saved_hero_count(), str(save_preserved), str(slot2_ok), str(diff_scaling_ok), str(auto_skills_ok), str(quest_hidden_after_boss), rare7_val])
+	Settings.cleanup_autotest_files()
+	get_tree().quit()
+
+
+func _autotest_mp_host() -> void:
+	## Real 2-process Co-Op Multiplayer Host verification on UDP 127.0.0.1:24567!
+	var shots: String = ProjectSettings.globalize_path("res://").path_join("shots")
+	DirAccess.make_dir_recursive_absolute(shots)
+	story_difficulty = "hard"
+	start_game("monk", 0)
+	await get_tree().create_timer(0.25).timeout
+	close_dialogue()
+	player.hero_name = "ShenHost"
+	player.level = 12
+	var hosted: bool = net.host_game(24567)
+	var wait_t: float = 0.0
+	while net.remote_heroes.is_empty() and wait_t < 12.0:
+		await get_tree().create_timer(0.2).timeout
+		wait_t += 0.2
+	await get_tree().create_timer(0.8).timeout
+	net.send_chat("Welcome to Ashfall Co-Op!")
+	await get_tree().create_timer(0.35).timeout
+	_shot(shots.path_join("coop_host_2p.png"))
+	mp_ui.open()
+	await get_tree().create_timer(0.22).timeout
+	_shot(shots.path_join("coop_lobby_live.png"))
+	mp_ui.close()
+	var rname: String = ""
+	for rh in net.remote_heroes.values():
+		rname = rh.hero_name
+	print("AUTOTEST_MP_HOST hosted=%s peers=%d remote=%s seed=%d" % [str(hosted), net.remote_heroes.size(), rname, dungeon.last_seed])
+	await get_tree().create_timer(0.6).timeout
+	net.disconnect_to_solo(false)
+	Settings.cleanup_autotest_files()
+	get_tree().quit()
+
+
+func _autotest_mp_client() -> void:
+	## Real 2-process Co-Op Multiplayer Client verification connecting to 127.0.0.1:24567!
+	var shots: String = ProjectSettings.globalize_path("res://").path_join("shots")
+	DirAccess.make_dir_recursive_absolute(shots)
+	selected_cls = "ronin"
+	start_game("ronin", 0, {}, {}, true)
+	player.hero_name = "KenshinAlly"
+	player.level = 14
+	var joining: bool = net.join_game("127.0.0.1", 24567)
+	var wait_t: float = 0.0
+	while (net.connecting or net.remote_heroes.is_empty()) and wait_t < 12.0:
+		await get_tree().create_timer(0.2).timeout
+		wait_t += 0.2
+	await get_tree().create_timer(0.7).timeout
+	# Move slightly next to Host in Ashfall Town so both 3D heroes are clearly visible side-by-side!
+	player.position = town_waypoint_pos() + Vector3(1.8, 0.0, -0.6)
+	net.send_chat("Ready to slay Malgrath!")
+	await get_tree().create_timer(0.6).timeout
+	_shot(shots.path_join("coop_client_2p.png"))
+	var hname: String = ""
+	for rh in net.remote_heroes.values():
+		hname = rh.hero_name
+	print("AUTOTEST_MP_CLIENT joining=%s connected=%s peers=%d remote=%s seed=%d" % [str(joining), str(not net.connecting and net.is_client()), net.remote_heroes.size(), hname, dungeon.last_seed])
+	await get_tree().create_timer(0.5).timeout
+	net.disconnect_to_solo(false)
 	Settings.cleanup_autotest_files()
 	get_tree().quit()
 

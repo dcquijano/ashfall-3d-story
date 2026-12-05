@@ -14,7 +14,7 @@ const BUILD_CHANNEL: String = "Release"
 
 static var test_mode: bool = false
 static var _applied_window_mode: int = -1
-static var game_version: String = "1.9.0"
+static var game_version: String = "2.0.0"
 static var active_slot: int = 0
 static var _roster_inited: bool = false
 

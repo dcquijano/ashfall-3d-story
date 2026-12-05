@@ -25,6 +25,7 @@ var shop: ShopUI
 var creator_ui: CreatorUI
 var waypoint_ui: WaypointUI
 var stats_ui: StatsUI
+var skills_ui: SkillsUI
 var sfx: Sfx
 
 var player: Player3D = null
@@ -33,6 +34,8 @@ var minions: Array = []
 var shrines: Array = []
 var npcs: Array = []
 var guards: Array = []
+var item_pickups: Array = []
+var _title_cleaned: bool = false
 var waypoint = null
 var town_portal = null
 var dungeon_portal = null
@@ -59,6 +62,13 @@ var dialogue: Dictionary = {} # {speaker, title, text, portrait} when open
 
 var shake_amt: float = 0.0
 var _cam_look: Vector3 = Vector3.ZERO
+var cam_yaw: float = 0.0
+var cam_yaw_cur: float = 0.0
+var cam_pitch: float = 0.0
+var cam_zoom_mult: float = 1.0
+var cam_zoom_cur: float = 1.0
+var _cam_dragging: bool = false
+var biome_override: int = -1
 var hitstop_t: float = 0.0
 var fade: float = 1.0
 var fade_target: float = 0.0
@@ -93,7 +103,7 @@ class Overlay3D extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		if game == null or game.camera == null or game.state == "title" or game.state == "build_select":
+		if game == null or game.camera == null or game.state in ["splash", "title", "build_select", "hero_create"]:
 			return
 		var cam: Camera3D = game.camera
 		var f: Font = Art.font_bold if Art.font_bold != null else ThemeDB.fallback_font
@@ -145,9 +155,13 @@ class Overlay3D extends Control:
 					var ssp: Vector2 = cam.unproject_position(shp)
 					draw_string_outline(f, Vector2(ssp.x - 110, ssp.y), sh.shrine_name, HORIZONTAL_ALIGNMENT_CENTER, 220, 13, 4, Color(0, 0, 0, 0.92))
 					draw_string(f, Vector2(ssp.x - 110, ssp.y), sh.shrine_name, HORIZONTAL_ALIGNMENT_CENTER, 220, 13, sh.color)
-		# Loot labels on ground
-		for c in game.entities.get_children():
-			if c is WorldObjs3D.Pickup3D and c.type == "item" and int(c.item["rarity"]) >= 1:
+		# Loot labels on ground (tracked directly to avoid per-frame child array allocation)
+		for i in range(game.item_pickups.size() - 1, -1, -1):
+			var c = game.item_pickups[i]
+			if not is_instance_valid(c):
+				game.item_pickups.remove_at(i)
+				continue
+			if int(c.item["rarity"]) >= 1:
 				var lp: Vector3 = c.position + Vector3(0, 1.35, 0)
 				if cam.is_position_behind(lp):
 					continue
@@ -198,8 +212,19 @@ class Overlay3D extends Control:
 			draw_string(f, Vector2(sp2.x - 100, sp2.y), t["s"], HORIZONTAL_ALIGNMENT_CENTER, 200, sz, c)
 
 
+func _clean_window_title() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var w := get_window()
+	if w != null:
+		w.title = "Ashfall 3D"
+	DisplayServer.window_set_title("Ashfall 3D")
+
+
 func _ready() -> void:
 	randomize()
+	_clean_window_title()
+	call_deferred("_clean_window_title")
 	Art.ensure_loaded()
 	Settings.ensure_loaded()
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -296,6 +321,10 @@ func _ready() -> void:
 	stats_ui.game = self
 	ui_layer.add_child(stats_ui)
 
+	skills_ui = SkillsUI.new()
+	skills_ui.game = self
+	ui_layer.add_child(skills_ui)
+
 	Settings.apply_to_engine(self)
 	_start_title()
 	state = "splash"
@@ -343,7 +372,14 @@ func close_dialogue() -> void:
 
 
 func modal_open() -> bool:
-	return (inv != null and inv.visible) or (settings_ui != null and settings_ui.visible) or (shop != null and shop.visible) or (creator_ui != null and creator_ui.visible) or (waypoint_ui != null and waypoint_ui.visible) or (stats_ui != null and stats_ui.visible)
+	return (inv != null and inv.visible) or (settings_ui != null and settings_ui.visible) or (shop != null and shop.visible) or (creator_ui != null and creator_ui.visible) or (waypoint_ui != null and waypoint_ui.visible) or (stats_ui != null and stats_ui.visible) or (skills_ui != null and skills_ui.visible)
+
+
+func stop_player_move() -> void:
+	if player != null:
+		player.lmb = false
+		player.path.clear()
+		player.target = null
 
 
 func save_all(notify: bool = true) -> bool:
@@ -399,13 +435,42 @@ func teleport_player_to(dest: Vector3, label: String = "") -> void:
 		hud.log_msg("Teleported to %s" % label, Color(0.42, 0.92, 1.0))
 
 
-func warp_to_floor(target_floor: int) -> void:
-	if target_floor == floor_n:
+func warp_to_floor(target_floor: int, b_idx: int = -1) -> void:
+	var want_b: int = b_idx
+	if target_floor == floor_n and (want_b < 0 or want_b == dungeon.theme_idx):
 		teleport_player_to(town_waypoint_pos() + Vector3(0, 0, -1.6), "Ashfall Town")
 		return
 	floor_n = maxi(1, target_floor)
+	biome_override = want_b
 	sfx.play("portal")
 	build_floor()
+
+
+func warp_random_biome() -> void:
+	var pool: Array = []
+	for i in Data.THEMES.size():
+		if dungeon == null or i != dungeon.theme_idx:
+			pool.append(i)
+	var pick: int = int(pool[randi() % pool.size()]) if not pool.is_empty() else (randi() % Data.THEMES.size())
+	biome_override = pick
+	sfx.play("portal")
+	build_floor()
+	hud.log_msg("Rolled Random Realm: %s!" % dungeon.theme["name"], dungeon.theme["torch"])
+
+
+func _cam_orbit_offset() -> Vector3:
+	var base: Vector3 = Settings.cam_offset() * cam_zoom_cur
+	var horiz: float = base.z * (1.0 - cam_pitch * 0.35)
+	var vert: float = base.y * (1.0 + cam_pitch * 0.55)
+	return Vector3(sin(cam_yaw_cur) * horiz, vert, cos(cam_yaw_cur) * horiz)
+
+
+func reset_camera() -> void:
+	cam_yaw = 0.0
+	cam_pitch = 0.0
+	cam_zoom_mult = 1.0
+	if sfx != null:
+		sfx.play("click", -8.0)
 
 
 func toggle_town_portal() -> void:
@@ -476,19 +541,43 @@ func nearest_interactable() -> Dictionary:
 
 
 func handle_hud_click(pos: Vector2) -> bool:
+	if hud.hud_cam_left_rect().has_point(pos):
+		cam_yaw -= PI * 0.25
+		sfx.play("click", -10.0)
+		return true
+	if hud.hud_cam_reset_rect().has_point(pos):
+		reset_camera()
+		return true
+	if hud.hud_cam_right_rect().has_point(pos):
+		cam_yaw += PI * 0.25
+		sfx.play("click", -10.0)
+		return true
 	if hud.hud_tp_rect().has_point(pos):
 		toggle_town_portal()
+		return true
+	if hud.hud_skills_rect().has_point(pos):
+		stop_player_move()
+		skills_ui.toggle()
 		return true
 	for i in 7:
 		if hud.hud_btn_rect(i).has_point(pos):
 			match i:
-				0: inv.toggle()
-				1: stats_ui.toggle()
+				0:
+					stop_player_move()
+					inv.toggle()
+				1:
+					stop_player_move()
+					stats_ui.toggle()
 				2: player.swap_build()
-				3: creator_ui.open_wardrobe()
+				3:
+					stop_player_move()
+					creator_ui.open_wardrobe()
 				4: save_all(true)
-				5: settings_ui.toggle()
+				5:
+					stop_player_move()
+					settings_ui.toggle()
 				6:
+					stop_player_move()
 					get_tree().paused = true
 					sfx.play("click")
 			return true
@@ -564,6 +653,8 @@ func _start_title() -> void:
 		waypoint_ui.visible = false
 	if stats_ui != null:
 		stats_ui.visible = false
+	if skills_ui != null:
+		skills_ui.visible = false
 	dialogue.clear()
 	for e in enemies.duplicate():
 		if is_instance_valid(e):
@@ -576,6 +667,7 @@ func _start_title() -> void:
 	shrines.clear()
 	npcs.clear()
 	guards.clear()
+	item_pickups.clear()
 	for c in entities.get_children():
 		c.queue_free()
 	player = null
@@ -656,6 +748,7 @@ func build_floor() -> void:
 	shrines.clear()
 	npcs.clear()
 	guards.clear()
+	item_pickups.clear()
 	var keep_minions: Array = []
 	for m in minions:
 		if is_instance_valid(m) and not m.dead:
@@ -674,26 +767,29 @@ func build_floor() -> void:
 	shrines_done = 0
 	boss_slain = false
 	area_level = 1 + (floor_n - 1) * 2
-	cur_act = Story.get_act(floor_n)
+	dungeon.generate(floor_n, biome_override)
+	cur_act = Story.get_act(floor_n, biome_override if biome_override >= 0 else (dungeon.theme_idx if floor_n > Story.ACTS.size() else -1))
 	shrines_total = int(cur_act["shrine_count"])
-
-	dungeon.generate(floor_n)
 	Settings.apply_to_engine(self)
 	var th: Dictionary = dungeon.theme
 	var amb: Color = th["ambient"]
 	env_node.environment.ambient_light_color = amb.lightened(0.28)
 	env_node.environment.fog_light_color = amb.darkened(0.55)
+	if dir_light != null:
+		dir_light.light_color = th.get("dir_col", Color(0.68, 0.74, 0.92))
+		dir_light.light_energy = float(th.get("dir_e", 0.45))
 
 	player.position = dungeon.room_center_3d(dungeon.start_room) + Vector3(0.0, 0.0, 0.6)
 	player.path.clear()
 	player.target = null
 	player.lmb = false
+	player.reset_reveal_cache()
 	mayor_grant_claimed = 0
 	for m in minions:
 		var a: float = randf() * TAU
 		m.position = dungeon.ray_clip(player.position, player.position + Vector3(cos(a) * 2.2, 0.0, sin(a) * 2.2), m.radius)
 		m.heal_full()
-	var coff: Vector3 = Settings.cam_offset()
+	var coff: Vector3 = _cam_orbit_offset()
 	_cam_look = player.position + Vector3(0, 0.85, 0)
 	camera.position = player.position + coff
 	camera.look_at(_cam_look, Vector3.UP)
@@ -754,7 +850,7 @@ func build_floor() -> void:
 			guards.append(sg)
 
 	_populate()
-	hud.show_banner("%s  ·  %s" % [cur_act["act"], cur_act["title"]], "%s  (%s)" % [cur_act["zone"], player.build["name"]])
+	hud.show_banner("%s  ·  %s" % [cur_act["act"], cur_act["title"]], "%s  (%s)" % [cur_act["zone"], player.build["name"]], true)
 	open_dialogue(cur_act["intro_speaker"], "%s — %s" % [cur_act["act"], cur_act["title"]], cur_act["intro_text"], player.cls_id)
 	dungeon.reveal(player.position, 7)
 	dungeon.flush_minimap()
@@ -841,7 +937,7 @@ func count_player_minions(kind: String = "") -> int:
 func count_enemy_minions() -> int:
 	var n: int = 0
 	for e in enemies:
-		if e.minion and not e.dead:
+		if is_instance_valid(e) and e.minion and not e.dead:
 			n += 1
 	return n
 
@@ -902,7 +998,7 @@ func enemy_near(pos: Vector3, r: float):
 	var best = null
 	var bd: float = r
 	for e in enemies:
-		if e.dead:
+		if not is_instance_valid(e) or e.dead:
 			continue
 		var d: float = Vector2(e.position.x - pos.x, e.position.z - pos.z).length() - e.radius
 		if d < bd:
@@ -914,13 +1010,13 @@ func enemy_near(pos: Vector3, r: float):
 func enemies_in_radius(pos: Vector3, r: float) -> Array:
 	var out: Array = []
 	for e in enemies:
-		if not e.dead and Vector2(e.position.x - pos.x, e.position.z - pos.z).length() < r + e.radius:
+		if is_instance_valid(e) and not e.dead and Vector2(e.position.x - pos.x, e.position.z - pos.z).length() < r + e.radius:
 			out.append(e)
 	return out
 
 
 func hit_enemy(e, dmg: float, crit: bool, from: Vector3, kb: float) -> void:
-	if e.dead:
+	if not is_instance_valid(e) or e.dead:
 		return
 	var epos: Vector3 = e.position
 	e.take_damage(dmg, crit, from, kb)
@@ -1040,6 +1136,7 @@ func _spawn_item(pos: Vector3, item: Dictionary) -> void:
 	var p := WorldObjs3D.Pickup3D.new()
 	p.setup(self, pos, "item", 0, item)
 	entities.add_child(p)
+	item_pickups.append(p)
 	if int(item["rarity"]) == 3:
 		vfx.ring(pos, 0.4, 3.6, 0.8, Color(1.0, 0.5, 0.1))
 
@@ -1059,6 +1156,9 @@ func _spawn_potion(pos: Vector3) -> void:
 
 # ------------------------------------------------------------------ main loop
 func _process(delta: float) -> void:
+	if not _title_cleaned:
+		_title_cleaned = true
+		_clean_window_title()
 	if hitstop_t > 0.0:
 		var real_dt: float = delta / maxf(Engine.time_scale, 0.01)
 		hitstop_t -= real_dt
@@ -1075,6 +1175,7 @@ func _process(delta: float) -> void:
 	if pending_floor and fade >= 1.0:
 		pending_floor = false
 		floor_n += 1
+		biome_override = -1
 		build_floor()
 		fade_target = 0.0
 		state = "playing"
@@ -1098,7 +1199,15 @@ func _process(delta: float) -> void:
 		camera.look_at(camera.position - Vector3(0, 13.7, 11.5), Vector3.UP)
 	elif player != null:
 		var dt_c: float = minf(delta, 0.05) # clamp frame spikes for silky-smooth camera motion
-		var coff: Vector3 = Settings.cam_offset()
+		# Smooth continuous 360° camera rotation via [Z]/[C] or [Left]/[Right] arrow keys
+		if state == "playing" and not get_tree().paused and not modal_open() and not dialogue_active():
+			if Input.is_key_pressed(KEY_Z) or Input.is_key_pressed(KEY_LEFT):
+				cam_yaw -= 2.1 * dt_c
+			if Input.is_key_pressed(KEY_C) or Input.is_key_pressed(KEY_RIGHT):
+				cam_yaw += 2.1 * dt_c
+		cam_yaw_cur = lerp_angle(cam_yaw_cur, cam_yaw, 1.0 - exp(-12.0 * dt_c))
+		cam_zoom_cur = lerpf(cam_zoom_cur, cam_zoom_mult, 1.0 - exp(-11.0 * dt_c))
+		var coff: Vector3 = _cam_orbit_offset()
 		var target_cam: Vector3 = player.position + coff
 		var desired_look: Vector3 = player.position + Vector3(0, 0.85, 0)
 		_cam_look = _cam_look.lerp(desired_look, 1.0 - exp(-12.0 * dt_c))
@@ -1153,6 +1262,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if stats_ui != null and stats_ui.visible:
 		if event is InputEventKey and event.pressed and (event.keycode == KEY_ESCAPE or event.keycode == KEY_U):
 			stats_ui.close()
+		return
+	if skills_ui != null and skills_ui.visible:
+		if event is InputEventKey and event.pressed and (event.keycode == KEY_ESCAPE or event.keycode == KEY_J):
+			skills_ui.close()
 		return
 	if dialogue_active():
 		if (event is InputEventKey and event.pressed and (event.keycode == KEY_SPACE or event.keycode == KEY_ENTER or event.keycode == KEY_ESCAPE)) or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
@@ -1242,6 +1355,24 @@ func _unhandled_input(event: InputEvent) -> void:
 					1: save_and_title()
 					2: save_and_quit()
 				return
+	# 360° Camera Orbit Drag (Middle Mouse Button or Alt+Drag) & Smooth Scroll Wheel Zoom!
+	if state == "playing" and not get_tree().paused and not modal_open() and not dialogue_active():
+		if event is InputEventMouseButton:
+			if event.button_index == MOUSE_BUTTON_MIDDLE or (event.button_index == MOUSE_BUTTON_RIGHT and Input.is_key_pressed(KEY_ALT)):
+				_cam_dragging = event.pressed
+				return
+			elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				cam_zoom_mult = clampf(cam_zoom_mult - 0.09, 0.56, 1.50)
+				return
+			elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				cam_zoom_mult = clampf(cam_zoom_mult + 0.09, 0.56, 1.50)
+				return
+		elif event is InputEventMouseMotion and _cam_dragging:
+			cam_yaw -= event.relative.x * 0.0085
+			cam_pitch = clampf(cam_pitch + event.relative.y * 0.0032, -0.26, 0.28)
+			return
+	else:
+		_cam_dragging = false
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_M:
@@ -1265,17 +1396,26 @@ func _unhandled_input(event: InputEvent) -> void:
 					return
 			match event.keycode:
 				KEY_I, KEY_B:
+					stop_player_move()
 					inv.toggle()
 				KEY_U:
+					stop_player_move()
 					stats_ui.toggle()
+				KEY_J:
+					stop_player_move()
+					skills_ui.toggle()
 				KEY_K:
+					stop_player_move()
 					creator_ui.open_wardrobe()
 				KEY_H:
 					toggle_town_portal()
+				KEY_V, KEY_HOME:
+					reset_camera()
 				KEY_ESCAPE, KEY_P:
 					if inv.visible and event.keycode == KEY_ESCAPE:
 						inv.toggle()
 					else:
+						stop_player_move()
 						get_tree().paused = not get_tree().paused
 						sfx.play("click")
 		elif state == "dead":
@@ -1336,6 +1476,14 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	await get_tree().create_timer(0.2).timeout
 	_shot(shots.path_join("stats.png"))
 	stats_ui.close()
+	# Verify Skill Points upgrade + equipping a brand-new class skill (Cataclysm) onto slot [2]!
+	player.upgrade_skill("cataclysm")
+	player.upgrade_skill("cataclysm")
+	player.assign_skill(3, "cataclysm")
+	skills_ui.toggle()
+	await get_tree().create_timer(0.2).timeout
+	_shot(shots.path_join("skills.png"))
+	skills_ui.close()
 	waypoint_ui.open()
 	await get_tree().create_timer(0.2).timeout
 	_shot(shots.path_join("waypoints.png"))
@@ -1374,7 +1522,34 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	continue_saved_hero()
 	await get_tree().create_timer(0.25).timeout
 	close_dialogue()
-	print("AUTOTEST_UI DONE cls=%s gpu=%s tier=%s save_ok=%s npcs=%d guards=%d loot1000=%s" % [cls_id, Settings.gpu_name, Settings.detected_tier, str(Settings.has_save()), npcs.size(), guards.size(), str(r_cnt)])
+	# Verify Biome Warps (Jungle Ruins + Desert Oasis + Frostpeak) & Camera 360° Rotation!
+	warp_to_floor(2, 1) # Act II Emerald Ruin Jungle
+	await get_tree().create_timer(0.25).timeout
+	close_dialogue()
+	cam_yaw = 0.85
+	cam_zoom_mult = 0.72
+	await get_tree().create_timer(0.25).timeout
+	_shot(shots.path_join("biome_jungle.png"))
+	warp_to_floor(3, 2) # Act III Sunscorch Desert Oasis
+	await get_tree().create_timer(0.25).timeout
+	close_dialogue()
+	cam_yaw = -0.65
+	cam_zoom_mult = 0.85
+	await get_tree().create_timer(0.25).timeout
+	_shot(shots.path_join("biome_desert.png"))
+	reset_camera()
+	warp_random_biome()
+	await get_tree().create_timer(0.2).timeout
+	close_dialogue()
+	# Verify combat VFX & projectiles (rings, slashes, bolts, vertical blood spray, axe orbit) run with 0 errors!
+	vfx.ring(player.position, 0.4, 4.0, 0.25, Color(1.0, 0.5, 0.2))
+	vfx.slash(player.position, 0.0, 1.8, 2.5, 0.2, Color(1.0, 0.5, 0.2))
+	vfx.bolt(player.position + Vector3(0, 1.0, 0), player.position + Vector3(4.0, 1.0, 0), Color(0.5, 0.9, 1.0), 0.2)
+	vfx.blood_spray(player.position, Vector3.ZERO, 14, 0.2)
+	spawn_proj({"pos": player.position + Vector3(0, 1.0, 0), "dir": Vector3.FORWARD, "speed": 14.0, "dmg": 12.0, "friendly": true, "color": Color(1.0, 0.6, 0.2), "kind": "axe", "life": 0.25, "pierce": 2})
+	await get_tree().create_timer(0.35).timeout
+	var win_title: String = get_window().title if get_window() != null else ""
+	print("AUTOTEST_UI DONE cls=%s title=%s gpu=%s tier=%s save_ok=%s npcs=%d guards=%d loot1000=%s" % [cls_id, win_title, Settings.gpu_name, Settings.detected_tier, str(Settings.has_save()), npcs.size(), guards.size(), str(r_cnt)])
 	get_tree().quit()
 
 

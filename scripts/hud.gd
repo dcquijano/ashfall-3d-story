@@ -68,9 +68,11 @@ func _ready() -> void:
 	add_child(mm_rect)
 
 
-func show_banner(title: String, sub: String = "") -> void:
+func show_banner(title: String, sub: String = "", replace_all: bool = false) -> void:
+	if replace_all:
+		banners.clear()
 	banners.append({"t": title, "s": sub, "age": 0.0, "life": 3.2})
-	if banners.size() > 3:
+	if banners.size() > 2:
 		banners.pop_front()
 
 
@@ -122,8 +124,24 @@ func title_credits_rect() -> Rect2:
 	return Rect2(size.x - 248.0, size.y - 34.0, 234.0, 28.0)
 
 
+func hud_cam_left_rect() -> Rect2:
+	return Rect2(size.x - 256.0, 392.0, 48.0, 24.0)
+
+
+func hud_cam_reset_rect() -> Rect2:
+	return Rect2(size.x - 204.0, 392.0, 138.0, 24.0)
+
+
+func hud_cam_right_rect() -> Rect2:
+	return Rect2(size.x - 62.0, 392.0, 48.0, 24.0)
+
+
 func hud_tp_rect() -> Rect2:
 	return Rect2(size.x - 256.0, 324.0, 242.0, 28.0)
+
+
+func hud_skills_rect() -> Rect2:
+	return Rect2(size.x - 256.0, 358.0, 242.0, 28.0)
 
 
 func hud_btn_rect(i: int) -> Rect2:
@@ -245,6 +263,8 @@ func _sync_shader_widgets() -> void:
 		var mr: float = _mm_radius()
 		mm_rect.position = mc - Vector2(mr, mr)
 		mm_rect.size = Vector2(mr * 2.0, mr * 2.0)
+		mm_rect.pivot_offset = Vector2(mr, mr)
+		mm_rect.rotation = game.cam_yaw_cur
 		var win: int = 40
 		var tile := Vector2i(floori(p.position.x / Dungeon3D.TILE), floori(p.position.z / Dungeon3D.TILE))
 		if mm_view_tex == null or tile != _mm_last_tile or dg.minimap_rev != _mm_last_rev:
@@ -396,7 +416,7 @@ func _draw_credits_modal() -> void:
 		["Edition", "Ashfall 3D: Dark-Fantasy Story Edition  (v1.0)"],
 		["Engine & 3D Graphics", "Godot 4.7  ·  PBR Normal Maps  ·  ACES Bloom & Shaders"],
 		["Hardware Optimization", "Auto-Adaptive NVIDIA RTX, GTX & Dell / Laptop Profiles"],
-		["Campaign & Systems", "3-Act Story  ·  7-NPC Medieval Town  ·  8 Hero Classes  ·  8 Costumes"],
+		["Campaign & Systems", "6-Act World (Jungle, Desert, Frost, Crypt) · 8 Human NPCs · 360° Cam"],
 		["Official Repository", "github.com/dcquijano/ashfall-3d-story"],
 	]
 	for i in rows.size():
@@ -479,7 +499,7 @@ func _draw_title() -> void:
 
 	draw_rect(Rect2(0, size.y - 38, size.x, 38), Color(0.03, 0.025, 0.035, 0.86))
 	draw_line(Vector2(0, size.y - 38), Vector2(size.x, size.y - 38), Color(0.55, 0.44, 0.28, 0.35), 1.0)
-	_text(Vector2(18, size.y - 14), "LMB Move/Attack  ·  RMB/1/2 Skills  ·  SPACE Dodge  ·  Q Flask  ·  E Talk  ·  K Wardrobe  ·  F5 Save  ·  ESC Menu", 12, Color(0.78, 0.75, 0.70), HORIZONTAL_ALIGNMENT_LEFT)
+	_text(Vector2(18, size.y - 14), "LMB Move/Attack · RMB/1/2 Skills · MMB/Z/C Rotate Cam · Scroll Zoom · H Town Portal · J Skills · U Stats · K Wardrobe", 12, Color(0.80, 0.77, 0.72), HORIZONTAL_ALIGNMENT_LEFT)
 	# Official Creator Credits Button (bottom-right)
 	var crr: Rect2 = title_credits_rect()
 	var crh: bool = crr.has_point(mp)
@@ -664,6 +684,10 @@ func _draw_game() -> void:
 		draw_rect(kr, Color(0.04, 0.035, 0.04, 0.9))
 		draw_rect(kr, GOLD_DIM, false, 1.0)
 		_text(kr.position + Vector2(0, 11), key, 10, Color(0.95, 0.9, 0.78), HORIZONTAL_ALIGNMENT_CENTER, kr.size.x, true)
+		if i < 4:
+			var rk_s: int = p.skill_rank(p.skill_ids[i])
+			if rk_s > 1:
+				_text(r.position + Vector2(0, 14), "R%d" % rk_s, 11, Color(1.0, 0.88, 0.36), HORIZONTAL_ALIGNMENT_RIGHT, slot - 4, true)
 		if i == 5:
 			_text(r.position + Vector2(0, 15), "x%d" % p.potions, 13, Color(1, 0.88, 0.84), HORIZONTAL_ALIGNMENT_RIGHT, slot - 5, true)
 		if i < 4 and frac > 0.0:
@@ -741,12 +765,14 @@ func _draw_game() -> void:
 			if hov_slot < 4:
 				var sid_h: String = p.skill_ids[hov_slot]
 				var hsk: Dictionary = Data.SKILLS[sid_h]
-				t_title = hsk["name"]
+				var hrk: int = p.skill_rank(sid_h)
+				t_title = "%s  (Rank %d/5)" % [hsk["name"], hrk]
 				t_col = hsk["color"]
 				if float(hsk.get("cost", 0.0)) > 0.0:
-					t_meta += "Cost: %d %s   " % [int(hsk["cost"]), p.cls["res_name"]]
+					t_meta += "Cost: %d %s  ·  " % [int(roundf(float(hsk["cost"]) * p.skill_cost_mult(sid_h))), p.cls["res_name"]]
 				if float(hsk.get("cd", 0.0)) > 0.0:
-					t_meta += "Cooldown: %.1fs" % (float(hsk["cd"]) * p.cd_mult())
+					t_meta += "CD: %.1fs  ·  " % (float(hsk["cd"]) * p.cd_mult() * p.skill_cd_mult(sid_h))
+				t_meta += "+%d%% Dmg" % ((hrk - 1) * 18)
 				t_desc = hsk["desc"]
 			elif hov_slot == 4:
 				t_title = "Evade Dash  [SPACE]"
@@ -825,11 +851,33 @@ func _draw_game() -> void:
 	draw_rect(tpr, Color(0.42, 0.94, 1.0) if tph else Color(0.28, 0.64, 0.78, 0.8), false, 1.5)
 	_text(tpr.position + Vector2(0, 19), tp_lbl, 11, Color(0.75, 0.98, 1.0) if tph else Color(0.55, 0.9, 1.0), HORIZONTAL_ALIGNMENT_CENTER, tpr.size.x, true)
 
-	# Kill Streak / Massacre Counter Plaque (right side below Town Portal button)
+	# Clickable [J] Skill Book & Skill Points Button docked right beneath Town Portal
+	var skr: Rect2 = hud_skills_rect()
+	var skh: bool = skr.has_point(mp) and not get_tree().paused
+	var has_sp: bool = p.skill_points > 0
+	var sk_lbl: String = "[J] Skill Book  (+%d Skill Pts!)" % p.skill_points if has_sp else "[J] Skill Book · Choose Skills"
+	draw_rect(skr, Color(0.22, 0.16, 0.06, 0.95) if (has_sp or skh) else Color(0.06, 0.052, 0.078, 0.88))
+	draw_rect(Rect2(skr.position, Vector2(4.0, skr.size.y)), GOLD_HI if has_sp else GOLD_DIM)
+	draw_rect(skr, GOLD_HI if (has_sp or skh) else GOLD_DIM, false, 1.6 if has_sp else 1.3)
+	_text(skr.position + Vector2(0, 19), sk_lbl, 11, Color(1.0, 0.92, 0.48) if has_sp else Color(0.92, 0.88, 0.8), HORIZONTAL_ALIGNMENT_CENTER, skr.size.x, true)
+
+	# Clickable 360° Camera Orbit & Reset Control Bar beneath Skill Book
+	var cl_r: Rect2 = hud_cam_left_rect()
+	var cr_m: Rect2 = hud_cam_reset_rect()
+	var cr_r: Rect2 = hud_cam_right_rect()
+	var deg: int = posmod(int(roundf(rad_to_deg(game.cam_yaw_cur))), 360)
+	for cb in [[cl_r, "◄ [Z]"], [cr_m, "CAM %d° · [V] Reset" % deg], [cr_r, "[C] ►"]]:
+		var br_c: Rect2 = cb[0]
+		var ch_c: bool = br_c.has_point(mp) and not get_tree().paused
+		draw_rect(br_c, Color(0.16, 0.14, 0.20, 0.94) if ch_c else Color(0.05, 0.048, 0.068, 0.86))
+		draw_rect(br_c, GOLD_HI if ch_c else GOLD_DIM, false, 1.3)
+		_text(br_c.position + Vector2(0, 16), cb[1], 10, GOLD_HI if ch_c else Color(0.84, 0.82, 0.78), HORIZONTAL_ALIGNMENT_CENTER, br_c.size.x, true)
+
+	# Kill Streak / Massacre Counter Plaque (right side below Camera Control bar)
 	if game.kill_streak >= 3 and game.kill_streak_t > 0.0:
 		var kw: float = 212.0
 		var kh: float = 48.0
-		var kr_m := Rect2(size.x - kw - 14.0, 360.0, kw, kh)
+		var kr_m := Rect2(size.x - kw - 14.0, 424.0, kw, kh)
 		var ka: float = clampf(game.kill_streak_t / 4.6, 0.0, 1.0)
 		_bevel_panel(kr_m, Color(0.14, 0.03, 0.025, 0.9), Color(1.0, 0.45, 0.15, 0.9), Color(1.0, 0.82, 0.35))
 		var tier_lbl: String = "CARNAGE!" if game.kill_streak >= 20 else ("SLAUGHTER!" if game.kill_streak >= 10 else "MASSACRE!")
@@ -875,8 +923,10 @@ func _draw_game() -> void:
 	for b in banners:
 		var age: float = b["age"]
 		var a: float = clampf(minf(age * 3.0, (b["life"] - age) * 2.0), 0.0, 1.0)
+		var bt: String = b["t"]
+		var bsz: int = 34 if bt.length() > 28 else 42
 		draw_line(Vector2(cx - 210, yb - 34), Vector2(cx + 210, yb - 34), Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, a * 0.65), 1.5)
-		_text(Vector2(0, yb), b["t"], 42, Color(0.98, 0.86, 0.56, a), HORIZONTAL_ALIGNMENT_CENTER, size.x, false, true)
+		_text(Vector2(0, yb), bt, bsz, Color(0.98, 0.86, 0.56, a), HORIZONTAL_ALIGNMENT_CENTER, size.x, false, true)
 		if b["s"] != "":
 			_text(Vector2(0, yb + 28), b["s"], 18, Color(0.9, 0.85, 0.78, a), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		draw_line(Vector2(cx - 160, yb + 40), Vector2(cx + 160, yb + 40), Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, a * 0.55), 1.2)
@@ -976,11 +1026,17 @@ func _draw_quest_tracker() -> void:
 	if game.cur_act.is_empty():
 		return
 	var act: Dictionary = game.cur_act
+	var biome_lbl: String = String(game.dungeon.theme.get("biome", "Dungeon")) if game.dungeon != null else "Realm"
+	var biome_col: Color = game.dungeon.theme.get("torch", GOLD_HI) if game.dungeon != null else GOLD_HI
 	var qw: float = 242.0
 	var qh: float = 118.0
 	var qr := Rect2(size.x - qw - 14.0, 200.0, qw, qh)
-	_bevel_panel(qr, Color(0.045, 0.038, 0.052, 0.86), GOLD_DIM, GOLD_HI)
-	_text(qr.position + Vector2(12, 22), "%s  ·  %s" % [act["act"], act["title"]], 13, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+	_bevel_panel(qr, Color(0.045, 0.038, 0.052, 0.88), GOLD_DIM, GOLD_HI)
+	draw_rect(Rect2(qr.position, Vector2(qr.size.x, 3.0)), biome_col)
+	var qhdr: String = "%s · %s" % [act["act"], act["title"]]
+	if qhdr.length() > 30:
+		qhdr = "%s · %s" % [act["act"], biome_lbl]
+	_text(qr.position + Vector2(12, 22), qhdr, 12, biome_col.lightened(0.22), HORIZONTAL_ALIGNMENT_LEFT, qw - 24, true)
 	draw_line(qr.position + Vector2(10, 29), Vector2(qr.end.x - 10, qr.position.y + 29), Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, 0.5), 1.0)
 	var s_done: bool = game.shrines_done >= game.shrines_total
 	var sc: Color = Color(0.52, 0.96, 0.58) if s_done else Color(0.92, 0.88, 0.8)
@@ -1020,8 +1076,10 @@ func _draw_compass_minimap() -> void:
 	var win: int = 40
 	var k: float = (mr * 2.0) / float(win)
 	var p_tile := Vector2(p.position.x / Dungeon3D.TILE, p.position.z / Dungeon3D.TILE)
+	var cyaw: float = game.cam_yaw_cur
 	var to_map := func(wp: Vector3) -> Vector2:
-		return mc + (Vector2(wp.x / Dungeon3D.TILE, wp.z / Dungeon3D.TILE) - p_tile) * k
+		var rel: Vector2 = (Vector2(wp.x / Dungeon3D.TILE, wp.z / Dungeon3D.TILE) - p_tile) * k
+		return mc + rel.rotated(cyaw)
 	# Story shrine markers (always visible once explored or glowing compass edge)
 	for sh in game.shrines:
 		if is_instance_valid(sh) and not sh.activated:
@@ -1050,9 +1108,9 @@ func _draw_compass_minimap() -> void:
 		var pm: Vector2 = to_map.call(game.portal.position)
 		if pm.distance_to(mc) < mr - 5.0:
 			draw_circle(pm, 4.5, Color(0.75, 0.45, 1.0))
-	# Player arrow marker in center
+	# Player arrow marker in center (rotated with 360° camera yaw)
 	var f2 := Vector2(p.facing.x, p.facing.z)
-	f2 = f2.normalized() if f2.length_squared() > 0.001 else Vector2.UP
+	f2 = (f2.normalized() if f2.length_squared() > 0.001 else Vector2.UP).rotated(cyaw)
 	draw_colored_polygon(PackedVector2Array([mc + f2 * 5.5, mc - f2 * 3.5 + f2.orthogonal() * 3.5, mc - f2 * 3.5 - f2.orthogonal() * 3.5]), Color(0.98, 0.94, 0.72))
 	# Subtle inner compass radar ring, Waypoint diamond & Sanctuary NPC markers
 	draw_arc(mc, mr * 0.52, 0, TAU, 40, Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, 0.16), 1.0)
@@ -1084,13 +1142,13 @@ func _draw_compass_minimap() -> void:
 		var p0: Vector2 = mc + Vector2(cos(a), sin(a)) * (mr - 3.0)
 		var p1: Vector2 = mc + Vector2(cos(a), sin(a)) * (mr + 4.5)
 		draw_line(p0, p1, GOLD_HI if i % 2 == 0 else GOLD_DIM, 1.8 if i % 2 == 0 else 1.0)
-	# Cardinal compass markers (N crown + E/S/W pips)
-	var nc := mc + Vector2(0, -mr - 3.0)
+	# Cardinal compass markers rotating smoothly with 360° camera yaw!
+	var nc := mc + Vector2(0, -mr - 3.0).rotated(cyaw)
 	draw_circle(nc, 10.5, Color(0.06, 0.05, 0.06, 0.98))
 	draw_arc(nc, 10.5, 0, TAU, 20, GOLD_HI, 1.8)
 	_text(nc + Vector2(-10.5, 4), "N", 11, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, 21.0, true)
 	for card in [[Vector2(mr + 2.0, 0), "E"], [Vector2(0, mr + 2.0), "S"], [Vector2(-mr - 2.0, 0), "W"]]:
-		var cp: Vector2 = mc + (card[0] as Vector2)
+		var cp: Vector2 = mc + (card[0] as Vector2).rotated(cyaw)
 		draw_circle(cp, 7.5, Color(0.06, 0.05, 0.06, 0.92))
 		draw_arc(cp, 7.5, 0, TAU, 14, GOLD_DIM, 1.2)
 		_text(cp + Vector2(-7.5, 3.5), card[1], 9, Color(0.84, 0.76, 0.58), HORIZONTAL_ALIGNMENT_CENTER, 15.0, true)

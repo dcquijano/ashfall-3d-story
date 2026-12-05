@@ -60,8 +60,8 @@ func _cap(r: float, h: float) -> CapsuleMesh:
 	var m := CapsuleMesh.new()
 	m.radius = r
 	m.height = h
-	m.radial_segments = 10
-	m.rings = 4
+	m.radial_segments = 14
+	m.rings = 6
 	return m
 
 
@@ -70,7 +70,7 @@ func _cyl(rt: float, rb: float, h: float) -> CylinderMesh:
 	m.top_radius = rt
 	m.bottom_radius = rb
 	m.height = h
-	m.radial_segments = 10
+	m.radial_segments = 14
 	return m
 
 
@@ -78,8 +78,8 @@ func _sph(r: float) -> SphereMesh:
 	var m := SphereMesh.new()
 	m.radius = r
 	m.height = r * 2.0
-	m.radial_segments = 12
-	m.rings = 6
+	m.radial_segments = 16
+	m.rings = 8
 	return m
 
 
@@ -117,7 +117,7 @@ func build_hero(cls_id: String, appearance: Dictionary = {}) -> void:
 		trim_c = dye["trim"]
 
 	_accent = glow_c
-	_init_skeleton(col, skin, glow_c, h_scale, bool(body_def["slender"]), float(body_def["w"]), trim_c, cloak_c)
+	_init_skeleton(col, skin, glow_c, h_scale, bool(body_def["slender"]), float(body_def["w"]), trim_c, cloak_c, true)
 
 	# Apply physical Muscle / Bulk proportions to torso, arms & legs
 	var mt: float = float(mus_def["torso"])
@@ -128,15 +128,14 @@ func build_hero(cls_id: String, appearance: Dictionary = {}) -> void:
 	leg_l.scale = Vector3(1.0 + (ml - 1.0) * 0.65, 1.0, 1.0 + (ml - 1.0) * 0.65)
 	leg_r.scale = Vector3(1.0 + (ml - 1.0) * 0.65, 1.0, 1.0 + (ml - 1.0) * 0.65)
 
-	# Eye glow
+	# Realistic sculpted 3D human face (nose, jawline, ears, eyebrows, realistic sclera/iris eyes & mouth)
+	var hcol: Color = HeroCustom.HAIR_COLORS[int(app["hair_color"])]["col"]
 	var eg: Dictionary = HeroCustom.EYE_GLOWS[int(app["eye_glow"])]
-	if (eg["col"] as Color).a > 0.05:
-		_add_eyes(eg["col"], float(eg["energy"]))
-	else:
-		_add_eyes(glow_c, 2.2)
+	var eye_c: Color = eg["col"] if (eg["col"] as Color).a > 0.05 else Color(0.26, 0.44, 0.62)
+	var eye_e: float = float(eg["energy"]) * 0.65 if (eg["col"] as Color).a > 0.05 else 0.0
+	_add_human_face(skin, hcol, eye_c, eye_e)
 
 	# Custom Hair & Beard (hair always shown when helm is hidden, or underneath open circlets)
-	var hcol: Color = HeroCustom.HAIR_COLORS[int(app["hair_color"])]["col"]
 	var show_helm: bool = bool(app["show_helm"])
 	if not show_helm or String(cost["id"]) in ["archangel", "royal_noble", "wildheart"]:
 		_build_hair(int(app["hair_style"]), hcol)
@@ -209,65 +208,84 @@ func build_enemy(kind: String, scale_mult: float = 1.0, boss_col: Color = Color.
 			_add_part(forearm_r, _box(Vector3(0.07, 0.92, 0.24)), _mat(eye_col, 0.7, 0.25, eye_col, 2.2), Vector3(0, -0.95, 0.68), Vector3(0.55, 0, 0))
 		"npc_rowan":
 			var robe := Color(0.28, 0.16, 0.14)
-			_init_skeleton(robe, Color(0.76, 0.6, 0.48), Color(1.0, 0.72, 0.28), 1.05, false)
-			# deep scholar cowl + white beard
-			_add_part(head_pivot, _cyl(0.08, 0.28, 0.46), _mat(robe.darkened(0.3), 0.04, 0.92), Vector3(0, 0.34, -0.04))
-			_add_part(head_pivot, _cyl(0.04, 0.15, 0.26), _mat(Color(0.72, 0.7, 0.66), 0.0, 0.95), Vector3(0, 0.04, 0.14), Vector3(0.2, 0, 0))
-			# brass lantern staff
-			_add_part(forearm_r, _cyl(0.028, 0.032, 1.9), _mat(Color(0.32, 0.22, 0.14), 0.1, 0.85), Vector3(0, 0.05, 0.22))
+			var sk_r := Color(0.84, 0.68, 0.56)
+			_init_skeleton(robe, sk_r, Color(1.0, 0.72, 0.28), 1.04, false, 0.94, Color(0.76, 0.60, 0.30), Color(0.20, 0.11, 0.10), true)
+			_add_human_face(sk_r, Color(0.76, 0.74, 0.70), Color(0.32, 0.44, 0.54), 0.0)
+			_build_hair(0, Color(0.78, 0.76, 0.72))
+			_build_beard(3, Color(0.78, 0.76, 0.72))
+			# deep scholar cowl + brass lantern staff
+			_add_part(head_pivot, _cyl(0.08, 0.26, 0.42), _mat(robe.darkened(0.3), 0.04, 0.92), Vector3(0, 0.36, -0.06))
+			_add_part(forearm_r, _cyl(0.026, 0.03, 1.9), _mat(Color(0.32, 0.22, 0.14), 0.1, 0.85), Vector3(0, 0.05, 0.22))
 			_add_part(forearm_r, _cyl(0.11, 0.11, 0.22), _mat(Color(0.32, 0.25, 0.16), 0.8, 0.35), Vector3(0, 0.96, 0.22))
-			_add_part(forearm_r, _sph(0.09), _mat(Color(1.0, 0.78, 0.32), 0.0, 0.2, Color(1.0, 0.72, 0.22), 2.4), Vector3(0, 0.96, 0.22))
+			_add_part(forearm_r, _sph(0.09), _mat(Color(1.0, 0.78, 0.32), 0.0, 0.2, Color(1.0, 0.72, 0.22), 2.2), Vector3(0, 0.96, 0.22))
 		"npc_varek":
-			# Blacksmith Varek: broad shoulders, leather apron, forging hammer
-			var leather := Color(0.24, 0.15, 0.1)
-			_init_skeleton(leather, Color(0.74, 0.56, 0.44), Color(1.0, 0.45, 0.12), 1.14, false)
-			torso.scale = Vector3(1.22, 1.06, 1.18)
-			_add_part(head_pivot, _cyl(0.05, 0.16, 0.22), _mat(Color(0.22, 0.16, 0.12), 0.0, 0.92), Vector3(0, 0.06, 0.14))
-			# heavy forge hammer
+			# Blacksmith Varek: muscular human smith, leather apron, short dark hair, knight beard & hammer
+			var leather := Color(0.24, 0.15, 0.10)
+			var sk_v := Color(0.78, 0.60, 0.46)
+			_init_skeleton(leather, sk_v, Color(1.0, 0.45, 0.12), 1.10, false, 1.06, Color(0.62, 0.48, 0.26), Color(0.16, 0.10, 0.07), true)
+			torso.scale = Vector3(1.16, 1.04, 1.12)
+			_add_human_face(sk_v, Color(0.18, 0.13, 0.10), Color(0.38, 0.24, 0.14), 0.0)
+			_build_hair(0, Color(0.18, 0.13, 0.10))
+			_build_beard(2, Color(0.18, 0.13, 0.10))
 			_add_part(forearm_r, _cyl(0.03, 0.032, 0.85), _mat(Color(0.32, 0.2, 0.12), 0.1, 0.85), Vector3(0, -0.45, 0.2), Vector3(0.75, 0, 0))
 			_add_part(forearm_r, _box(Vector3(0.34, 0.18, 0.18)), _mat(Color(0.38, 0.36, 0.4), 0.88, 0.32), Vector3(0, -0.78, 0.52), Vector3(0.75, 0, 0))
 		"npc_lyra":
-			# Mystic Lyra: violet-gold enchanter robes + glowing floating focus
+			# Mystic Lyra: slender human sorceress with flowing raven hair, violet robes & floating focus
 			var silk := Color(0.32, 0.16, 0.46)
-			_init_skeleton(silk, Color(0.8, 0.66, 0.56), Color(0.78, 0.45, 1.0), 0.98, true)
-			_add_part(head_pivot, _cyl(0.06, 0.27, 0.46), _mat(silk.darkened(0.25), 0.08, 0.82), Vector3(0, 0.36, -0.04))
-			_add_part(forearm_r, _sph(0.14), _mat(Color(0.78, 0.45, 1.0), 0.2, 0.15, Color(0.78, 0.42, 1.0), 2.6), Vector3(0, -0.25, 0.32))
+			var sk_l := Color(0.86, 0.72, 0.62)
+			_init_skeleton(silk, sk_l, Color(0.78, 0.45, 1.0), 0.97, true, 0.84, Color(0.82, 0.68, 0.34), Color(0.22, 0.10, 0.34), true)
+			_add_human_face(sk_l, Color(0.16, 0.12, 0.22), Color(0.62, 0.35, 0.92), 0.5)
+			_build_hair(1, Color(0.16, 0.12, 0.22))
+			_add_part(forearm_r, _sph(0.14), _mat(Color(0.78, 0.45, 1.0), 0.2, 0.15, Color(0.78, 0.42, 1.0), 2.4), Vector3(0, -0.25, 0.32))
 		"npc_seraphina":
-			# Alchemist Seraphina: emerald-teal apothecary robes, cowl & glowing elixir flask
+			# Alchemist Seraphina: emerald apothecary vestments, braided auburn hair & glowing elixir flask
 			var herb := Color(0.13, 0.38, 0.3)
-			_init_skeleton(herb, Color(0.82, 0.7, 0.6), Color(0.32, 0.95, 0.65), 0.96, true)
-			_add_part(head_pivot, _cyl(0.08, 0.28, 0.4), _mat(herb.darkened(0.28), 0.05, 0.86), Vector3(0, 0.33, -0.03))
-			_add_part(forearm_r, _cyl(0.06, 0.11, 0.22), _mat(Color(0.25, 0.95, 0.58), 0.15, 0.15, Color(0.25, 0.92, 0.52), 2.4), Vector3(0, -0.32, 0.24))
+			var sk_s := Color(0.88, 0.74, 0.64)
+			_init_skeleton(herb, sk_s, Color(0.32, 0.95, 0.65), 0.96, true, 0.84, Color(0.74, 0.62, 0.30), Color(0.08, 0.24, 0.18), true)
+			_add_human_face(sk_s, Color(0.56, 0.24, 0.14), Color(0.22, 0.62, 0.38), 0.0)
+			_build_hair(4, Color(0.56, 0.24, 0.14))
+			_add_part(forearm_r, _cyl(0.06, 0.11, 0.22), _mat(Color(0.25, 0.95, 0.58), 0.15, 0.15, Color(0.25, 0.92, 0.52), 2.2), Vector3(0, -0.32, 0.24))
 		"npc_torin":
-			# Quartermaster Torin: steel-blue veteran captain plate, helm, shield & broadsword
+			# Quartermaster Torin: veteran human captain, steel-blue plate, open helm, trimmed beard & sword
 			var steel := Color(0.25, 0.36, 0.52)
-			_init_skeleton(steel, Color(0.78, 0.62, 0.52), Color(0.55, 0.82, 1.0), 1.08, false)
-			_add_part(head_pivot, _cyl(0.2, 0.23, 0.28), _mat(Color(0.38, 0.42, 0.48), 0.88, 0.28), Vector3(0, 0.28, 0))
-			_add_part(head_pivot, _box(Vector3(0.06, 0.18, 0.34)), _mat(Color(0.78, 0.18, 0.16), 0.1, 0.75), Vector3(0, 0.46, -0.04))
+			var sk_t := Color(0.82, 0.66, 0.54)
+			_init_skeleton(steel, sk_t, Color(0.55, 0.82, 1.0), 1.06, false, 1.0, Color(0.78, 0.66, 0.36), Color(0.14, 0.20, 0.32), true)
+			_add_human_face(sk_t, Color(0.26, 0.20, 0.16), Color(0.28, 0.44, 0.62), 0.0)
+			_build_beard(1, Color(0.26, 0.20, 0.16))
+			_add_part(head_pivot, _sph(0.205), _mat(Color(0.38, 0.42, 0.48), 0.88, 0.28), Vector3(0, 0.27, -0.02), Vector3.ZERO, Vector3(1.04, 0.72, 1.06))
+			_add_part(head_pivot, _box(Vector3(0.055, 0.16, 0.32)), _mat(Color(0.78, 0.18, 0.16), 0.1, 0.75), Vector3(0, 0.44, -0.04))
 			_add_part(forearm_l, _box(Vector3(0.08, 0.66, 0.44)), _mat(steel.lightened(0.1), 0.75, 0.35), Vector3(-0.14, -0.18, 0.12))
 			_add_part(forearm_r, _box(Vector3(0.06, 0.95, 0.11)), _mat(Color(0.78, 0.82, 0.88), 0.9, 0.22), Vector3(0, -0.56, 0.34), Vector3(0.72, 0, 0))
 		"npc_isolde":
-			# Sister Isolde: ivory & gold cathedral vestments, gilded veil & holy lantern staff
+			# Sister Isolde: ivory & gold cathedral vestments, golden hair, gilded circlet & holy staff
 			var ivory := Color(0.74, 0.7, 0.62)
-			_init_skeleton(ivory, Color(0.84, 0.72, 0.64), Color(1.0, 0.92, 0.58), 0.98, true)
-			_add_part(head_pivot, _cyl(0.16, 0.25, 0.36), _mat(Color(0.86, 0.72, 0.38), 0.65, 0.35), Vector3(0, 0.34, -0.04))
+			var sk_i := Color(0.90, 0.78, 0.68)
+			_init_skeleton(ivory, sk_i, Color(1.0, 0.92, 0.58), 0.97, true, 0.84, Color(0.88, 0.74, 0.34), Color(0.62, 0.56, 0.46), true)
+			_add_human_face(sk_i, Color(0.82, 0.68, 0.38), Color(0.34, 0.56, 0.74), 0.0)
+			_build_hair(1, Color(0.82, 0.68, 0.38))
+			_add_part(head_pivot, _cyl(0.18, 0.18, 0.05), _mat(Color(0.90, 0.76, 0.36), 0.85, 0.28), Vector3(0, 0.32, 0))
 			_add_part(forearm_r, _cyl(0.036, 0.044, 1.75), _mat(Color(0.78, 0.64, 0.32), 0.82, 0.3), Vector3(0, -0.1, 0.28), Vector3(0.14, 0, 0))
 			_add_part(forearm_r, _sph(0.13), _mat(Color(1.0, 0.95, 0.68), 0.1, 0.15, Color(1.0, 0.9, 0.52), 1.4), Vector3(0, 0.82, 0.4))
 		"npc_mayor":
-			# Mayor Aldric: crimson velvet lord's doublet, white fur mantle, gold chain of office & town charter scroll
+			# Mayor Aldric: dignified human lord, crimson velvet doublet, white fur mantle, silver hair/beard & charter
 			var crim := Color(0.54, 0.13, 0.14)
-			_init_skeleton(crim, Color(0.82, 0.68, 0.58), Color(1.0, 0.82, 0.32), 1.06, false)
-			_add_part(torso, _cyl(0.36, 0.42, 0.18), _mat(Color(0.86, 0.84, 0.8), 0.02, 0.95), Vector3(0, 0.56, 0)) # fur mantle
-			_add_part(head_pivot, _cyl(0.22, 0.2, 0.2), _mat(crim.darkened(0.25), 0.12, 0.75), Vector3(0, 0.34, 0)) # lord's velvet cap
-			_add_part(head_pivot, _cyl(0.23, 0.23, 0.05), _mat(Color(0.86, 0.7, 0.3), 0.85, 0.28), Vector3(0, 0.25, 0)) # gold hat band
-			_add_part(head_pivot, _cyl(0.1, 0.03, 0.18), _mat(Color(0.74, 0.72, 0.7), 0.0, 0.92), Vector3(0, 0.04, 0.17)) # trimmed grey beard
-			_add_part(forearm_r, _cyl(0.05, 0.05, 0.34), _mat(Color(0.9, 0.82, 0.64), 0.0, 0.85), Vector3(0, -0.32, 0.24), Vector3(0.4, 0, 0.35)) # rolled town charter
+			var sk_m := Color(0.86, 0.72, 0.60)
+			_init_skeleton(crim, sk_m, Color(1.0, 0.82, 0.32), 1.05, false, 0.98, Color(0.88, 0.72, 0.30), Color(0.42, 0.09, 0.10), true)
+			_add_human_face(sk_m, Color(0.74, 0.72, 0.70), Color(0.34, 0.42, 0.52), 0.0)
+			_build_beard(2, Color(0.74, 0.72, 0.70))
+			_add_part(torso, _cyl(0.35, 0.41, 0.17), _mat(Color(0.88, 0.86, 0.82), 0.02, 0.95), Vector3(0, 0.56, 0))
+			_add_part(head_pivot, _cyl(0.21, 0.19, 0.16), _mat(crim.darkened(0.25), 0.12, 0.75), Vector3(0, 0.34, -0.01))
+			_add_part(head_pivot, _cyl(0.215, 0.215, 0.045), _mat(Color(0.88, 0.72, 0.32), 0.86, 0.26), Vector3(0, 0.27, -0.01))
+			_add_part(forearm_r, _cyl(0.045, 0.045, 0.34), _mat(Color(0.9, 0.82, 0.64), 0.0, 0.85), Vector3(0, -0.32, 0.24), Vector3(0.4, 0, 0.35))
 		"npc_garrick":
-			# Captain Garrick: obsidian-and-gold watchtower commander plate, crimson plume, tower shield & steel halberd
+			# Captain Garrick: watchtower commander, sculpted face under open steel helm, crimson plume, shield & halberd
 			var cmd := Color(0.22, 0.22, 0.28)
-			_init_skeleton(cmd, Color(0.76, 0.6, 0.5), Color(0.38, 0.86, 1.0), 1.12, false, -1.0, Color(0.9, 0.72, 0.28), Color(0.45, 0.08, 0.1))
-			_add_part(head_pivot, _cyl(0.21, 0.23, 0.3), _mat(Color(0.3, 0.32, 0.38), 0.88, 0.26), Vector3(0, 0.27, 0))
-			_add_part(head_pivot, _box(Vector3(0.07, 0.24, 0.4)), _mat(Color(0.84, 0.14, 0.14), 0.08, 0.72), Vector3(0, 0.48, -0.04))
+			var sk_g := Color(0.80, 0.64, 0.52)
+			_init_skeleton(cmd, sk_g, Color(0.38, 0.86, 1.0), 1.10, false, 1.02, Color(0.9, 0.72, 0.28), Color(0.45, 0.08, 0.1), true)
+			_add_human_face(sk_g, Color(0.20, 0.16, 0.14), Color(0.26, 0.46, 0.58), 0.0)
+			_build_beard(1, Color(0.20, 0.16, 0.14))
+			_add_part(head_pivot, _sph(0.205), _mat(Color(0.3, 0.32, 0.38), 0.88, 0.26), Vector3(0, 0.27, -0.02), Vector3.ZERO, Vector3(1.04, 0.74, 1.06))
+			_add_part(head_pivot, _box(Vector3(0.065, 0.22, 0.38)), _mat(Color(0.84, 0.14, 0.14), 0.08, 0.72), Vector3(0, 0.46, -0.04))
 			_add_part(forearm_l, _box(Vector3(0.09, 0.76, 0.48)), _mat(Color(0.28, 0.26, 0.32), 0.84, 0.3), Vector3(-0.15, -0.2, 0.14))
 			_add_part(forearm_r, _cyl(0.028, 0.032, 2.2), _mat(Color(0.32, 0.22, 0.14), 0.15, 0.78), Vector3(0, 0.15, 0.24), Vector3(0.16, 0, 0))
 			_add_part(forearm_r, _box(Vector3(0.06, 0.48, 0.28)), _mat(Color(0.82, 0.86, 0.92), 0.92, 0.2), Vector3(0, 1.15, 0.42), Vector3(0.16, 0, 0))
@@ -301,110 +319,156 @@ func build_minion(kind: String) -> void:
 			_add_part(head_pivot, _cyl(0.01, 0.06, 0.38), _mat(Color(0.18, 0.05, 0.1), 0.6, 0.4), Vector3(-0.18, 0.36, 0), Vector3(0, 0, 0.5))
 			_add_part(head_pivot, _cyl(0.01, 0.06, 0.38), _mat(Color(0.18, 0.05, 0.1), 0.6, 0.4), Vector3(0.18, 0.36, 0), Vector3(0, 0, -0.5))
 		"guard":
-			# Sanctuary Sellsword companion: steel-blue plate knight with kite shield & broadsword
+			# Sanctuary Sellsword / Town Guard: realistic human face under open steel helm, plate & sword
 			var pl := Color(0.26, 0.38, 0.56)
-			_init_skeleton(pl, Color(0.76, 0.64, 0.54), col, 1.02, false)
-			_add_part(head_pivot, _cyl(0.19, 0.22, 0.28), _mat(Color(0.42, 0.46, 0.52), 0.88, 0.28), Vector3(0, 0.28, 0))
+			var sk_gd := Color(0.82, 0.66, 0.54)
+			_init_skeleton(pl, sk_gd, col, 1.02, false, 0.98, Color(0.80, 0.66, 0.34), Color(0.16, 0.24, 0.38), true)
+			_add_human_face(sk_gd, Color(0.22, 0.16, 0.12), Color(0.28, 0.42, 0.56), 0.0)
+			_add_part(head_pivot, _sph(0.20), _mat(Color(0.42, 0.46, 0.52), 0.88, 0.28), Vector3(0, 0.27, -0.02), Vector3.ZERO, Vector3(1.04, 0.74, 1.06))
 			_add_part(forearm_l, _box(Vector3(0.08, 0.6, 0.4)), _mat(pl.lightened(0.12), 0.8, 0.32), Vector3(-0.14, -0.16, 0.12))
-			_add_part(forearm_r, _box(Vector3(0.06, 0.9, 0.1)), _mat(Color(0.84, 0.9, 0.98), 0.92, 0.2, col, 1.0), Vector3(0, -0.54, 0.34), Vector3(0.74, 0, 0))
+			_add_part(forearm_r, _box(Vector3(0.06, 0.9, 0.1)), _mat(Color(0.84, 0.9, 0.98), 0.92, 0.2, col, 0.6), Vector3(0, -0.54, 0.34), Vector3(0.74, 0, 0))
 
 
-func _init_skeleton(armor_col: Color, skin_col: Color, glow_col: Color, sc: float, slender: bool, width_override: float = -1.0, trim_col: Color = Color(0.72, 0.56, 0.28), cloak_col: Color = Color(0, 0, 0, 0)) -> void:
+func _init_skeleton(armor_col: Color, skin_col: Color, glow_col: Color, sc: float, slender: bool, width_override: float = -1.0, trim_col: Color = Color(0.72, 0.56, 0.28), cloak_col: Color = Color(0, 0, 0, 0), is_human: bool = false) -> void:
 	scale = Vector3.ONE * sc
 	_flash_mat = _mat(Color(1.0, 0.95, 0.9), 0.0, 0.4, Color(1.0, 0.88, 0.78), 2.4)
-	var m_armor := _mat(armor_col, 0.48, 0.48)
-	var m_dark := _mat(armor_col.darkened(0.5), 0.28, 0.72)
-	var m_metal := _mat(Color(0.28, 0.27, 0.3), 0.82, 0.36)
-	var m_skin := _mat(skin_col.darkened(0.08), 0.02, 0.9) # natural matte skin, never shiny plastic
+	var m_armor := _mat(armor_col, 0.44 if is_human else 0.48, 0.50 if is_human else 0.48)
+	var m_dark := _mat(armor_col.darkened(0.5), 0.24, 0.74)
+	var m_metal := _mat(Color(0.28, 0.27, 0.31), 0.82, 0.36)
+	var m_skin := _mat(skin_col.darkened(0.04), 0.01, 0.86) # natural warm matte human skin
 	var m_trim := _mat(trim_col, 0.84, 0.32)
-	var m_glow := _mat(glow_col, 0.15, 0.2, glow_col, 1.8)
+	var m_glow := _mat(glow_col, 0.15, 0.2, glow_col, 1.4 if is_human else 1.8)
+	var m_boot := _mat(Color(0.18, 0.13, 0.10), 0.18, 0.74) if is_human else m_metal
 
 	var w: float = width_override if width_override > 0.0 else (0.84 if slender else 1.0)
 
 	hips = Node3D.new()
 	hips.position = Vector3(0, 0.92, 0)
 	add_child(hips)
-	_add_part(hips, _cyl(0.24 * w, 0.25 * w, 0.24), m_dark, Vector3(0, 0, 0))
-	_add_part(hips, _cyl(0.26 * w, 0.26 * w, 0.07), m_trim, Vector3(0, 0.05, 0)) # metallic belt + buckle
-	_add_part(hips, _box(Vector3(0.12 * w, 0.1, 0.06)), m_trim, Vector3(0, 0.05, 0.25 * w))
-	# Armored waist tassets / cloth tabard hanging over thighs
-	_add_part(hips, _box(Vector3(0.2 * w, 0.42, 0.05)), m_armor, Vector3(0, -0.22, 0.22 * w), Vector3(-0.1, 0, 0))
-	_add_part(hips, _box(Vector3(0.16 * w, 0.32, 0.22)), m_metal, Vector3(-0.24 * w, -0.14, 0.02), Vector3(0, 0, 0.16))
-	_add_part(hips, _box(Vector3(0.16 * w, 0.32, 0.22)), m_metal, Vector3(0.24 * w, -0.14, 0.02), Vector3(0, 0, -0.16))
+	# Contoured human pelvis & belted waist
+	_add_part(hips, _cyl(0.21 * w, 0.24 * w, 0.22), m_dark, Vector3(0, 0, 0), Vector3.ZERO, Vector3(1.05, 1.0, 0.82))
+	_add_part(hips, _cyl(0.23 * w, 0.23 * w, 0.065), m_trim, Vector3(0, 0.06, 0), Vector3.ZERO, Vector3(1.04, 1.0, 0.84))
+	_add_part(hips, _box(Vector3(0.10 * w, 0.09, 0.05)), m_trim, Vector3(0, 0.06, 0.20 * w))
+	# Tailored cloth tabard & hip plates
+	_add_part(hips, _box(Vector3(0.18 * w, 0.40, 0.045)), m_armor, Vector3(0, -0.21, 0.19 * w), Vector3(-0.08, 0, 0))
+	_add_part(hips, _box(Vector3(0.13 * w, 0.28, 0.19)), m_metal, Vector3(-0.22 * w, -0.13, 0.01), Vector3(0, 0, 0.14))
+	_add_part(hips, _box(Vector3(0.13 * w, 0.28, 0.19)), m_metal, Vector3(0.22 * w, -0.13, 0.01), Vector3(0, 0, -0.14))
 
-	# Legs + knee guards + armored sabatons
+	# Anatomical 2-segment legs (thigh + knee + sculpted calf + contoured human boot!)
 	leg_l = Node3D.new()
-	leg_l.position = Vector3(-0.14 * w, -0.05, 0)
+	leg_l.position = Vector3(-0.125 * w, -0.05, 0)
 	hips.add_child(leg_l)
-	_add_part(leg_l, _cap(0.098 * w, 0.46), m_dark, Vector3(0, -0.22, 0))
+	_add_part(leg_l, _cap(0.092 * w, 0.45), m_dark, Vector3(0, -0.22, 0), Vector3.ZERO, Vector3(1.0, 1.0, 1.06))
 	shin_l = Node3D.new()
 	shin_l.position = Vector3(0, -0.42, 0)
 	leg_l.add_child(shin_l)
-	_add_part(shin_l, _sph(0.095 * w), m_metal, Vector3(0, -0.02, 0.05))
-	_add_part(shin_l, _cap(0.084 * w, 0.44), m_metal, Vector3(0, -0.22, 0))
-	_add_part(shin_l, _box(Vector3(0.15 * w, 0.12, 0.26)), m_metal, Vector3(0, -0.44, 0.06))
+	_add_part(shin_l, _sph(0.082 * w), m_metal, Vector3(0, -0.02, 0.035))
+	_add_part(shin_l, _cyl(0.078 * w, 0.056 * w, 0.42), m_boot, Vector3(0, -0.22, -0.01))
+	_add_part(shin_l, _cap(0.068 * w, 0.26), m_boot, Vector3(0, -0.44, 0.06), Vector3(PI * 0.5, 0, 0), Vector3(1.0, 1.0, 0.76))
 
 	leg_r = Node3D.new()
-	leg_r.position = Vector3(0.14 * w, -0.05, 0)
+	leg_r.position = Vector3(0.125 * w, -0.05, 0)
 	hips.add_child(leg_r)
-	_add_part(leg_r, _cap(0.098 * w, 0.46), m_dark, Vector3(0, -0.22, 0))
+	_add_part(leg_r, _cap(0.092 * w, 0.45), m_dark, Vector3(0, -0.22, 0), Vector3.ZERO, Vector3(1.0, 1.0, 1.06))
 	shin_r = Node3D.new()
 	shin_r.position = Vector3(0, -0.42, 0)
 	leg_r.add_child(shin_r)
-	_add_part(shin_r, _sph(0.095 * w), m_metal, Vector3(0, -0.02, 0.05))
-	_add_part(shin_r, _cap(0.084 * w, 0.44), m_metal, Vector3(0, -0.22, 0))
-	_add_part(shin_r, _box(Vector3(0.15 * w, 0.12, 0.26)), m_metal, Vector3(0, -0.44, 0.06))
+	_add_part(shin_r, _sph(0.082 * w), m_metal, Vector3(0, -0.02, 0.035))
+	_add_part(shin_r, _cyl(0.078 * w, 0.056 * w, 0.42), m_boot, Vector3(0, -0.22, -0.01))
+	_add_part(shin_r, _cap(0.068 * w, 0.26), m_boot, Vector3(0, -0.44, 0.06), Vector3(PI * 0.5, 0, 0), Vector3(1.0, 1.0, 0.76))
 
-	# Sculpted Torso, Breastplate, Collar & Layered Pauldrons
+	# Anatomical Sculpted Human Torso (athletic V-tapered chest, ribcage, shoulders & gorget)
 	torso = Node3D.new()
 	torso.position = Vector3(0, 0.1, 0)
 	hips.add_child(torso)
-	_add_part(torso, _cyl(0.29 * w, 0.22 * w, 0.64), m_armor, Vector3(0, 0.3, 0))
-	_add_part(torso, _cyl(0.22 * w, 0.28 * w, 0.14), m_metal, Vector3(0, 0.58, 0)) # gorget collar
-	_add_part(torso, _sph(0.1 * w), m_glow, Vector3(0, 0.38, 0.21 * w), Vector3.ZERO, Vector3(0.85, 0.9, 0.3))
-	# Layered multi-tier pauldrons with bronze trim
-	_add_part(torso, _sph(0.18 * w), m_metal, Vector3(-0.34 * w, 0.52, 0), Vector3.ZERO, Vector3(1.15, 0.82, 1.05))
-	_add_part(torso, _cyl(0.17 * w, 0.2 * w, 0.08), m_trim, Vector3(-0.34 * w, 0.46, 0))
-	_add_part(torso, _sph(0.18 * w), m_metal, Vector3(0.34 * w, 0.52, 0), Vector3.ZERO, Vector3(1.15, 0.82, 1.05))
-	_add_part(torso, _cyl(0.17 * w, 0.2 * w, 0.08), m_trim, Vector3(0.34 * w, 0.46, 0))
+	_add_part(torso, _cyl(0.265 * w, 0.19 * w, 0.62), m_armor, Vector3(0, 0.30, 0), Vector3.ZERO, Vector3(1.10, 1.0, 0.76))
+	if is_human:
+		# Sleek sculpted chest cuirass & clavicle/trapezius bridge for natural athletic human build
+		_add_part(torso, _box(Vector3(0.36 * w, 0.28, 0.18 * w)), m_armor, Vector3(0, 0.42, 0.06 * w), Vector3(0.08, 0, 0))
+		_add_part(torso, _cyl(0.11 * w, 0.22 * w, 0.11), m_armor, Vector3(0, 0.59, 0), Vector3.ZERO, Vector3(1.06, 1.0, 0.76))
+	_add_part(torso, _cyl(0.16 * w, 0.23 * w, 0.11), m_metal, Vector3(0, 0.57, 0), Vector3.ZERO, Vector3(1.05, 1.0, 0.84))
+	_add_part(torso, _sph(0.065 * w), m_glow, Vector3(0, 0.41, 0.165 * w), Vector3.ZERO, Vector3(0.82, 0.88, 0.24))
+	# Deltoid shoulder pauldrons with bronze trim
+	_add_part(torso, _sph(0.155 * w), m_metal, Vector3(-0.31 * w, 0.51, 0), Vector3.ZERO, Vector3(1.12, 0.84, 1.0))
+	_add_part(torso, _cyl(0.145 * w, 0.175 * w, 0.065), m_trim, Vector3(-0.31 * w, 0.45, 0))
+	_add_part(torso, _sph(0.155 * w), m_metal, Vector3(0.31 * w, 0.51, 0), Vector3.ZERO, Vector3(1.12, 0.84, 1.0))
+	_add_part(torso, _cyl(0.145 * w, 0.175 * w, 0.065), m_trim, Vector3(0.31 * w, 0.45, 0))
 
-	# Tapered Draped Cloak (flared trapezoid silhouette instead of flat rectangle!)
+	# Tapered Draped Cloak
 	cape_pivot = Node3D.new()
-	cape_pivot.position = Vector3(0, 0.56, -0.21 * w)
+	cape_pivot.position = Vector3(0, 0.55, -0.18 * w)
 	torso.add_child(cape_pivot)
 	var cc: Color = cloak_col if cloak_col.a > 0.05 else armor_col.darkened(0.55)
 	var m_cloak := _mat(cc, 0.02, 0.94)
-	_add_part(cape_pivot, _cyl(0.26 * w, 0.42 * w, 0.98), m_cloak, Vector3(0, -0.49, -0.06), Vector3(0.14, 0, 0), Vector3(1.0, 1.0, 0.22))
-	_add_part(cape_pivot, _cyl(0.28 * w, 0.26 * w, 0.14), m_trim, Vector3(0, -0.02, -0.02), Vector3.ZERO, Vector3(1.0, 1.0, 0.45))
+	_add_part(cape_pivot, _cyl(0.24 * w, 0.40 * w, 0.96), m_cloak, Vector3(0, -0.48, -0.05), Vector3(0.13, 0, 0), Vector3(1.0, 1.0, 0.20))
+	_add_part(cape_pivot, _cyl(0.26 * w, 0.24 * w, 0.12), m_trim, Vector3(0, -0.02, -0.01), Vector3.ZERO, Vector3(1.0, 1.0, 0.42))
 
-	# Head + subtle brow/jaw silhouette
+	# Human Neck + Sculpted Cranium Head Pivot
 	head_pivot = Node3D.new()
-	head_pivot.position = Vector3(0, 0.64, 0)
+	head_pivot.position = Vector3(0, 0.63, 0)
 	torso.add_child(head_pivot)
-	_add_part(head_pivot, _sph(0.195), m_skin, Vector3(0, 0.2, 0), Vector3.ZERO, Vector3(0.92, 1.06, 0.96))
+	if is_human:
+		# Anatomical neck cylinder + oval cranium + tapered lower jaw/chin!
+		_add_part(head_pivot, _cyl(0.072, 0.092, 0.16), m_skin, Vector3(0, 0.06, -0.01))
+		_add_part(head_pivot, _sph(0.175), m_skin, Vector3(0, 0.235, 0), Vector3.ZERO, Vector3(0.89, 1.04, 0.95))
+		_add_part(head_pivot, _cap(0.086, 0.17), m_skin, Vector3(0, 0.14, 0.055), Vector3(0.26, 0, 0), Vector3(1.06, 0.85, 0.88))
+	else:
+		_add_part(head_pivot, _sph(0.195), m_skin, Vector3(0, 0.2, 0), Vector3.ZERO, Vector3(0.92, 1.06, 0.96))
 
-	# Left arm
+	# Left arm (deltoid + bicep + elbow + forearm + sculpted human hand & thumb!)
 	arm_l = Node3D.new()
-	arm_l.position = Vector3(-0.34 * w, 0.5, 0)
+	arm_l.position = Vector3(-0.31 * w, 0.49, 0)
 	torso.add_child(arm_l)
-	_add_part(arm_l, _cap(0.08 * w, 0.38), m_armor, Vector3(0, -0.18, 0))
+	_add_part(arm_l, _cap(0.074 * w, 0.37), m_armor, Vector3(0, -0.17, 0))
 	forearm_l = Node3D.new()
-	forearm_l.position = Vector3(0, -0.34, 0)
+	forearm_l.position = Vector3(0, -0.33, 0)
 	arm_l.add_child(forearm_l)
-	_add_part(forearm_l, _cap(0.072 * w, 0.34), m_metal, Vector3(0, -0.16, 0))
+	_add_part(forearm_l, _cyl(0.064 * w, 0.050 * w, 0.30), m_metal, Vector3(0, -0.15, 0))
+	if is_human:
+		_add_part(forearm_l, _sph(0.054 * w), m_skin, Vector3(0, -0.32, 0.01), Vector3.ZERO, Vector3(0.82, 1.12, 0.62))
+		_add_part(forearm_l, _cap(0.020 * w, 0.08), m_skin, Vector3(0.042 * w, -0.31, 0.03), Vector3(0, 0, -0.45))
 
-	# Right arm (primary weapon / casting arm)
+	# Right arm (primary weapon / casting arm + sculpted human hand!)
 	arm_r = Node3D.new()
-	arm_r.position = Vector3(0.34 * w, 0.5, 0)
+	arm_r.position = Vector3(0.31 * w, 0.49, 0)
 	torso.add_child(arm_r)
-	_add_part(arm_r, _cap(0.08 * w, 0.38), m_armor, Vector3(0, -0.18, 0))
+	_add_part(arm_r, _cap(0.074 * w, 0.37), m_armor, Vector3(0, -0.17, 0))
 	forearm_r = Node3D.new()
-	forearm_r.position = Vector3(0, -0.34, 0)
+	forearm_r.position = Vector3(0, -0.33, 0)
 	arm_r.add_child(forearm_r)
-	_add_part(forearm_r, _cap(0.072 * w, 0.34), m_metal, Vector3(0, -0.16, 0))
+	_add_part(forearm_r, _cyl(0.064 * w, 0.050 * w, 0.30), m_metal, Vector3(0, -0.15, 0))
+	if is_human:
+		_add_part(forearm_r, _sph(0.054 * w), m_skin, Vector3(0, -0.32, 0.01), Vector3.ZERO, Vector3(0.82, 1.12, 0.62))
+		_add_part(forearm_r, _cap(0.020 * w, 0.08), m_skin, Vector3(-0.042 * w, -0.31, 0.03), Vector3(0, 0, 0.45))
 	weapon_tip = Node3D.new()
 	weapon_tip.position = Vector3(0, -0.36, 0.35)
 	forearm_r.add_child(weapon_tip)
+
+
+func _add_human_face(skin_col: Color, brow_col: Color, iris_col: Color, glow_e: float = 0.0) -> void:
+	## Sculpted realistic human facial anatomy: nose bridge, ears, eyebrows, sclera/iris/pupil eyes & mouth.
+	var m_skin := _mat(skin_col.darkened(0.04), 0.01, 0.86)
+	var m_lip := _mat(skin_col.darkened(0.24).lerp(Color(0.62, 0.28, 0.26), 0.45), 0.02, 0.72)
+	var m_brow := _mat(brow_col.darkened(0.15), 0.04, 0.88)
+	var m_sclera := _mat(Color(0.94, 0.92, 0.90), 0.02, 0.25)
+	var m_iris := _mat(iris_col, 0.08, 0.18, iris_col, glow_e)
+	var m_pupil := _mat(Color(0.04, 0.04, 0.06), 0.05, 0.15)
+	# Sculpted nose bridge & tip
+	_add_part(head_pivot, _cyl(0.014, 0.026, 0.072), m_skin, Vector3(0, 0.215, 0.162), Vector3(-0.32, 0, 0), Vector3(0.9, 1.0, 1.1), false)
+	# Left & Right Ears
+	_add_part(head_pivot, _sph(0.036), m_skin, Vector3(-0.152, 0.225, -0.005), Vector3.ZERO, Vector3(0.42, 1.12, 0.78), false)
+	_add_part(head_pivot, _sph(0.036), m_skin, Vector3(0.152, 0.225, -0.005), Vector3.ZERO, Vector3(0.42, 1.12, 0.78), false)
+	# Eyebrow arches
+	_add_part(head_pivot, _box(Vector3(0.056, 0.014, 0.016)), m_brow, Vector3(-0.056, 0.265, 0.156), Vector3(0, 0, 0.10), Vector3.ONE, false)
+	_add_part(head_pivot, _box(Vector3(0.056, 0.014, 0.016)), m_brow, Vector3(0.056, 0.265, 0.156), Vector3(0, 0, -0.10), Vector3.ONE, false)
+	# Realistic Human Eyes (Sclera + Iris + Pupil)
+	for side in [-1.0, 1.0]:
+		_add_part(head_pivot, _sph(0.028), m_sclera, Vector3(side * 0.056, 0.238, 0.146), Vector3.ZERO, Vector3(1.15, 0.76, 0.55), false)
+		_add_part(head_pivot, _sph(0.017), m_iris, Vector3(side * 0.056, 0.238, 0.160), Vector3.ZERO, Vector3(1.0, 1.0, 0.45), false)
+		if glow_e <= 0.1:
+			_add_part(head_pivot, _sph(0.009), m_pupil, Vector3(side * 0.056, 0.238, 0.166), Vector3.ZERO, Vector3(1.0, 1.0, 0.4), false)
+	# Subtle sculpted mouth/lips
+	_add_part(head_pivot, _box(Vector3(0.058, 0.012, 0.016)), m_lip, Vector3(0, 0.152, 0.150), Vector3.ZERO, Vector3.ONE, false)
 
 
 func _add_eyes(col: Color, energy: float) -> void:
@@ -416,40 +480,40 @@ func _add_eyes(col: Color, energy: float) -> void:
 func _build_hair(style_idx: int, col: Color) -> void:
 	if style_idx == 6: # Shaved
 		return
-	var mh := _mat(col, 0.06, 0.84)
-	# Fitted scalp cap common to all hair styles
-	_add_part(head_pivot, _sph(0.205), mh, Vector3(0, 0.24, -0.02), Vector3.ZERO, Vector3(1.0, 0.88, 1.04))
+	var mh := _mat(col, 0.05, 0.86)
+	# Snug cranial hair cap sitting cleanly BEHIND the forehead & eyes so the human face is always crisp and clear!
+	_add_part(head_pivot, _sph(0.172), mh, Vector3(0, 0.282, -0.052), Vector3.ZERO, Vector3(0.95, 0.82, 0.92))
 	match style_idx:
 		0: # Short Crop
-			_add_part(head_pivot, _box(Vector3(0.32, 0.09, 0.14)), mh, Vector3(0, 0.34, 0.08), Vector3(0.25, 0, 0))
-			_add_part(head_pivot, _box(Vector3(0.36, 0.14, 0.14)), mh, Vector3(0, 0.22, -0.14))
+			_add_part(head_pivot, _box(Vector3(0.26, 0.065, 0.11)), mh, Vector3(0, 0.365, 0.03), Vector3(0.22, 0, 0))
+			_add_part(head_pivot, _box(Vector3(0.30, 0.13, 0.11)), mh, Vector3(0, 0.24, -0.135))
 		1: # Long Flowing
-			_add_part(head_pivot, _cyl(0.18, 0.26, 0.62), mh, Vector3(0, -0.02, -0.16), Vector3(0.18, 0, 0), Vector3(1.05, 1.0, 0.45))
-			_add_part(head_pivot, _cap(0.055, 0.34), mh, Vector3(-0.17, 0.08, 0.04), Vector3(0, 0, 0.12))
-			_add_part(head_pivot, _cap(0.055, 0.34), mh, Vector3(0.17, 0.08, 0.04), Vector3(0, 0, -0.12))
+			_add_part(head_pivot, _cyl(0.16, 0.23, 0.58), mh, Vector3(0, 0.02, -0.155), Vector3(0.16, 0, 0), Vector3(1.02, 1.0, 0.42))
+			_add_part(head_pivot, _cap(0.045, 0.30), mh, Vector3(-0.152, 0.12, -0.01), Vector3(0, 0, 0.10))
+			_add_part(head_pivot, _cap(0.045, 0.30), mh, Vector3(0.152, 0.12, -0.01), Vector3(0, 0, -0.10))
 		2: # Battle Ponytail
 			var clasp := _mat(Color(0.84, 0.68, 0.3), 0.85, 0.28)
-			_add_part(head_pivot, _cyl(0.06, 0.06, 0.06), clasp, Vector3(0, 0.26, -0.22), Vector3(1.1, 0, 0))
-			_add_part(head_pivot, _cyl(0.07, 0.11, 0.56), mh, Vector3(0, 0.06, -0.32), Vector3(0.45, 0, 0))
+			_add_part(head_pivot, _cyl(0.05, 0.05, 0.055), clasp, Vector3(0, 0.28, -0.195), Vector3(1.1, 0, 0))
+			_add_part(head_pivot, _cyl(0.06, 0.095, 0.52), mh, Vector3(0, 0.09, -0.285), Vector3(0.42, 0, 0))
 		3: # Spiky Warlock
 			for s in [
-				[Vector3(0, 0.44, 0.02), Vector3(-0.15, 0, 0)],
-				[Vector3(-0.14, 0.40, 0.0), Vector3(-0.1, 0, 0.48)],
-				[Vector3(0.14, 0.40, 0.0), Vector3(-0.1, 0, -0.48)],
-				[Vector3(-0.1, 0.38, -0.14), Vector3(-0.45, 0, 0.28)],
-				[Vector3(0.1, 0.38, -0.14), Vector3(-0.45, 0, -0.28)],
+				[Vector3(0, 0.44, -0.01), Vector3(-0.18, 0, 0)],
+				[Vector3(-0.12, 0.41, -0.03), Vector3(-0.12, 0, 0.46)],
+				[Vector3(0.12, 0.41, -0.03), Vector3(-0.12, 0, -0.46)],
+				[Vector3(-0.09, 0.38, -0.13), Vector3(-0.45, 0, 0.28)],
+				[Vector3(0.09, 0.38, -0.13), Vector3(-0.45, 0, -0.28)],
 			]:
-				_add_part(head_pivot, _cyl(0.01, 0.065, 0.24), mh, s[0], s[1])
+				_add_part(head_pivot, _cyl(0.01, 0.052, 0.20), mh, s[0], s[1])
 		4: # Braided Crown
 			var crown := TorusMesh.new()
-			crown.inner_radius = 0.15
-			crown.outer_radius = 0.21
-			_add_part(head_pivot, crown, mh, Vector3(0, 0.34, -0.01))
-			_add_part(head_pivot, _cap(0.045, 0.42), mh, Vector3(-0.15, 0.0, 0.08), Vector3(-0.12, 0, 0.08))
-			_add_part(head_pivot, _cap(0.045, 0.42), mh, Vector3(0.15, 0.0, 0.08), Vector3(-0.12, 0, -0.08))
+			crown.inner_radius = 0.135
+			crown.outer_radius = 0.185
+			_add_part(head_pivot, crown, mh, Vector3(0, 0.355, -0.02))
+			_add_part(head_pivot, _cap(0.038, 0.36), mh, Vector3(-0.142, 0.04, 0.03), Vector3(-0.10, 0, 0.08))
+			_add_part(head_pivot, _cap(0.038, 0.36), mh, Vector3(0.142, 0.04, 0.03), Vector3(-0.10, 0, -0.08))
 		5: # Mohawk Crest
-			_add_part(head_pivot, _box(Vector3(0.08, 0.22, 0.38)), mh, Vector3(0, 0.42, -0.02), Vector3(-0.1, 0, 0))
-			_add_part(head_pivot, _box(Vector3(0.07, 0.18, 0.22)), mh, Vector3(0, 0.26, -0.22), Vector3(-0.45, 0, 0))
+			_add_part(head_pivot, _box(Vector3(0.065, 0.19, 0.32)), mh, Vector3(0, 0.425, -0.04), Vector3(-0.1, 0, 0))
+			_add_part(head_pivot, _box(Vector3(0.06, 0.16, 0.18)), mh, Vector3(0, 0.27, -0.20), Vector3(-0.45, 0, 0))
 
 
 func _build_beard(beard_idx: int, col: Color) -> void:
@@ -457,14 +521,14 @@ func _build_beard(beard_idx: int, col: Color) -> void:
 		return
 	var mb := _mat(col, 0.04, 0.92)
 	match beard_idx:
-		1: # Short Stubble
-			_add_part(head_pivot, _box(Vector3(0.20, 0.09, 0.12)), mb, Vector3(0, 0.08, 0.13))
+		1: # Short Stubble (hugs jawline below lips)
+			_add_part(head_pivot, _cap(0.072, 0.13), mb, Vector3(0, 0.115, 0.095), Vector3(0.28, 0, 0), Vector3(1.18, 0.72, 0.82))
 		2: # Knight's Beard
-			_add_part(head_pivot, _cyl(0.11, 0.04, 0.20), mb, Vector3(0, 0.04, 0.16), Vector3(0.18, 0, 0))
-			_add_part(head_pivot, _box(Vector3(0.22, 0.05, 0.08)), mb, Vector3(0, 0.13, 0.17))
+			_add_part(head_pivot, _cyl(0.082, 0.032, 0.17), mb, Vector3(0, 0.075, 0.115), Vector3(0.16, 0, 0), Vector3(1.15, 1.0, 0.85))
+			_add_part(head_pivot, _box(Vector3(0.13, 0.026, 0.04)), mb, Vector3(0, 0.166, 0.148))
 		3: # Elder Full Beard
-			_add_part(head_pivot, _cyl(0.13, 0.04, 0.34), mb, Vector3(0, -0.02, 0.16), Vector3(0.22, 0, 0))
-			_add_part(head_pivot, _box(Vector3(0.24, 0.06, 0.09)), mb, Vector3(0, 0.13, 0.18))
+			_add_part(head_pivot, _cyl(0.095, 0.032, 0.28), mb, Vector3(0, 0.02, 0.115), Vector3(0.18, 0, 0), Vector3(1.15, 1.0, 0.85))
+			_add_part(head_pivot, _box(Vector3(0.14, 0.03, 0.045)), mb, Vector3(0, 0.166, 0.152))
 
 
 func _apply_costume_details(cid: String, col: Color, trim_c: Color, glow_c: Color, show_helm: bool) -> void:
@@ -640,14 +704,17 @@ func animate(delta: float, mode: String, prog: float = 0.0, speed_ratio: float =
 	var fore_r_rx: float = -0.45
 	var cape_rx: float = 0.14 + sin(_anim_t * 2.5) * 0.06
 	var head_rx: float = 0.0
+	var head_ry: float = 0.0
 
 	match mode:
 		"idle":
-			var br: float = sin(_anim_t * 2.6)
-			hips_y = 0.92 + br * 0.025
-			torso_rx = 0.04 + br * 0.02
-			arm_r_rx = -0.24 + br * 0.05
-			arm_l_rx = -0.15 - br * 0.04
+			var br: float = sin(_anim_t * 2.4)
+			hips_y = 0.92 + br * 0.022
+			torso_rx = 0.03 + br * 0.018
+			head_ry = sin(_anim_t * 0.85) * 0.14
+			head_rx = sin(_anim_t * 1.4) * 0.04
+			arm_r_rx = -0.24 + br * 0.045
+			arm_l_rx = -0.15 - br * 0.038
 		"run":
 			var ph: float = _anim_t * 9.5
 			var s: float = sin(ph)
@@ -776,6 +843,7 @@ func animate(delta: float, mode: String, prog: float = 0.0, speed_ratio: float =
 	torso.rotation.x = lerpf(torso.rotation.x, torso_rx, sm)
 	torso.rotation.y = lerpf(torso.rotation.y, torso_ry, sm)
 	head_pivot.rotation.x = lerpf(head_pivot.rotation.x, head_rx, sm)
+	head_pivot.rotation.y = lerpf(head_pivot.rotation.y, head_ry, sm)
 	cape_pivot.rotation.x = lerpf(cape_pivot.rotation.x, cape_rx, sm)
 	leg_l.rotation.x = lerpf(leg_l.rotation.x, leg_l_rx, sm)
 	shin_l.rotation.x = lerpf(shin_l.rotation.x, shin_l_rx, sm)

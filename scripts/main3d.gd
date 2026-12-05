@@ -1,0 +1,1097 @@
+extends Node3D
+## Ashfall 3D Game Controller: manages the 3D PBR world, isometric Camera3D,
+## WorldEnvironment (ACES bloom + fog), 3-Act Story Campaign, combat, and UI.
+
+var state: String = "title" # title | build_select | playing | transition | dead
+var selected_cls: String = "sorcerer"
+
+var world: Node3D
+var env_node: WorldEnvironment
+var dir_light: DirectionalLight3D
+var dungeon: Dungeon3D
+var vfx: Vfx3D
+var entities: Node3D
+var camera: Camera3D
+var atmo_layer: CanvasLayer
+var atmo: Atmosphere
+var ui_layer: CanvasLayer
+var overlay: Overlay3D
+var hud: Hud
+var inv: InventoryUI
+var settings_ui: SettingsUI
+var shop: ShopUI
+var sfx: Sfx
+
+var player: Player3D = null
+var enemies: Array = []
+var minions: Array = []
+var shrines: Array = []
+var npcs: Array = []
+var boss = null
+var portal = null
+var last_target = null
+var last_target_t: float = 0.0
+var cull_t: float = 0.0
+
+var floor_n: int = 1
+var area_level: int = 1
+var kills: int = 0
+var bounty_claimed_kills: int = 0
+var town_rank: int = 1
+var mayor_grant_claimed: int = 0
+var kill_streak: int = 0
+var kill_streak_t: float = 0.0
+var last_saved_time: String = ""
+var shrines_done: int = 0
+var shrines_total: int = 2
+var boss_slain: bool = false
+var cur_act: Dictionary = {}
+var dialogue: Dictionary = {} # {speaker, title, text, portrait} when open
+
+var shake_amt: float = 0.0
+var hitstop_t: float = 0.0
+var fade: float = 1.0
+var fade_target: float = 0.0
+var pending_floor: bool = false
+var minimap_t: float = 0.0
+var title_t: float = 0.0
+var title_room: int = 0
+var _guard: bool = false
+
+
+class Overlay3D extends Control:
+	## Projects 3D floating damage numbers, enemy health bars, loot names, and NPC/Shrine labels cleanly to 2D.
+	var game
+	var texts: Array = []
+
+	func _ready() -> void:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func add_text(wpos: Vector3, s: String, col: Color, sz: int) -> void:
+		texts.append({
+			"p": wpos + Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3)),
+			"s": s, "c": col, "sz": sz, "t": 0.0, "life": 1.25 if sz >= 24 else 0.9,
+		})
+
+	func _process(delta: float) -> void:
+		for i in range(texts.size() - 1, -1, -1):
+			texts[i]["t"] += delta
+			texts[i]["p"].y += delta * 1.45
+			if texts[i]["t"] >= texts[i]["life"]:
+				texts.remove_at(i)
+		queue_redraw()
+
+	func _draw() -> void:
+		if game == null or game.camera == null or game.state == "title" or game.state == "build_select":
+			return
+		var cam: Camera3D = game.camera
+		var f: Font = Art.font_bold if Art.font_bold != null else ThemeDB.fallback_font
+		# Enemy mini health bars & elite names
+		for e in game.enemies:
+			if not is_instance_valid(e) or e.dead or e.is_prop:
+				continue
+			if e.hp >= e.max_hp and not e.is_elite and not (e.is_boss and e.aggro):
+				continue
+			var wp: Vector3 = e.position + Vector3(0, 3.6 if e.is_boss else 2.25, 0)
+			if cam.is_position_behind(wp):
+				continue
+			var sp: Vector2 = cam.unproject_position(wp)
+			var w: float = 52.0 if e.is_elite else 38.0
+			if e.is_boss:
+				w = 72.0
+			draw_rect(Rect2(sp.x - w * 0.5 - 1, sp.y - 1, w + 2, 6), Color(0, 0, 0, 0.85))
+			var bc: Color = Color(0.95, 0.72, 0.18) if e.is_elite else Color(0.84, 0.14, 0.1)
+			draw_rect(Rect2(sp.x - w * 0.5, sp.y, w * clampf(e.hp / maxf(e.max_hp, 1.0), 0.0, 1.0), 4), bc)
+			if e.is_elite:
+				draw_string_outline(f, Vector2(sp.x - 110, sp.y - 5), e.display_name, HORIZONTAL_ALIGNMENT_CENTER, 220, 13, 4, Color(0, 0, 0, 0.92))
+				draw_string(f, Vector2(sp.x - 110, sp.y - 5), e.display_name, HORIZONTAL_ALIGNMENT_CENTER, 220, 13, Color(1.0, 0.85, 0.35))
+		# Sanctuary Camp NPC labels (Rowan, Varek, Lyra)
+		for npc in game.npcs:
+			if is_instance_valid(npc):
+				var rp: Vector3 = npc.position + Vector3(0, 2.35, 0)
+				if not cam.is_position_behind(rp):
+					var rsp: Vector2 = cam.unproject_position(rp)
+					draw_string_outline(f, Vector2(rsp.x - 110, rsp.y), npc.display_name, HORIZONTAL_ALIGNMENT_CENTER, 220, 14, 4, Color(0, 0, 0, 0.92))
+					draw_string(f, Vector2(rsp.x - 110, rsp.y), npc.display_name, HORIZONTAL_ALIGNMENT_CENTER, 220, 14, npc.accent)
+					var sub_f: Font = Art.font_ui if Art.font_ui != null else f
+					draw_string_outline(sub_f, Vector2(rsp.x - 110, rsp.y + 15), "<%s>" % npc.subtitle, HORIZONTAL_ALIGNMENT_CENTER, 220, 11, 3, Color(0, 0, 0, 0.9))
+					draw_string(sub_f, Vector2(rsp.x - 110, rsp.y + 15), "<%s>" % npc.subtitle, HORIZONTAL_ALIGNMENT_CENTER, 220, 11, Color(0.84, 0.82, 0.78))
+		for sh in game.shrines:
+			if is_instance_valid(sh) and not sh.activated:
+				var shp: Vector3 = sh.position + Vector3(0, 2.5, 0)
+				if not cam.is_position_behind(shp):
+					var ssp: Vector2 = cam.unproject_position(shp)
+					draw_string_outline(f, Vector2(ssp.x - 110, ssp.y), sh.shrine_name, HORIZONTAL_ALIGNMENT_CENTER, 220, 13, 4, Color(0, 0, 0, 0.92))
+					draw_string(f, Vector2(ssp.x - 110, ssp.y), sh.shrine_name, HORIZONTAL_ALIGNMENT_CENTER, 220, 13, sh.color)
+		# Loot labels on ground
+		for c in game.entities.get_children():
+			if c is WorldObjs3D.Pickup3D and c.type == "item" and int(c.item["rarity"]) >= 1:
+				var lp: Vector3 = c.position + Vector3(0, 1.35, 0)
+				if cam.is_position_behind(lp):
+					continue
+				var lsp: Vector2 = cam.unproject_position(lp)
+				var col: Color = Items.RARITY_COLORS[c.item["rarity"]]
+				var nm: String = c.item["name"]
+				var tw: float = f.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 14.0
+				var pr := Rect2(lsp.x - tw * 0.5, lsp.y - 16, tw, 18)
+				draw_rect(pr, Color(0.03, 0.025, 0.04, 0.86))
+				draw_rect(pr, Color(col.r, col.g, col.b, 0.78), false, 1.2)
+				draw_string(f, Vector2(pr.position.x, pr.position.y + 13), nm, HORIZONTAL_ALIGNMENT_CENTER, tw, 13, col)
+		# Portal label
+		if game.portal != null and is_instance_valid(game.portal):
+			var pp: Vector3 = game.portal.position + Vector3(0, 3.2, 0)
+			if not cam.is_position_behind(pp):
+				var psp: Vector2 = cam.unproject_position(pp)
+				draw_string_outline(f, Vector2(psp.x - 100, psp.y), "Descend to Next Act", HORIZONTAL_ALIGNMENT_CENTER, 200, 16, 4, Color(0, 0, 0, 0.92))
+				draw_string(f, Vector2(psp.x - 100, psp.y), "Descend to Next Act", HORIZONTAL_ALIGNMENT_CENTER, 200, 16, Color(0.86, 0.72, 1.0))
+		# Floating damage numbers
+		for t in texts:
+			var wp2: Vector3 = t["p"]
+			if cam.is_position_behind(wp2):
+				continue
+			var sp2: Vector2 = cam.unproject_position(wp2)
+			var k: float = t["t"] / t["life"]
+			var c: Color = t["c"]
+			c.a = 1.0 - maxf(0.0, (k - 0.62) / 0.38)
+			var pop: float = 1.0 + sin(minf(k * 4.5, 1.0) * PI) * 0.35
+			var sz: int = int(t["sz"] * pop)
+			draw_string_outline(f, Vector2(sp2.x - 100, sp2.y), t["s"], HORIZONTAL_ALIGNMENT_CENTER, 200, sz, maxi(4, sz / 4), Color(0, 0, 0, c.a * 0.95))
+			draw_string(f, Vector2(sp2.x - 100, sp2.y), t["s"], HORIZONTAL_ALIGNMENT_CENTER, 200, sz, c)
+
+
+func _ready() -> void:
+	randomize()
+	Art.ensure_loaded()
+	Settings.ensure_loaded()
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	sfx = Sfx.new()
+	add_child(sfx)
+
+	world = Node3D.new()
+	world.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(world)
+
+	# 3D Environment: ACES Filmic Tonemapping, Real HDR Glow/Bloom, Gothic Fog
+	env_node = WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.02, 0.016, 0.026)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.28, 0.27, 0.36)
+	env.ambient_light_energy = 0.72
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.glow_enabled = true
+	env.glow_intensity = 0.65
+	env.glow_bloom = 0.11
+	env.glow_hdr_threshold = 1.45
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.06, 0.055, 0.085)
+	env.fog_density = 0.018
+	env_node.environment = env
+	world.add_child(env_node)
+
+	# Subtle cool moonlit overhead fill directional light (cast_shadow = false so torches/player cast primary shadows)
+	dir_light = DirectionalLight3D.new()
+	dir_light.light_color = Color(0.68, 0.74, 0.92)
+	dir_light.light_energy = 0.42
+	dir_light.rotation_degrees = Vector3(-58, 32, 0)
+	world.add_child(dir_light)
+
+	dungeon = Dungeon3D.new()
+	world.add_child(dungeon)
+
+	vfx = Vfx3D.new()
+	vfx.game = self
+	world.add_child(vfx)
+
+	entities = Node3D.new()
+	world.add_child(entities)
+
+	camera = Camera3D.new()
+	camera.fov = 38.0
+	camera.near = 0.5
+	camera.far = 120.0
+	world.add_child(camera)
+	camera.make_current()
+
+	atmo_layer = CanvasLayer.new()
+	atmo_layer.layer = 5
+	add_child(atmo_layer)
+	atmo = Atmosphere.new()
+	atmo.game = self
+	atmo_layer.add_child(atmo)
+
+	ui_layer = CanvasLayer.new()
+	ui_layer.layer = 10
+	add_child(ui_layer)
+
+	overlay = Overlay3D.new()
+	overlay.game = self
+	ui_layer.add_child(overlay)
+
+	hud = Hud.new()
+	hud.game = self
+	ui_layer.add_child(hud)
+
+	inv = InventoryUI.new()
+	inv.game = self
+	ui_layer.add_child(inv)
+
+	settings_ui = SettingsUI.new()
+	settings_ui.game = self
+	ui_layer.add_child(settings_ui)
+
+	shop = ShopUI.new()
+	shop.game = self
+	ui_layer.add_child(shop)
+
+	Settings.apply_to_engine(self)
+	_start_title()
+	var args: PackedStringArray = OS.get_cmdline_user_args()
+	if args.has("--autotest"):
+		var idx: int = args.find("--autotest")
+		var cls_arg: String = args[idx + 1] if args.size() > idx + 1 else "sorcerer"
+		var b_arg: int = int(args[idx + 2]) if args.size() > idx + 2 and args[idx + 2].is_valid_int() else 0
+		_autotest(cls_arg, b_arg)
+
+
+# ------------------------------------------------------------------ camera & input raycast
+func mouse_ground_pos() -> Vector3:
+	var mp: Vector2 = get_viewport().get_mouse_position()
+	var orig: Vector3 = camera.project_ray_origin(mp)
+	var dir: Vector3 = camera.project_ray_normal(mp)
+	var hit = Plane(Vector3.UP, 0.0).intersects_ray(orig, dir)
+	if hit != null:
+		return hit
+	return player.position + player.facing * 4.0 if player != null else Vector3.ZERO
+
+
+func float_text(wpos: Vector3, s: String, col: Color = Color.WHITE, sz: int = 18) -> void:
+	overlay.add_text(wpos, s, col, sz)
+
+
+# ------------------------------------------------------------------ story & flow
+func dialogue_active() -> bool:
+	return not dialogue.is_empty()
+
+
+func open_dialogue(speaker: String, title: String, text: String, portrait_id: String = "") -> void:
+	dialogue = {"speaker": speaker, "title": title, "text": text, "portrait": portrait_id}
+	if player != null:
+		player.lmb = false
+		player.path.clear()
+	sfx.play("click")
+
+
+func close_dialogue() -> void:
+	dialogue.clear()
+	sfx.play("click")
+
+
+func modal_open() -> bool:
+	return (inv != null and inv.visible) or (settings_ui != null and settings_ui.visible) or (shop != null and shop.visible)
+
+
+func save_all(notify: bool = true) -> bool:
+	Settings.save_settings()
+	var ok: bool = true
+	if player != null and state != "title" and state != "build_select":
+		ok = Settings.save_hero(self)
+	if ok:
+		var dt: Dictionary = Time.get_time_dict_from_system()
+		last_saved_time = "%02d:%02d:%02d" % [int(dt.get("hour", 0)), int(dt.get("minute", 0)), int(dt.get("second", 0))]
+		if notify and hud != null:
+			sfx.play("buff", -4.0)
+			hud.log_msg("Hero & Settings Saved (%s)" % last_saved_time, Color(0.45, 1.0, 0.58))
+	return ok
+
+
+func save_and_title() -> void:
+	save_all(false)
+	sfx.play("click")
+	_start_title()
+
+
+func save_and_quit() -> void:
+	save_all(false)
+	sfx.play("click")
+	get_tree().quit()
+
+
+func nearest_interactable() -> Dictionary:
+	if player == null or state != "playing" or player.dead:
+		return {}
+	var best_d: float = 3.4
+	var out: Dictionary = {}
+	for n in npcs:
+		if is_instance_valid(n):
+			var d: float = Vector2(n.position.x - player.position.x, n.position.z - player.position.z).length()
+			if d < best_d:
+				best_d = d
+				out = {"kind": "npc", "obj": n, "label": n.display_name, "sub": n.subtitle, "color": n.accent}
+	for sh in shrines:
+		if is_instance_valid(sh) and not sh.activated:
+			var d2: float = Vector2(sh.position.x - player.position.x, sh.position.z - player.position.z).length()
+			if d2 < best_d:
+				best_d = d2
+				out = {"kind": "shrine", "obj": sh, "label": sh.shrine_name, "sub": "Activate Relic Shrine", "color": sh.color}
+	if portal != null and is_instance_valid(portal):
+		var d3: float = Vector2(portal.position.x - player.position.x, portal.position.z - player.position.z).length()
+		if d3 < 3.6:
+			out = {"kind": "portal", "obj": portal, "label": "Descent Portal", "sub": "Enter Next Act", "color": Color(0.84, 0.68, 1.0)}
+	return out
+
+
+func handle_hud_click(pos: Vector2) -> bool:
+	for i in 5:
+		if hud.hud_btn_rect(i).has_point(pos):
+			match i:
+				0: inv.toggle()
+				1: player.swap_build()
+				2: save_all(true)
+				3: settings_ui.toggle()
+				4:
+					get_tree().paused = true
+					sfx.play("click")
+			return true
+	# Action bar slot clicks (prevent moving behind the bottom console)
+	if hud.bottom_console_rect().has_point(pos):
+		for si in 6:
+			if hud.skill_slot_rect(si).has_point(pos):
+				if si == 4:
+					player._dodge()
+				elif si == 5:
+					player.drink_potion()
+				elif si < 4:
+					player._use(si, player.position + player.facing * 5.0)
+				return true
+		return true
+	return false
+
+
+func npc_near(pos: Vector3, r: float):
+	for n in npcs:
+		if is_instance_valid(n) and Vector2(n.position.x - pos.x, n.position.z - pos.z).length() < r:
+			return n
+	return null
+
+
+func interact_npc(npc) -> void:
+	if npc == null:
+		return
+	npc.talked = true
+	if npc.role == "rowan":
+		open_dialogue(cur_act["intro_speaker"], "%s — %s" % [cur_act["act"], cur_act["title"]], cur_act["intro_text"], player.cls_id)
+	else:
+		shop.open_for(npc.role)
+
+
+func on_shrine_activated(sh) -> void:
+	shrines_done += 1
+	sfx.play("levelup", -3.0)
+	vfx.ring(sh.position, 0.5, 6.5, 0.65, sh.color)
+	vfx.burst(sh.position, sh.color, 26, 9.0, 1.1, 0.75)
+	shake(0.35)
+	player.add_xp(38.0 * floor_n)
+	player.gold += 25 * area_level
+	_spawn_item(sh.position, Items.generate(area_level, 0.95))
+	# Weaken the floor boss!
+	if boss != null and is_instance_valid(boss) and not boss.dead:
+		boss.max_hp *= 0.88
+		boss.hp = minf(boss.hp, boss.max_hp)
+	var lore_arr: Array = cur_act.get("lore", [])
+	var lore_txt: String = lore_arr[(shrines_done - 1) % lore_arr.size()] if lore_arr.size() > 0 else ""
+	hud.show_banner("%s %s (%d/%d)" % [cur_act["shrine_name"], cur_act["shrine_verb"], shrines_done, shrines_total], "Boss weakened!  +Bonus Loot")
+	if lore_txt != "":
+		hud.log_msg(lore_txt, Color(0.95, 0.88, 0.68))
+
+
+func _start_title() -> void:
+	get_tree().paused = false
+	inv.visible = false
+	if settings_ui != null:
+		settings_ui.visible = false
+	if shop != null:
+		shop.visible = false
+	dialogue.clear()
+	for e in enemies.duplicate():
+		if is_instance_valid(e):
+			e.queue_free()
+	enemies.clear()
+	for m in minions.duplicate():
+		if is_instance_valid(m):
+			m.queue_free()
+	minions.clear()
+	shrines.clear()
+	npcs.clear()
+	for c in entities.get_children():
+		c.queue_free()
+	player = null
+	boss = null
+	portal = null
+	last_target = null
+	vfx.clear_all()
+	state = "title"
+	floor_n = 1
+	area_level = 1
+	dungeon.generate(1)
+	title_room = 0
+	var c0: Vector3 = dungeon.room_center_3d(0)
+	camera.position = c0 + Vector3(0, 14.5, 11.5)
+	camera.look_at(c0 + Vector3(0, 0.8, 0), Vector3.UP)
+	fade = 1.0
+	fade_target = 0.0
+
+
+func select_class(cls_id: String) -> void:
+	selected_cls = cls_id
+	state = "build_select"
+	sfx.play("click")
+
+
+func start_game(cls_id: String, build_idx: int = 0) -> void:
+	if player != null:
+		player.queue_free()
+	for m in minions.duplicate():
+		if is_instance_valid(m):
+			m.queue_free()
+	minions.clear()
+	player = Player3D.new()
+	player.setup(self, cls_id, build_idx)
+	entities.add_child(player)
+	kills = 0
+	bounty_claimed_kills = 0
+	town_rank = 1
+	mayor_grant_claimed = 0
+	floor_n = 1
+	state = "playing"
+	hud.help_t = 30.0
+	build_floor()
+	sfx.play("click")
+
+
+func continue_saved_hero() -> void:
+	var sv: Dictionary = Settings.peek_save()
+	if sv.is_empty():
+		return
+	var cid: String = String(sv.get("cls_id", "sorcerer"))
+	if not Data.CLASSES.has(cid):
+		cid = "sorcerer"
+	var bidx: int = int(sv.get("build_idx", 0))
+	if player != null:
+		player.queue_free()
+	for m in minions.duplicate():
+		if is_instance_valid(m):
+			m.queue_free()
+	minions.clear()
+	player = Player3D.new()
+	player.setup(self, cid, bidx)
+	entities.add_child(player)
+	Settings.load_hero_into(self, player)
+	bounty_claimed_kills = kills
+	state = "playing"
+	hud.help_t = 20.0
+	build_floor()
+	hud.log_msg("Welcome back, Lv %d %s!" % [player.level, player.cls["name"]], Color(0.55, 0.95, 0.65))
+	sfx.play("levelup", -5.0)
+
+
+func build_floor() -> void:
+	for e in enemies.duplicate():
+		if is_instance_valid(e):
+			e.queue_free()
+	enemies.clear()
+	shrines.clear()
+	npcs.clear()
+	var keep_minions: Array = []
+	for m in minions:
+		if is_instance_valid(m) and not m.dead:
+			keep_minions.append(m)
+	for c in entities.get_children():
+		if c != player and not keep_minions.has(c):
+			c.queue_free()
+	minions = keep_minions
+	vfx.clear_all()
+	portal = null
+	boss = null
+	last_target = null
+	shrines_done = 0
+	boss_slain = false
+	area_level = 1 + (floor_n - 1) * 2
+	cur_act = Story.get_act(floor_n)
+	shrines_total = int(cur_act["shrine_count"])
+
+	dungeon.generate(floor_n)
+	Settings.apply_to_engine(self)
+	var th: Dictionary = dungeon.theme
+	var amb: Color = th["ambient"]
+	env_node.environment.ambient_light_color = amb.lightened(0.28)
+	env_node.environment.fog_light_color = amb.darkened(0.55)
+
+	player.position = dungeon.room_center_3d(dungeon.start_room) + Vector3(0.0, 0.0, 0.6)
+	player.path.clear()
+	player.target = null
+	player.lmb = false
+	mayor_grant_claimed = 0
+	for m in minions:
+		var a: float = randf() * TAU
+		m.position = dungeon.ray_clip(player.position, player.position + Vector3(cos(a) * 2.2, 0.0, sin(a) * 2.2), m.radius)
+		m.heal_full()
+	var coff: Vector3 = Settings.cam_offset()
+	camera.position = player.position + coff
+	camera.look_at(player.position + Vector3(0, 0.85, 0), Vector3.UP)
+
+	# 7 Story-Linked Sanctuary Town NPCs with custom 3D medieval houses framing the Town Square
+	var camp_c: Vector3 = dungeon.room_center_3d(dungeon.start_room)
+	var npc_specs: Array = [
+		["mayor", Vector3(0.0, 0.0, -4.6), 0.0],
+		["varek", Vector3(-5.6, 0.0, -3.6), 0.35],
+		["rowan", Vector3(5.6, 0.0, -3.6), -0.35],
+		["torin", Vector3(-7.6, 0.0, 1.4), PI * 0.5],
+		["isolde", Vector3(7.6, 0.0, 1.4), -PI * 0.5],
+		["seraphina", Vector3(-4.2, 0.0, 4.4), PI - 0.3],
+		["lyra", Vector3(4.2, 0.0, 4.4), -PI + 0.3],
+	]
+	for sp in npc_specs:
+		var n := WorldObjs3D.SanctuaryNpc3D.new()
+		var np: Vector3 = dungeon.ray_clip(camp_c, camp_c + (sp[1] as Vector3), 0.75)
+		n.setup(self, np, sp[0], float(sp[2]))
+		entities.add_child(n)
+		npcs.append(n)
+
+	_populate()
+	hud.show_banner("%s  ·  %s" % [cur_act["act"], cur_act["title"]], "%s  (%s)" % [cur_act["zone"], player.build["name"]])
+	open_dialogue(cur_act["intro_speaker"], "%s — %s" % [cur_act["act"], cur_act["title"]], cur_act["intro_text"], player.cls_id)
+	dungeon.reveal(player.position, 7)
+	dungeon.flush_minimap()
+	save_all(false)
+
+
+func _pick_kind() -> String:
+	var total: float = 0.0
+	for row in Data.SPAWN_TABLE:
+		if row[1] <= floor_n:
+			total += row[2]
+	var r: float = randf() * total
+	for row in Data.SPAWN_TABLE:
+		if row[1] <= floor_n:
+			r -= row[2]
+			if r <= 0.0:
+				return row[0]
+	return "skeleton"
+
+
+func _populate() -> void:
+	for i in dungeon.rooms.size():
+		if i == dungeon.start_room:
+			continue
+		if i == dungeon.boss_room:
+			boss = spawn_enemy("boss", dungeon.room_center_3d(i), false)
+			for _k in 3:
+				spawn_enemy("barrel", dungeon.random_pos_in_room(i, 1, 0.7), false)
+			continue
+		if dungeon.shrine_rooms.has(i):
+			var s_idx: int = dungeon.shrine_rooms.find(i)
+			var sh := WorldObjs3D.Shrine3D.new()
+			sh.setup(self, dungeon.room_center_3d(i), s_idx, cur_act["shrine_name"], cur_act["shrine_color"])
+			entities.add_child(sh)
+			shrines.append(sh)
+		var n: int = randi_range(3, 5) + int(floor_n / 2.0)
+		for _k in n:
+			spawn_enemy(_pick_kind(), dungeon.random_pos_in_room(i, 1, 0.75), false)
+		if randf() < 0.5 + 0.05 * floor_n:
+			var kind: String = _pick_kind()
+			var base: Vector3 = dungeon.random_pos_in_room(i, 2, 0.9)
+			spawn_enemy(kind, base, true)
+			for _k in randi_range(2, 3):
+				var a: float = randf() * TAU
+				spawn_enemy(kind, dungeon.ray_clip(base, base + Vector3(cos(a) * 3.0, 0.0, sin(a) * 3.0), 0.7), false)
+		for _k in randi_range(0, 3):
+			spawn_enemy("barrel", dungeon.random_pos_in_room(i, 1, 0.7), false)
+		if randf() < 0.45:
+			spawn_enemy("chest", dungeon.random_pos_in_room(i, 1, 0.8), false)
+
+
+func spawn_enemy(kind: String, pos: Vector3, elite: bool, minion_flag: bool = false) -> Enemy3D:
+	var e := Enemy3D.new()
+	e.setup(self, kind, area_level, elite)
+	e.position = Vector3(pos.x, 0.0, pos.z)
+	e.minion = minion_flag
+	if minion_flag:
+		e.aggro = true
+	entities.add_child(e)
+	enemies.append(e)
+	return e
+
+
+func spawn_minion(kind: String, pos: Vector3) -> Minion3D:
+	var m := Minion3D.new()
+	m.setup(self, kind)
+	m.position = Vector3(pos.x, 0.0, pos.z)
+	entities.add_child(m)
+	minions.append(m)
+	vfx.ring(pos, 0.25, 1.5, 0.3, Data.MINIONS[kind]["color"])
+	vfx.burst(pos, Data.MINIONS[kind]["color"], 10, 5.0, 0.8, 0.4)
+	return m
+
+
+func count_player_minions(kind: String = "") -> int:
+	var n: int = 0
+	for m in minions:
+		if is_instance_valid(m) and not m.dead:
+			if kind == "" or m.kind == kind:
+				n += 1
+	return n
+
+
+func count_enemy_minions() -> int:
+	var n: int = 0
+	for e in enemies:
+		if e.minion and not e.dead:
+			n += 1
+	return n
+
+
+func add_corpse(pos: Vector3) -> void:
+	if player != null and player.cls_id == "necromancer":
+		vfx.add_corpse(pos)
+
+
+func spawn_proj(o: Dictionary) -> void:
+	var pr := Proj3D.new()
+	pr.setup(self, o)
+	entities.add_child(pr)
+
+
+func spawn_hazard(pos: Vector3, radius: float, delay: float, dmg: float, color: Color) -> void:
+	var h := WorldObjs3D.Hazard3D.new()
+	h.setup(self, pos, radius, delay, dmg, color)
+	entities.add_child(h)
+
+
+func next_floor() -> void:
+	if state != "playing":
+		return
+	state = "transition"
+	pending_floor = true
+	fade_target = 1.0
+	sfx.play("portal")
+
+
+func on_player_died() -> void:
+	state = "dead"
+	hud.hurt = 0.0
+
+
+func respawn() -> void:
+	player.gold = int(player.gold * 0.9)
+	player.revive(dungeon.room_center_3d(dungeon.start_room))
+	state = "playing"
+	hud.show_banner("You rise again", cur_act["zone"])
+	sfx.play("levelup", -6.0)
+
+
+func ui_hover() -> bool:
+	return get_viewport().gui_get_hovered_control() != null
+
+
+# ------------------------------------------------------------------ combat helpers
+func shake(a: float) -> void:
+	shake_amt = maxf(shake_amt, a)
+
+
+func hitstop(dur: float) -> void:
+	hitstop_t = maxf(hitstop_t, dur)
+
+
+func enemy_near(pos: Vector3, r: float):
+	var best = null
+	var bd: float = r
+	for e in enemies:
+		if e.dead:
+			continue
+		var d: float = Vector2(e.position.x - pos.x, e.position.z - pos.z).length() - e.radius
+		if d < bd:
+			bd = d
+			best = e
+	return best
+
+
+func enemies_in_radius(pos: Vector3, r: float) -> Array:
+	var out: Array = []
+	for e in enemies:
+		if not e.dead and Vector2(e.position.x - pos.x, e.position.z - pos.z).length() < r + e.radius:
+			out.append(e)
+	return out
+
+
+func hit_enemy(e, dmg: float, crit: bool, from: Vector3, kb: float) -> void:
+	if e.dead:
+		return
+	var epos: Vector3 = e.position
+	e.take_damage(dmg, crit, from, kb)
+	if e.is_prop or _guard:
+		return
+	_guard = true
+	if player.has_aspect("vampiric"):
+		player.hp = minf(player.max_hp, player.hp + player.max_hp * 0.015)
+	if player.has_aspect("explosive"):
+		vfx.ring(epos, 0.3, 3.4, 0.25, Color(1.0, 0.6, 0.2))
+		for o in enemies_in_radius(epos, 3.4):
+			if o != e:
+				hit_enemy(o, dmg * 0.4, false, epos, 4.5)
+	if player.has_aspect("lightning") and randf() < 0.25:
+		var prev: Vector3 = epos + Vector3(0, 1.1, 0)
+		var cands: Array = enemies_in_radius(epos, 9.5)
+		var n: int = 0
+		for o in cands:
+			if o == e or o.dead or o.is_prop:
+				continue
+			vfx.bolt(prev, o.position + Vector3(0, 1.1, 0), Color(0.6, 0.85, 1.0))
+			hit_enemy(o, dmg * 0.6, false, prev, 3.0)
+			prev = o.position + Vector3(0, 1.1, 0)
+			n += 1
+			if n >= 3:
+				break
+		sfx.play("nova", -10.0, 1.8)
+	_guard = false
+
+
+func on_enemy_killed(e) -> void:
+	if last_target == e:
+		last_target = null
+	if player != null and player.target == e:
+		player.target = null
+	if boss == e:
+		boss = null
+	if not e.is_prop and player != null:
+		kills += 1
+		kill_streak += 1
+		kill_streak_t = 4.6
+		if kill_streak == 5 or kill_streak == 10 or kill_streak == 20 or kill_streak == 35:
+			var bonus_xp: float = kill_streak * 5.0 * floor_n
+			player.add_xp(bonus_xp)
+			hud.log_msg("MASSACRE x%d!  +%d Bonus XP" % [kill_streak, int(bonus_xp)], Color(1.0, 0.72, 0.28))
+		player.add_xp(e.xp_value)
+		var lk: float = float(player.stats["lifekill"]) + player._b("lifekill")
+		if lk > 0.0:
+			player.hp = minf(player.max_hp, player.hp + lk)
+		if player.has_aspect("mortacrux") and not _guard and randf() < 0.25:
+			_guard = true
+			vfx.ring(e.position, 0.4, 5.2, 0.35, Color(0.65, 0.25, 0.95))
+			for o in enemies_in_radius(e.position, 5.2):
+				if not o.is_prop:
+					var r: Array = player.roll(1.2)
+					hit_enemy(o, r[0], r[1], e.position, 4.5)
+			_guard = false
+	_drop_loot(e)
+	if e.is_boss:
+		boss_slain = true
+		hud.show_banner("%s Has Fallen!" % e.display_name, "A portal to the next Act opens")
+		shake(0.55)
+		sfx.play("boom")
+		portal = WorldObjs3D.Portal3D.new()
+		portal.setup(self, e.position)
+		entities.add_child(portal)
+		open_dialogue(cur_act["outro_speaker"], "%s COMPLETE" % cur_act["act"], cur_act["outro_text"], player.cls_id)
+
+
+func _drop_loot(e) -> void:
+	var pos: Vector3 = e.position
+	var al: int = area_level
+	if e.is_prop:
+		if e.kind == "chest":
+			_spawn_item(pos, Items.generate(al, 0.7))
+			if randf() < 0.5:
+				_spawn_item(pos, Items.generate(al, 0.4))
+			for _i in 4:
+				_spawn_gold(pos, randi_range(3, 7) * al)
+			if randf() < 0.4:
+				_spawn_potion(pos)
+		else:
+			if randf() < 0.5:
+				_spawn_gold(pos, randi_range(1, 4) * al)
+			if randf() < 0.08:
+				_spawn_potion(pos)
+		return
+	if e.minion:
+		if randf() < 0.25:
+			_spawn_gold(pos, randi_range(1, 3) * al)
+		return
+	if e.is_boss:
+		for _i in 8:
+			_spawn_gold(pos, randi_range(8, 16) * al)
+		for _i in 2:
+			_spawn_potion(pos)
+		_spawn_item(pos, Items.generate(al, 1.4))
+		_spawn_item(pos, Items.generate(al, 1.2))
+		_spawn_item(pos, Items.generate(al, 1.0))
+		return
+	if e.is_elite:
+		for _i in 3:
+			_spawn_gold(pos, randi_range(3, 7) * al)
+		_spawn_item(pos, Items.generate(al, 0.9))
+		if randf() < 0.35:
+			_spawn_potion(pos)
+		return
+	if randf() < 0.6:
+		_spawn_gold(pos, randi_range(1, 5) * al)
+	if randf() < 0.14:
+		_spawn_item(pos, Items.generate(al, 0.0))
+	if randf() < 0.08:
+		_spawn_potion(pos)
+
+
+func _spawn_item(pos: Vector3, item: Dictionary) -> void:
+	var p := WorldObjs3D.Pickup3D.new()
+	p.setup(self, pos, "item", 0, item)
+	entities.add_child(p)
+	if int(item["rarity"]) == 3:
+		vfx.ring(pos, 0.4, 3.6, 0.8, Color(1.0, 0.5, 0.1))
+
+
+func _spawn_gold(pos: Vector3, amount: int) -> void:
+	var p := WorldObjs3D.Pickup3D.new()
+	var gmult: float = 1.25 if (player != null and player.buffs.has("town_decree")) else 1.0
+	p.setup(self, pos, "gold", maxi(1, int(roundf(float(amount) * gmult))))
+	entities.add_child(p)
+
+
+func _spawn_potion(pos: Vector3) -> void:
+	var p := WorldObjs3D.Pickup3D.new()
+	p.setup(self, pos, "potion")
+	entities.add_child(p)
+
+
+# ------------------------------------------------------------------ main loop
+func _process(delta: float) -> void:
+	if hitstop_t > 0.0:
+		var real_dt: float = delta / maxf(Engine.time_scale, 0.01)
+		hitstop_t -= real_dt
+		Engine.time_scale = 0.08 if hitstop_t > 0.0 else 1.0
+	elif Engine.time_scale < 0.99:
+		Engine.time_scale = 1.0
+
+	last_target_t -= delta
+	if kill_streak_t > 0.0:
+		kill_streak_t -= delta
+		if kill_streak_t <= 0.0:
+			kill_streak = 0
+	fade = move_toward(fade, fade_target, delta * 2.2)
+	if pending_floor and fade >= 1.0:
+		pending_floor = false
+		floor_n += 1
+		build_floor()
+		fade_target = 0.0
+		state = "playing"
+
+	shake_amt = move_toward(shake_amt, 0.0, delta * 2.4)
+	var shk := Vector3(randf_range(-1.0, 1.0), randf_range(-0.6, 0.6), randf_range(-1.0, 1.0)) * shake_amt
+	if state == "title" or state == "build_select":
+		title_t += delta
+		if title_t > 7.0:
+			title_t = 0.0
+			title_room = (title_room + 1) % dungeon.rooms.size()
+		var goal: Vector3 = dungeon.room_center_3d(title_room)
+		camera.position = camera.position.lerp(goal + Vector3(0, 14.5, 11.5), 1.0 - exp(-0.8 * delta))
+		camera.look_at(camera.position - Vector3(0, 13.7, 11.5), Vector3.UP)
+	elif player != null:
+		var coff: Vector3 = Settings.cam_offset()
+		var target_cam: Vector3 = player.position + coff
+		camera.position = camera.position.lerp(target_cam, 1.0 - exp(-9.5 * delta)) + shk
+		camera.look_at(player.position + Vector3(0, 0.85, 0), Vector3.UP)
+		cull_t -= delta
+		if cull_t <= 0.0:
+			cull_t = 0.2
+			dungeon.update_light_culling(player.position)
+
+	minimap_t -= delta
+	if minimap_t <= 0.0:
+		minimap_t = 0.1
+		dungeon.flush_minimap()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_O:
+		settings_ui.toggle()
+		return
+	if settings_ui.visible:
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			settings_ui.toggle()
+		return
+	if shop.visible:
+		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+			shop.close()
+		return
+	if dialogue_active():
+		if (event is InputEventKey and event.pressed and (event.keycode == KEY_SPACE or event.keycode == KEY_ENTER or event.keycode == KEY_ESCAPE)) or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+			close_dialogue()
+			return
+	if state == "title":
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			if hud.title_exit_rect().has_point(event.position):
+				save_and_quit()
+				return
+			if hud.title_settings_rect().has_point(event.position):
+				settings_ui.toggle()
+				return
+			if Settings.has_save() and hud.title_continue_rect().has_point(event.position):
+				continue_saved_hero()
+				return
+			for i in Data.CLASS_ORDER.size():
+				if hud.class_card_rect(i).has_point(event.position):
+					select_class(Data.CLASS_ORDER[i])
+					return
+		elif event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode == KEY_C and Settings.has_save():
+				continue_saved_hero()
+				return
+			if event.keycode == KEY_ESCAPE:
+				save_and_quit()
+				return
+			var idx: int = event.keycode - KEY_1
+			if idx >= 0 and idx < Data.CLASS_ORDER.size():
+				select_class(Data.CLASS_ORDER[idx])
+				return
+	elif state == "build_select":
+		if event is InputEventMouseButton and event.pressed:
+			if event.button_index == MOUSE_BUTTON_RIGHT:
+				state = "title"
+				sfx.play("click")
+				return
+			elif event.button_index == MOUSE_BUTTON_LEFT:
+				if hud.back_button_rect().has_point(event.position):
+					state = "title"
+					sfx.play("click")
+					return
+				for i in 2:
+					if hud.build_card_rect(i).has_point(event.position):
+						start_game(selected_cls, i)
+						return
+		elif event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode == KEY_1:
+				start_game(selected_cls, 0)
+				return
+			elif event.keycode == KEY_2:
+				start_game(selected_cls, 1)
+				return
+			elif event.keycode == KEY_ESCAPE or event.keycode == KEY_BACKSPACE:
+				state = "title"
+				sfx.play("click")
+				return
+	# Mouse clicks on Pause Game Menu or Death Screen buttons
+	if state == "playing" and get_tree().paused and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		for pi in 5:
+			if hud.pause_btn_rect(pi).has_point(event.position):
+				match pi:
+					0:
+						get_tree().paused = false
+						sfx.play("click")
+					1:
+						save_all(true)
+					2:
+						settings_ui.toggle()
+					3:
+						save_and_title()
+					4:
+						save_and_quit()
+				return
+	if state == "dead" and event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		for di in 3:
+			if hud.death_btn_rect(di).has_point(event.position):
+				match di:
+					0: respawn()
+					1: save_and_title()
+					2: save_and_quit()
+				return
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_M:
+				sfx.toggle_mute()
+			KEY_F11:
+				var fs: bool = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+				DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if fs else DisplayServer.WINDOW_MODE_FULLSCREEN)
+		if state == "playing":
+			if event.keycode == KEY_F5:
+				save_all(true)
+				return
+			if get_tree().paused:
+				if event.keycode == KEY_C:
+					save_and_title()
+					return
+				elif event.keycode == KEY_X:
+					save_and_quit()
+					return
+				elif event.keycode == KEY_T and player != null:
+					player.swap_build()
+					return
+			match event.keycode:
+				KEY_I, KEY_B:
+					inv.toggle()
+				KEY_ESCAPE, KEY_P:
+					if inv.visible and event.keycode == KEY_ESCAPE:
+						inv.toggle()
+					else:
+						get_tree().paused = not get_tree().paused
+						sfx.play("click")
+		elif state == "dead":
+			if event.keycode == KEY_R or event.keycode == KEY_ENTER:
+				respawn()
+			elif event.keycode == KEY_C:
+				save_and_title()
+			elif event.keycode == KEY_X:
+				save_and_quit()
+
+
+# ------------------------------------------------------------------ automated smoke test
+func _autotest(cls_id: String, b_idx: int) -> void:
+	await get_tree().create_timer(0.4).timeout
+	var shots: String = ProjectSettings.globalize_path("res://").path_join("shots")
+	DirAccess.make_dir_recursive_absolute(shots)
+	start_game(cls_id, b_idx)
+	await get_tree().create_timer(0.35).timeout
+	close_dialogue()
+	await get_tree().create_timer(0.25).timeout
+	_shot(shots.path_join("camp_%s.png" % cls_id))
+	save_all(true)
+	get_tree().paused = true
+	await get_tree().create_timer(0.2).timeout
+	_shot(shots.path_join("pause_menu.png"))
+	get_tree().paused = false
+	settings_ui.toggle()
+	await get_tree().create_timer(0.25).timeout
+	_shot(shots.path_join("settings.png"))
+	settings_ui.toggle()
+	shop.open_for("mayor")
+	await get_tree().create_timer(0.2).timeout
+	_shot(shots.path_join("mayor.png"))
+	shop.close()
+	# Statistical check of 1000 random loot drops (verify 0 Common/Normal and ~1% Legendary)
+	var r_cnt := [0, 0, 0, 0]
+	for _k in 1000:
+		var it_t: Dictionary = Items.generate(3, 0.0)
+		r_cnt[int(it_t["rarity"])] += 1
+	# Verify save & title Continue button
+	Settings.save_hero(self)
+	Settings.save_settings()
+	_start_title()
+	await get_tree().create_timer(0.25).timeout
+	_shot(shots.path_join("title_saved.png"))
+	# Verify Continue Saved Hero loads cleanly
+	continue_saved_hero()
+	await get_tree().create_timer(0.25).timeout
+	close_dialogue()
+	print("AUTOTEST_UI DONE cls=%s gpu=%s tier=%s save_ok=%s npcs=%d loot1000=%s" % [cls_id, Settings.gpu_name, Settings.detected_tier, str(Settings.has_save()), npcs.size(), str(r_cnt)])
+	get_tree().quit()
+
+
+func _shot(path: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var tex := get_viewport().get_texture()
+	if tex == null:
+		return
+	var img: Image = tex.get_image()
+	if img != null:
+		img.save_png(path)

@@ -1,0 +1,420 @@
+class_name Data
+extends RefCounted
+## Static game data: Season 16 classes, meta builds, skills, enemies, minions, dungeon themes.
+
+const T: int = 48 # tile size in pixels
+
+const CLASS_ORDER: Array = [
+	"sorcerer", "rogue", "druid", "warlock",
+	"paladin", "spiritborn", "necromancer", "barbarian",
+]
+
+const TIER_COLORS: Dictionary = {
+	"S": Color(1.0, 0.72, 0.18),
+	"A+": Color(0.85, 0.45, 1.0),
+	"A": Color(0.38, 0.72, 1.0),
+	"B+": Color(0.35, 0.85, 0.65),
+}
+
+const CLASSES: Dictionary = {
+	"sorcerer": {
+		"name": "Sorcerer", "tier": "S", "tag": "Mana  |  Elemental Caster",
+		"desc": "Dominates the Season 16 meta with orbiting Ball Lightning and explosive pyromancy.",
+		"hp": 105.0, "res": 120.0, "res_name": "Mana", "regen": 8.0, "speed": 230.0,
+		"color": Color(0.24, 0.36, 0.85), "skin": Color(0.9, 0.76, 0.64),
+		"dmin": 4.0, "dmax": 6.0, "res_color": Color(0.2, 0.48, 1.0),
+		"builds": [
+			{
+				"id": "ball_lightning", "name": "Ball Lightning", "tier": "S",
+				"passive": "+25% Mana Regen, +15% Attack Speed",
+				"bonus": {"rregen": 2.5, "aspd": 15.0, "dmg": 12.0},
+				"skills": ["spark", "ball_lightning", "frost_nova", "teleport"],
+				"desc": "Surround yourself with orbiting lightning spheres that shred packs as you blink through rooms.",
+			},
+			{
+				"id": "pyromancer", "name": "Inferno Fireball", "tier": "A",
+				"passive": "+25% Spell & Burn Damage",
+				"bonus": {"dmg": 25.0, "crit": 5.0},
+				"skills": ["spark", "fireball", "frost_nova", "teleport"],
+				"desc": "Hurl high-impact fireballs that detonate and ignite entire corridors.",
+			},
+		],
+	},
+	"rogue": {
+		"name": "Rogue", "tier": "S", "tag": "Energy  |  Speed Striker",
+		"desc": "Blistering speed-farmer spinning lethal daggers on the move or loosing piercing volleys.",
+		"hp": 118.0, "res": 100.0, "res_name": "Energy", "regen": 10.0, "speed": 252.0,
+		"color": Color(0.18, 0.54, 0.34), "skin": Color(0.86, 0.7, 0.56),
+		"dmin": 4.0, "dmax": 6.0, "res_color": Color(0.95, 0.85, 0.2),
+		"builds": [
+			{
+				"id": "dance_knives", "name": "Dance of Knives", "tier": "S",
+				"passive": "+15% Move Speed, +12% Crit Chance",
+				"bonus": {"mspd": 15.0, "crit": 12.0, "dmg": 10.0},
+				"skills": ["heartseeker", "dance_knives", "shadow_step", "haste"],
+				"desc": "Channel a whirling storm of daggers while sprinting through packs at peak velocity.",
+			},
+			{
+				"id": "heartseeker_volley", "name": "Heartseeker Volley", "tier": "A",
+				"passive": "+20% Attack Speed, +25% Crit Damage",
+				"bonus": {"aspd": 20.0, "critdmg": 25.0},
+				"skills": ["heartseeker", "rapid_fire", "volley", "haste"],
+				"desc": "Precision archer melting bosses with rapid fans and 360-degree arrow volleys.",
+			},
+		],
+	},
+	"druid": {
+		"name": "Druid", "tier": "S", "tag": "Spirit  |  Shapeshifter & Storm",
+		"desc": "Reworked Season 16 powerhouse: crush packs with Trample or call down relentless storms.",
+		"hp": 155.0, "res": 100.0, "res_name": "Spirit", "regen": 6.5, "speed": 238.0,
+		"color": Color(0.54, 0.38, 0.2), "skin": Color(0.84, 0.68, 0.52),
+		"dmin": 4.5, "dmax": 6.5, "res_color": Color(0.32, 0.86, 0.58),
+		"builds": [
+			{
+				"id": "trample_earth", "name": "Trample Earth", "tier": "S",
+				"passive": "+35 Max Life, +20% Damage, +20 Armor",
+				"bonus": {"life": 35.0, "dmg": 20.0, "armor": 20.0},
+				"skills": ["claw", "trample", "boulder_toss", "earthen_bulwark"],
+				"desc": "Unstoppable bear charge that triggers seismic landslides and rolls crushing boulders.",
+			},
+			{
+				"id": "lightning_storm", "name": "Lightning Storm", "tier": "A",
+				"passive": "+15% Spirit Regen, +35% Crit Damage",
+				"bonus": {"rregen": 2.0, "critdmg": 35.0, "dmg": 10.0},
+				"skills": ["storm_strike", "lightning_storm", "trample", "earthen_bulwark"],
+				"desc": "Strike targets from afar with cascading thunderbolts while fortified in stone.",
+			},
+		],
+	},
+	"warlock": {
+		"name": "Warlock", "tier": "A+", "tag": "Wrath  |  Abyssal Summoner",
+		"desc": "Channels forbidden Abyssal wrath to cleave souls with Dread Claws and summon demons.",
+		"hp": 122.0, "res": 110.0, "res_name": "Wrath", "regen": 7.5, "speed": 232.0,
+		"color": Color(0.55, 0.16, 0.68), "skin": Color(0.82, 0.74, 0.78),
+		"dmin": 4.2, "dmax": 6.4, "res_color": Color(0.78, 0.25, 0.95),
+		"builds": [
+			{
+				"id": "dread_claws", "name": "Dread Claws", "tier": "S",
+				"passive": "+18% Damage, +3 Life on Kill, Life Drain",
+				"bonus": {"dmg": 18.0, "lifekill": 4.0, "crit": 6.0},
+				"skills": ["abyss_bolt", "dread_claws", "apocalypse", "summon_imp"],
+				"desc": "Rip through dense hordes with triple abyssal claw waves and apocalyptic detonations.",
+			},
+			{
+				"id": "abyssal_colossus", "name": "Abyssal Colossus", "tier": "A",
+				"passive": "+45% Minion Damage, +1 Max Demon",
+				"bonus": {"minion": 45.0, "max_minions": 1, "life": 20.0},
+				"skills": ["abyss_bolt", "summon_colossus", "apocalypse", "dread_claws"],
+				"desc": "Command a towering Abyssal Colossus and imp swarm while raining dark fire.",
+			},
+		],
+	},
+	"paladin": {
+		"name": "Paladin", "tier": "A", "tag": "Faith  |  Holy Bastion",
+		"desc": "Armored crusader who breaks foes on Thorns retribution or pierces ranks with Holy Light.",
+		"hp": 175.0, "res": 100.0, "res_name": "Faith", "regen": 6.0, "speed": 222.0,
+		"color": Color(0.85, 0.72, 0.26), "skin": Color(0.88, 0.72, 0.58),
+		"dmin": 4.0, "dmax": 6.0, "res_color": Color(1.0, 0.92, 0.45),
+		"builds": [
+			{
+				"id": "thorns_retribution", "name": "Shield of Retribution", "tier": "A",
+				"passive": "+45 Armor, +95 Thorns Reflection",
+				"bonus": {"armor": 45.0, "thorns": 95.0, "life": 30.0},
+				"skills": ["holy_strike", "retribution", "consecration", "aegis_charge"],
+				"desc": "An immovable fortress whose Retribution Aura punishes every enemy blow with holy fire.",
+			},
+			{
+				"id": "divine_lance", "name": "Divine Lance Zealot", "tier": "A",
+				"passive": "+15% Attack Speed, +15% Damage",
+				"bonus": {"aspd": 15.0, "dmg": 15.0, "mspd": 8.0},
+				"skills": ["holy_strike", "divine_lance", "consecration", "zeal"],
+				"desc": "Fast-paced crusader skewering entire corridors with piercing golden lances.",
+			},
+		],
+	},
+	"spiritborn": {
+		"name": "Spiritborn", "tier": "A", "tag": "Vigor  |  Spirit Martialist",
+		"desc": "Agile jungle guardian weaving Eagle feather volleys, Gorilla might, and Centipede venom.",
+		"hp": 132.0, "res": 100.0, "res_name": "Vigor", "regen": 9.5, "speed": 250.0,
+		"color": Color(0.14, 0.65, 0.62), "skin": Color(0.76, 0.56, 0.42),
+		"dmin": 3.8, "dmax": 5.8, "res_color": Color(0.2, 0.95, 0.85),
+		"builds": [
+			{
+				"id": "quill_volley", "name": "Quill Volley", "tier": "A",
+				"passive": "+15% Attack Speed, +12% Move Speed",
+				"bonus": {"aspd": 15.0, "mspd": 12.0, "crit": 8.0},
+				"skills": ["thrash", "quill_volley", "evade_storm", "gorilla_guard"],
+				"desc": "Dash relentlessly with Eagle feathers and unleash shotgun fans of piercing quills.",
+			},
+			{
+				"id": "pestilent_payback", "name": "Pestilent Payback", "tier": "B+",
+				"passive": "+30 Armor, +60 Thorns, Venomous Swarm",
+				"bonus": {"armor": 30.0, "thorns": 60.0, "dmg": 12.0},
+				"skills": ["thrash", "pestilent_swarm", "payback", "gorilla_guard"],
+				"desc": "Wrap yourself in orbiting venom clouds and crush attackers with retaliatory Payback.",
+			},
+		],
+	},
+	"necromancer": {
+		"name": "Necromancer", "tier": "B+", "tag": "Essence  |  Death Commander",
+		"desc": "Raises an undead legion from the crypt, detonates corpses, or shatters foes with Bone Spears.",
+		"hp": 115.0, "res": 110.0, "res_name": "Essence", "regen": 7.0, "speed": 225.0,
+		"color": Color(0.32, 0.42, 0.46), "skin": Color(0.84, 0.84, 0.88),
+		"dmin": 3.8, "dmax": 5.8, "res_color": Color(0.45, 0.95, 0.78),
+		"builds": [
+			{
+				"id": "corpse_zoo", "name": "Corpse Zoo", "tier": "A",
+				"passive": "+40% Minion Damage, +2 Max Skeletons",
+				"bonus": {"minion": 40.0, "max_minions": 2},
+				"skills": ["reap", "raise_skeleton", "corpse_explosion", "blood_mist"],
+				"desc": "Overwhelm dungeons with Skeleton Warriors, a Bone Golem, and chain Corpse Explosions.",
+			},
+			{
+				"id": "bone_spear", "name": "Bone Spear", "tier": "B+",
+				"passive": "+14% Crit Chance, +45% Crit Damage",
+				"bonus": {"crit": 14.0, "critdmg": 45.0, "dmg": 10.0},
+				"skills": ["bone_splinters", "bone_spear", "corpse_explosion", "blood_mist"],
+				"desc": "Fire high-crit piercing bone spears that shatter into lethal splinters.",
+			},
+		],
+	},
+	"barbarian": {
+		"name": "Barbarian", "tier": "B+", "tag": "Fury  |  Heavy Bruiser",
+		"desc": "Classic juggernaut shaking dungeons with Leapquakes and sustained Whirlwind cleaves.",
+		"hp": 180.0, "res": 100.0, "res_name": "Fury", "regen": 2.5, "speed": 236.0,
+		"color": Color(0.75, 0.22, 0.18), "skin": Color(0.86, 0.66, 0.5),
+		"dmin": 4.2, "dmax": 6.4, "res_color": Color(0.92, 0.32, 0.12),
+		"builds": [
+			{
+				"id": "leapquake", "name": "Leapquake", "tier": "A",
+				"passive": "+20% Damage, +25 Max Life",
+				"bonus": {"dmg": 20.0, "life": 25.0},
+				"skills": ["bash", "cleave", "leap_quake", "warcry"],
+				"desc": "Chain seismic leaps that erupt into secondary earthquakes and cleave survivors.",
+			},
+			{
+				"id": "whirlwind", "name": "Whirlwind", "tier": "B+",
+				"passive": "+20 Armor, +10% Move Speed, +2 Fury/s",
+				"bonus": {"armor": 20.0, "mspd": 10.0, "rregen": 2.0},
+				"skills": ["bash", "whirlwind", "leap", "warcry"],
+				"desc": "Spin into a relentless steel cyclone, carving through crowds while moving.",
+			},
+		],
+	},
+}
+
+# type: melee | proj | nova | leap | teleport | buff | orbit | charge | aura | storm | summon | corpse_boom
+const SKILLS: Dictionary = {
+	# --- Barbarian ---
+	"bash": {"icon": "B", "name": "Bash", "type": "melee", "range": 76.0, "arc": 1.9, "mult": 1.05, "cost": 0.0, "gain": 9.0,
+		"cd": 0.0, "time": 0.46, "color": Color(1.0, 0.85, 0.7), "desc": "Smash enemies in front. Generates Fury."},
+	"cleave": {"icon": "C", "name": "Cleave", "type": "melee", "range": 108.0, "arc": 6.4, "mult": 1.95, "cost": 25.0, "gain": 0.0,
+		"cd": 0.0, "time": 0.5, "color": Color(1.0, 0.45, 0.25), "desc": "Sweep a wide strike hitting everything around you."},
+	"whirlwind": {"icon": "W", "name": "Whirlwind", "type": "aura", "aura": "whirlwind", "dur": 2.8, "range": 104.0, "mult": 0.75,
+		"cost": 28.0, "cd": 3.5, "time": 0.15, "color": Color(1.0, 0.55, 0.3), "desc": "Spin rapidly for 2.8s, slashing nearby foes while moving."},
+	"leap": {"icon": "L", "name": "Leap", "type": "leap", "range": 360.0, "radius": 125.0, "mult": 2.5, "cost": 0.0,
+		"cd": 7.0, "time": 0.34, "color": Color(0.95, 0.78, 0.45), "desc": "Leap to target location and slam the ground."},
+	"leap_quake": {"icon": "Q", "name": "Leapquake", "type": "leap", "range": 380.0, "radius": 150.0, "mult": 2.8, "quake": true,
+		"cost": 0.0, "cd": 5.0, "time": 0.34, "color": Color(1.0, 0.55, 0.18), "desc": "Leap and trigger an erupting earthquake shockwave."},
+	"warcry": {"icon": "R", "name": "War Cry", "type": "buff", "buff": "warcry", "dur": 8.0, "cost": 0.0,
+		"cd": 14.0, "time": 0.22, "color": Color(1.0, 0.7, 0.2), "desc": "+35% damage and +40 armor for 8s."},
+
+	# --- Sorcerer ---
+	"spark": {"icon": "S", "name": "Spark", "type": "proj", "speed": 660.0, "mult": 1.0, "cost": 0.0, "gain": 8.0, "cd": 0.0,
+		"time": 0.36, "kind": "orb", "color": Color(0.5, 0.78, 1.0), "pierce": 0, "desc": "Fire a bolt of lightning. Generates Mana."},
+	"ball_lightning": {"icon": "O", "name": "Ball Lightning", "type": "orbit", "count": 2, "orbit_r": 96.0, "orbit_spd": 4.8,
+		"dur": 6.5, "mult": 0.72, "cost": 26.0, "cd": 1.2, "time": 0.25, "kind": "ball_lightning",
+		"color": Color(0.4, 0.82, 1.0), "desc": "Conjure orbiting lightning spheres that rapidly zap enemies."},
+	"fireball": {"icon": "F", "name": "Fireball", "type": "proj", "speed": 450.0, "mult": 2.5, "cost": 28.0, "cd": 0.0,
+		"time": 0.5, "kind": "fire", "color": Color(1.0, 0.5, 0.15), "explode": 115.0, "burn_dps": 8.0,
+		"desc": "Hurl an exploding fireball that ignites enemies."},
+	"frost_nova": {"icon": "N", "name": "Frost Nova", "type": "nova", "radius": 195.0, "mult": 1.35, "cost": 26.0, "cd": 5.5,
+		"time": 0.35, "slow": 0.6, "slow_dur": 3.5, "color": Color(0.5, 0.88, 1.0), "desc": "Blast nearby enemies and chill them."},
+	"teleport": {"icon": "T", "name": "Teleport", "type": "teleport", "range": 350.0, "cost": 0.0, "cd": 4.5,
+		"time": 0.18, "color": Color(0.7, 0.5, 1.0), "desc": "Blink to target location with brief invulnerability."},
+
+	# --- Rogue ---
+	"heartseeker": {"icon": "H", "name": "Heartseeker", "type": "proj", "speed": 800.0, "mult": 1.05, "cost": 0.0, "gain": 8.0, "cd": 0.0,
+		"time": 0.3, "kind": "arrow", "color": Color(0.92, 0.86, 0.6), "pierce": 0, "desc": "Loose a crisp arrow. Generates Energy."},
+	"dance_knives": {"icon": "K", "name": "Dance of Knives", "type": "aura", "aura": "dance_knives", "dur": 3.6, "range": 240.0,
+		"mult": 0.85, "cost": 26.0, "cd": 4.0, "time": 0.15, "color": Color(0.45, 1.0, 0.72),
+		"desc": "Spin lethal daggers at nearby foes while sprinting at +35% speed."},
+	"shadow_step": {"icon": "D", "name": "Shadow Step", "type": "charge", "range": 310.0, "width": 70.0, "mult": 2.2, "cost": 0.0,
+		"cd": 5.0, "time": 0.2, "color": Color(0.65, 0.35, 1.0), "desc": "Shadow-dash through enemies, striking everyone in your path."},
+	"rapid_fire": {"icon": "R", "name": "Rapid Fire", "type": "proj", "speed": 780.0, "mult": 0.9, "cost": 24.0, "cd": 0.0, "count": 3,
+		"spread": 0.16, "time": 0.4, "kind": "arrow", "color": Color(1.0, 0.8, 0.4), "pierce": 0, "desc": "Fire a tight fan of three arrows."},
+	"volley": {"icon": "V", "name": "Arrow Volley", "type": "proj", "speed": 580.0, "mult": 1.15, "cost": 35.0, "cd": 5.5, "count": 16,
+		"ring": true, "time": 0.45, "kind": "arrow", "color": Color(0.95, 0.9, 0.5), "pierce": 1, "desc": "Fire piercing arrows in every direction."},
+	"haste": {"icon": "Z", "name": "Haste", "type": "buff", "buff": "haste", "dur": 6.5, "cost": 0.0,
+		"cd": 13.0, "time": 0.18, "color": Color(0.5, 1.0, 0.6), "desc": "+40% attack and +30% move speed for 6.5s."},
+
+	# --- Druid ---
+	"claw": {"icon": "C", "name": "Shred Claw", "type": "melee", "range": 78.0, "arc": 2.1, "mult": 1.1, "cost": 0.0, "gain": 10.0,
+		"cd": 0.0, "time": 0.4, "color": Color(0.75, 0.9, 0.55), "desc": "Savage werewolf slash. Generates Spirit."},
+	"storm_strike": {"icon": "S", "name": "Storm Strike", "type": "proj", "speed": 620.0, "mult": 1.0, "cost": 0.0, "gain": 10.0,
+		"cd": 0.0, "time": 0.38, "kind": "orb", "color": Color(0.55, 0.9, 1.0), "pierce": 0, "desc": "Arc lightning bolt. Generates Spirit."},
+	"trample": {"icon": "T", "name": "Trample", "type": "charge", "range": 360.0, "width": 96.0, "mult": 2.7, "landslide": true,
+		"cost": 22.0, "cd": 4.2, "time": 0.28, "color": Color(0.88, 0.65, 0.3),
+		"desc": "Transform into a bear and smash through packs, triggering landslides."},
+	"boulder_toss": {"icon": "B", "name": "Boulder", "type": "proj", "speed": 330.0, "mult": 1.9, "cost": 28.0, "cd": 2.5,
+		"time": 0.45, "kind": "boulder", "color": Color(0.68, 0.58, 0.44), "pierce": 8, "radius": 18.0, "kb": 340.0,
+		"desc": "Roll a massive boulder that bowls through every enemy in its path."},
+	"lightning_storm": {"icon": "L", "name": "Lightning Storm", "type": "storm", "radius": 185.0, "strikes": 5, "mult": 1.25,
+		"cost": 28.0, "cd": 1.8, "time": 0.42, "color": Color(0.55, 0.88, 1.0),
+		"desc": "Call down a cascade of 5 lightning bolts onto enemies near the cursor."},
+	"earthen_bulwark": {"icon": "E", "name": "Earthen Bulwark", "type": "buff", "buff": "bulwark", "dur": 7.0, "heal_pct": 0.15,
+		"cost": 0.0, "cd": 11.0, "time": 0.2, "color": Color(0.75, 0.65, 0.42),
+		"desc": "Stone barrier: +60 armor, heal 15% life, and +20% damage for 7s."},
+
+	# --- Warlock ---
+	"abyss_bolt": {"icon": "A", "name": "Abyss Bolt", "type": "proj", "speed": 640.0, "mult": 1.05, "cost": 0.0, "gain": 9.0, "cd": 0.0,
+		"time": 0.36, "kind": "shadow", "color": Color(0.82, 0.35, 1.0), "pierce": 0, "desc": "Hurl an Abyssal shard. Generates Wrath."},
+	"dread_claws": {"icon": "D", "name": "Dread Claws", "type": "proj", "speed": 560.0, "mult": 1.35, "cost": 24.0, "cd": 0.0,
+		"count": 3, "spread": 0.24, "time": 0.42, "kind": "claw", "color": Color(0.95, 0.25, 0.72), "pierce": 2, "lifesteal": 0.015,
+		"desc": "Unleash three piercing abyssal claw waves that siphon life."},
+	"apocalypse": {"icon": "X", "name": "Apocalypse", "type": "nova", "radius": 225.0, "mult": 2.6, "cost": 36.0, "cd": 6.5,
+		"time": 0.45, "burn_dps": 10.0, "color": Color(1.0, 0.28, 0.42), "desc": "Detonate abyssal hellfire in a massive ring around you."},
+	"summon_imp": {"icon": "I", "name": "Abyssal Imps", "type": "summon", "minion": "imp", "count": 2, "cap": 3, "cost": 20.0,
+		"cd": 5.0, "time": 0.3, "color": Color(0.85, 0.35, 1.0), "desc": "Summon Abyssal Imps that fire dark bolts at nearby foes."},
+	"summon_colossus": {"icon": "G", "name": "Abyssal Colossus", "type": "summon", "minion": "colossus", "count": 1, "cap": 1,
+		"also": "imp", "cost": 30.0, "cd": 7.0, "time": 0.35, "color": Color(0.95, 0.25, 0.55),
+		"desc": "Summon a towering Abyssal Colossus to taunt and crush enemies."},
+
+	# --- Paladin ---
+	"holy_strike": {"icon": "H", "name": "Holy Strike", "type": "melee", "range": 80.0, "arc": 2.0, "mult": 1.05, "cost": 0.0, "gain": 9.0,
+		"cd": 0.0, "time": 0.44, "color": Color(1.0, 0.92, 0.55), "desc": "Radiant blade strike. Generates Faith."},
+	"retribution": {"icon": "R", "name": "Retribution Aura", "type": "aura", "aura": "retribution", "dur": 8.0, "range": 135.0,
+		"mult": 0.9, "cost": 24.0, "cd": 9.0, "time": 0.22, "color": Color(1.0, 0.85, 0.3),
+		"desc": "Holy shield aura: +60 armor, massive Thorns reflection, and radiant pulses."},
+	"divine_lance": {"icon": "L", "name": "Divine Lance", "type": "proj", "speed": 820.0, "mult": 2.1, "cost": 24.0, "cd": 0.0,
+		"time": 0.42, "kind": "lance", "color": Color(1.0, 0.92, 0.45), "pierce": 5, "radius": 10.0,
+		"desc": "Hurl a blazing golden lance that pierces straight through enemy ranks."},
+	"consecration": {"icon": "C", "name": "Consecration", "type": "nova", "radius": 185.0, "mult": 1.65, "heal_pct": 0.2,
+		"cost": 28.0, "cd": 7.5, "time": 0.35, "color": Color(1.0, 0.95, 0.65),
+		"desc": "Sanctify the ground around you, burning enemies and healing 20% life."},
+	"aegis_charge": {"icon": "A", "name": "Aegis Charge", "type": "charge", "range": 300.0, "width": 84.0, "mult": 2.1,
+		"cost": 0.0, "cd": 5.5, "time": 0.25, "color": Color(1.0, 0.85, 0.4), "desc": "Charge forward behind your shield, slamming enemies aside."},
+	"zeal": {"icon": "Z", "name": "Zeal", "type": "buff", "buff": "haste", "dur": 6.5, "cost": 0.0, "cd": 13.0, "time": 0.2,
+		"color": Color(1.0, 0.9, 0.4), "desc": "Righteous fervor: +40% attack speed and +30% move speed for 6.5s."},
+
+	# --- Spiritborn ---
+	"thrash": {"icon": "T", "name": "Thrash", "type": "melee", "range": 82.0, "arc": 2.2, "mult": 1.0, "cost": 0.0, "gain": 9.0,
+		"cd": 0.0, "time": 0.34, "color": Color(0.35, 0.95, 0.82), "desc": "Rapid glaive strike. Generates Vigor."},
+	"quill_volley": {"icon": "Q", "name": "Quill Volley", "type": "proj", "speed": 760.0, "mult": 0.82, "cost": 22.0, "cd": 0.0,
+		"count": 5, "spread": 0.14, "time": 0.38, "kind": "feather", "color": Color(0.3, 1.0, 0.88), "pierce": 1,
+		"desc": "Unleash a 5-feather Eagle fan that pierces enemies."},
+	"evade_storm": {"icon": "E", "name": "Eagle Evade", "type": "charge", "range": 290.0, "width": 72.0, "mult": 1.6, "feathers": true,
+		"cost": 0.0, "cd": 4.0, "time": 0.2, "color": Color(0.45, 0.95, 1.0),
+		"desc": "Swoop forward, firing seeking spirit feathers in every direction."},
+	"pestilent_swarm": {"icon": "P", "name": "Pestilent Swarm", "type": "orbit", "count": 3, "orbit_r": 102.0, "orbit_spd": 3.8,
+		"dur": 7.0, "mult": 0.6, "poison_dps": 11.0, "cost": 25.0, "cd": 2.0, "time": 0.28, "kind": "swarm",
+		"color": Color(0.45, 0.95, 0.25), "desc": "Orbiting Centipede swarms that poison everything they touch."},
+	"payback": {"icon": "Y", "name": "Payback", "type": "nova", "radius": 175.0, "mult": 2.3, "cost": 26.0, "cd": 5.0,
+		"time": 0.38, "color": Color(0.95, 0.72, 0.25), "desc": "Crush nearby foes with Gorilla force, scaling with your Thorns."},
+	"gorilla_guard": {"icon": "G", "name": "Armored Hide", "type": "buff", "buff": "gorilla", "dur": 7.0, "cost": 0.0,
+		"cd": 12.0, "time": 0.2, "color": Color(0.85, 0.65, 0.3), "desc": "+70 Armor and +120 Thorns for 7s."},
+
+	# --- Necromancer ---
+	"reap": {"icon": "R", "name": "Reap", "type": "melee", "range": 86.0, "arc": 2.5, "mult": 1.0, "cost": 0.0, "gain": 10.0,
+		"spawn_corpse": true, "cd": 0.0, "time": 0.44, "color": Color(0.55, 0.95, 0.8),
+		"desc": "Sweep a spectral scythe, generating Essence and carving a corpse."},
+	"bone_splinters": {"icon": "S", "name": "Bone Splinters", "type": "proj", "speed": 700.0, "mult": 0.55, "cost": 0.0, "gain": 9.0,
+		"count": 2, "spread": 0.14, "cd": 0.0, "time": 0.36, "kind": "bone", "color": Color(0.9, 0.88, 0.78), "pierce": 0,
+		"desc": "Fire twin bone shards. Generates Essence."},
+	"raise_skeleton": {"icon": "Z", "name": "Raise Dead", "type": "summon", "minion": "skeleton", "count": 2, "cap": 4,
+		"golem": true, "cost": 22.0, "cd": 4.0, "time": 0.32, "color": Color(0.45, 0.95, 0.75),
+		"desc": "Raise Skeleton Warriors and a Bone Golem to fight beside you."},
+	"bone_spear": {"icon": "B", "name": "Bone Spear", "type": "proj", "speed": 840.0, "mult": 2.35, "cost": 25.0, "cd": 0.0,
+		"time": 0.42, "kind": "lance", "color": Color(0.92, 0.92, 0.84), "pierce": 6, "shatter": true, "radius": 9.0,
+		"desc": "Pierce enemies with a Bone Spear that shatters into radial splinters."},
+	"corpse_explosion": {"icon": "E", "name": "Corpse Explosion", "type": "corpse_boom", "radius": 155.0, "mult": 2.4,
+		"cost": 0.0, "cd": 1.6, "time": 0.25, "color": Color(0.9, 0.25, 0.32),
+		"desc": "Detonate up to 3 nearby corpses in violent shadow-blood blasts."},
+	"blood_mist": {"icon": "M", "name": "Blood Mist", "type": "aura", "aura": "blood_mist", "dur": 2.2, "range": 90.0, "mult": 0.7,
+		"cost": 0.0, "cd": 9.0, "time": 0.15, "color": Color(0.88, 0.14, 0.18),
+		"desc": "Become untouchable crimson mist for 2.2s, draining foes and leaving corpses."},
+}
+
+const MINIONS: Dictionary = {
+	"skeleton": {"name": "Skeleton Warrior", "hp": 85.0, "dmg_mult": 0.65, "speed": 185.0, "radius": 11.0,
+		"range": 34.0, "cd": 0.95, "ranged": false, "taunt": false, "color": Color(0.75, 0.95, 0.85)},
+	"golem": {"name": "Bone Golem", "hp": 260.0, "dmg_mult": 1.15, "speed": 145.0, "radius": 19.0,
+		"range": 48.0, "cd": 1.35, "ranged": false, "taunt": true, "color": Color(0.86, 0.88, 0.78)},
+	"imp": {"name": "Abyssal Imp", "hp": 65.0, "dmg_mult": 0.6, "speed": 195.0, "radius": 10.0,
+		"range": 260.0, "cd": 1.15, "ranged": true, "taunt": false, "color": Color(0.82, 0.32, 0.98)},
+	"colossus": {"name": "Abyssal Colossus", "hp": 310.0, "dmg_mult": 1.35, "speed": 135.0, "radius": 21.0,
+		"range": 54.0, "cd": 1.4, "ranged": false, "taunt": true, "color": Color(0.92, 0.25, 0.48)},
+	"guard": {"name": "Sanctuary Sellsword", "hp": 240.0, "dmg_mult": 1.1, "speed": 175.0, "radius": 15.0,
+		"range": 42.0, "cd": 1.0, "ranged": false, "taunt": true, "color": Color(0.45, 0.78, 1.0)},
+}
+
+# ai: melee | slam | ranged | prop | boss
+const ENEMIES: Dictionary = {
+	"skeleton": {"name": "Skeleton", "hp": 36.0, "dmg": 7.0, "speed": 92.0, "radius": 13.0, "xp": 9.0, "ai": "melee",
+		"range": 30.0, "cd": 1.3, "windup": 0.4, "color": Color(0.84, 0.82, 0.72)},
+	"ghoul": {"name": "Ghoul", "hp": 24.0, "dmg": 6.0, "speed": 150.0, "radius": 12.0, "xp": 8.0, "ai": "melee",
+		"range": 28.0, "cd": 0.95, "windup": 0.25, "color": Color(0.45, 0.62, 0.35)},
+	"brute": {"name": "Flesh Brute", "hp": 130.0, "dmg": 18.0, "speed": 58.0, "radius": 21.0, "xp": 28.0, "ai": "slam",
+		"range": 52.0, "cd": 2.2, "windup": 0.85, "slam": 88.0, "color": Color(0.58, 0.3, 0.27)},
+	"archer": {"name": "Bone Archer", "hp": 26.0, "dmg": 8.0, "speed": 82.0, "radius": 12.0, "xp": 12.0, "ai": "ranged",
+		"range": 400.0, "keep": 230.0, "cd": 2.0, "windup": 0.45, "pspeed": 380.0, "shots": 1, "spread": 0.0,
+		"pkind": "arrow", "color": Color(0.72, 0.72, 0.64), "pcolor": Color(0.9, 0.85, 0.6)},
+	"cultist": {"name": "Cultist", "hp": 34.0, "dmg": 12.0, "speed": 72.0, "radius": 13.0, "xp": 16.0, "ai": "ranged",
+		"range": 430.0, "keep": 280.0, "cd": 2.6, "windup": 0.6, "pspeed": 250.0, "shots": 3, "spread": 0.22,
+		"pkind": "fire", "color": Color(0.52, 0.22, 0.62), "pcolor": Color(0.75, 0.3, 1.0)},
+	"boss": {"name": "Boss", "hp": 850.0, "dmg": 20.0, "speed": 88.0, "radius": 30.0, "xp": 220.0, "ai": "boss",
+		"range": 70.0, "cd": 1.4, "windup": 0.6, "color": Color(0.85, 0.85, 0.75)},
+	"barrel": {"name": "Barrel", "hp": 8.0, "dmg": 0.0, "speed": 0.0, "radius": 14.0, "xp": 0.0, "ai": "prop",
+		"color": Color(0.45, 0.3, 0.16)},
+	"chest": {"name": "Chest", "hp": 18.0, "dmg": 0.0, "speed": 0.0, "radius": 18.0, "xp": 0.0, "ai": "prop",
+		"color": Color(0.55, 0.38, 0.14)},
+}
+
+# [kind, min_floor, weight]
+const SPAWN_TABLE: Array = [
+	["skeleton", 1, 10.0], ["ghoul", 1, 6.0], ["archer", 2, 5.0], ["brute", 2, 3.0], ["cultist", 3, 5.0],
+	["brute", 4, 3.0], ["ghoul", 4, 4.0],
+]
+
+const ELITE_AFFIXES: Array = ["Fast", "Vampiric", "Explosive", "Frenzied", "Tough"]
+
+const THEMES: Array = [
+	{"name": "The Sunken Crypt", "floor1": Color(0.29, 0.29, 0.34), "floor2": Color(0.38, 0.37, 0.43),
+		"edge": Color(0.13, 0.13, 0.17), "wall": Color(0.11, 0.11, 0.15), "face": Color(0.30, 0.30, 0.38),
+		"face2": Color(0.20, 0.20, 0.27), "ambient": Color(0.24, 0.24, 0.33), "torch": Color(1.0, 0.62, 0.28),
+		"boss": "Malgrath, the Bone Lord", "boss_col": Color(0.86, 0.86, 0.76), "eye": Color(1.0, 0.25, 0.15)},
+	{"name": "Bonewood Catacombs", "floor1": Color(0.27, 0.31, 0.26), "floor2": Color(0.36, 0.4, 0.33),
+		"edge": Color(0.11, 0.14, 0.11), "wall": Color(0.09, 0.12, 0.09), "face": Color(0.28, 0.36, 0.27),
+		"face2": Color(0.18, 0.25, 0.18), "ambient": Color(0.22, 0.28, 0.23), "torch": Color(0.55, 1.0, 0.5),
+		"boss": "Vorkha, the Plaguebringer", "boss_col": Color(0.6, 0.85, 0.4), "eye": Color(0.7, 1.0, 0.2)},
+	{"name": "Hellfire Depths", "floor1": Color(0.34, 0.2, 0.18), "floor2": Color(0.44, 0.26, 0.2),
+		"edge": Color(0.16, 0.07, 0.07), "wall": Color(0.14, 0.06, 0.06), "face": Color(0.42, 0.2, 0.16),
+		"face2": Color(0.28, 0.12, 0.1), "ambient": Color(0.32, 0.19, 0.18), "torch": Color(1.0, 0.35, 0.12),
+		"boss": "Azmodrak, the Cinder Tyrant", "boss_col": Color(0.9, 0.35, 0.2), "eye": Color(1.0, 0.9, 0.2)},
+]
+
+static var _light_tex: GradientTexture2D = null
+
+static func light_tex() -> GradientTexture2D:
+	if _light_tex == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(0, 0, 0, 1))
+		g.add_point(0.35, Color(0.6, 0.6, 0.6, 1))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.width = 256
+		t.height = 256
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		_light_tex = t
+	return _light_tex
+
+static func make_light(color: Color, radius_px: float, energy: float) -> PointLight2D:
+	var l := PointLight2D.new()
+	l.texture = light_tex()
+	l.color = color
+	l.energy = energy
+	l.texture_scale = radius_px / 128.0
+	return l

@@ -1,0 +1,99 @@
+class_name Art
+extends RefCounted
+## Central asset registry: loads painted textures, normal-mapped CanvasTextures,
+## class portraits, skill & gear icons, top-down sprites, and gothic serif fonts.
+
+static var _loaded: bool = false
+static var font_title: Font
+static var font_ui: Font
+static var font_bold: Font
+static var title_bg: Texture2D
+static var floors: Array = [] # Array of CanvasTexture (crypt, catacombs, hell)
+static var wall_tex: CanvasTexture
+static var portraits: Dictionary = {} # cls_id -> Texture2D
+static var skill_icons: Dictionary = {} # skill_id -> Texture2D
+static var gear_icons: Dictionary = {} # slot -> Texture2D
+static var ui_icons: Dictionary = {} # potion | dodge
+static var sprites: Dictionary = {} # id -> Texture2D
+
+const SKILL_ICON_MAP: Dictionary = {
+	"bash": "sk_axe", "cleave": "sk_axe", "whirlwind": "sk_axe", "leap": "sk_boulder", "leap_quake": "sk_apocalypse", "warcry": "sk_shield",
+	"spark": "sk_storm", "ball_lightning": "sk_lightning_orb", "fireball": "sk_fireball", "frost_nova": "sk_frost_nova", "teleport": "sk_teleport",
+	"heartseeker": "sk_arrows", "dance_knives": "sk_daggers", "shadow_step": "sk_teleport", "rapid_fire": "sk_arrows", "volley": "sk_arrows", "haste": "ui_dodge",
+	"claw": "sk_daggers", "storm_strike": "sk_storm", "trample": "sk_bear_claw", "boulder_toss": "sk_boulder", "lightning_storm": "sk_storm", "earthen_bulwark": "sk_shield",
+	"abyss_bolt": "sk_abyss_claw", "dread_claws": "sk_abyss_claw", "apocalypse": "sk_apocalypse", "summon_imp": "sk_demon_summon", "summon_colossus": "sk_demon_summon",
+	"holy_strike": "sk_holy_lance", "retribution": "sk_shield", "divine_lance": "sk_holy_lance", "consecration": "sk_apocalypse", "aegis_charge": "sk_shield", "zeal": "sk_holy_lance",
+	"thrash": "sk_feathers", "quill_volley": "sk_feathers", "evade_storm": "sk_feathers", "pestilent_swarm": "sk_demon_summon", "payback": "sk_bear_claw", "gorilla_guard": "sk_shield",
+	"reap": "sk_scythe_blood", "bone_splinters": "sk_arrows", "raise_skeleton": "sk_demon_summon", "bone_spear": "sk_holy_lance", "corpse_explosion": "sk_apocalypse", "blood_mist": "sk_scythe_blood",
+}
+
+
+static func _load_tex(path: String) -> Texture2D:
+	if ResourceLoader.exists(path):
+		return load(path)
+	var abs_p: String = ProjectSettings.globalize_path(path)
+	if FileAccess.file_exists(abs_p):
+		var img := Image.load_from_file(abs_p)
+		if img != null and not img.is_empty():
+			return ImageTexture.create_from_image(img)
+	return null
+
+
+static func _load_font(path: String) -> Font:
+	if ResourceLoader.exists(path):
+		return load(path)
+	var abs_p: String = ProjectSettings.globalize_path(path)
+	if FileAccess.file_exists(abs_p):
+		var ff := FontFile.new()
+		ff.load_dynamic_font(abs_p)
+		return ff
+	return ThemeDB.fallback_font
+
+
+static func _make_canvas_tex(diff_path: String, norm_path: String) -> CanvasTexture:
+	var ct := CanvasTexture.new()
+	ct.diffuse_texture = _load_tex(diff_path)
+	ct.normal_texture = _load_tex(norm_path)
+	ct.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	ct.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	return ct
+
+
+static func ensure_loaded() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	font_title = _load_font("res://assets/fonts/palab.ttf")
+	font_bold = _load_font("res://assets/fonts/constanb.ttf")
+	font_ui = _load_font("res://assets/fonts/constan.ttf")
+	title_bg = _load_tex("res://assets/textures/title_bg.png")
+	floors = [
+		_make_canvas_tex("res://assets/textures/floor_crypt.png", "res://assets/textures/floor_crypt_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_catacombs.png", "res://assets/textures/floor_catacombs_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_hell.png", "res://assets/textures/floor_hell_n.png"),
+	]
+	wall_tex = _make_canvas_tex("res://assets/textures/wall_stone.png", "res://assets/textures/wall_stone_n.png")
+	for cid in Data.CLASS_ORDER:
+		portraits[cid] = _load_tex("res://assets/portraits/%s.png" % cid)
+	var raw_icons: Dictionary = {}
+	for k in [
+		"sk_lightning_orb", "sk_fireball", "sk_frost_nova", "sk_teleport",
+		"sk_daggers", "sk_arrows", "sk_bear_claw", "sk_boulder",
+		"sk_storm", "sk_abyss_claw", "sk_apocalypse", "sk_demon_summon",
+		"sk_shield", "sk_holy_lance", "sk_feathers", "sk_scythe_blood",
+		"sk_axe", "ui_potion", "ui_dodge",
+	]:
+		raw_icons[k] = _load_tex("res://assets/icons/%s.png" % k)
+	for sid in SKILL_ICON_MAP.keys():
+		skill_icons[sid] = raw_icons.get(SKILL_ICON_MAP[sid], null)
+	ui_icons["potion"] = raw_icons.get("ui_potion", null)
+	ui_icons["dodge"] = raw_icons.get("ui_dodge", null)
+	for slot in Items.SLOTS:
+		gear_icons[slot] = _load_tex("res://assets/icons/gear_%s.png" % slot)
+	for sname in [
+		"hero_sorcerer", "hero_rogue", "hero_druid", "hero_warlock",
+		"hero_paladin", "hero_spiritborn", "hero_necromancer", "hero_barbarian",
+		"enemy_skeleton", "enemy_ghoul", "enemy_brute", "enemy_cultist",
+		"enemy_boss", "prop_barrel", "prop_chest", "prop_brazier",
+	]:
+		sprites[sname] = _load_tex("res://assets/sprites/%s.png" % sname)

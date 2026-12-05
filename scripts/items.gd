@@ -1,0 +1,180 @@
+class_name Items
+extends RefCounted
+## Procedural loot: rarity tiers, affixes, Season 16 build-defining legendary aspects.
+
+const SLOTS: Array = ["weapon", "helm", "chest", "boots", "ring", "amulet"]
+const SLOT_LABEL: Dictionary = {"weapon": "Weapon", "helm": "Helm", "chest": "Chest Armor", "boots": "Boots", "ring": "Ring", "amulet": "Amulet"}
+const SLOT_GLYPH: Dictionary = {"weapon": "W", "helm": "H", "chest": "C", "boots": "B", "ring": "R", "amulet": "A"}
+const RARITY_NAMES: Array = ["Common", "Magic", "Rare", "Legendary"]
+const RARITY_COLORS: Array = [Color(0.8, 0.8, 0.8), Color(0.4, 0.6, 1.0), Color(1.0, 0.86, 0.28), Color(1.0, 0.5, 0.12)]
+
+const BASE_NAMES: Dictionary = {
+	"weapon": ["Rusted Blade", "Worn Axe", "Gnarled Staff", "Short Bow", "Bone Scythe", "Holy Flail", "Spirit Glaive", "Abyssal Focus"],
+	"helm": ["Dented Helm", "Leather Cap", "Cracked Coif", "Horned Mask"],
+	"chest": ["Tattered Tunic", "Studded Vest", "Chain Hauberk", "Aegis Plate"],
+	"boots": ["Worn Boots", "Scuffed Greaves", "Leather Treads"],
+	"ring": ["Tarnished Ring", "Bone Band", "Iron Loop"],
+	"amulet": ["Cracked Charm", "Bone Pendant", "Dull Amulet"],
+}
+const MAGIC_PREFIX: Array = ["Sturdy", "Keen", "Hardened", "Fine", "Savage", "Blessed", "Wicked", "Sharp"]
+const RARE_A: Array = ["Grim", "Dread", "Soul", "Bone", "Plague", "Night", "Blood", "Ashen", "Void", "Cinder"]
+const RARE_B: Dictionary = {
+	"weapon": ["Cleaver", "Edge", "Reaper", "Fang", "Splitter", "Scepter"],
+	"helm": ["Visage", "Crown", "Cowl", "Mask"],
+	"chest": ["Bulwark", "Carapace", "Shroud", "Plate"],
+	"boots": ["Treads", "Stride", "Greaves", "Steps"],
+	"ring": ["Loop", "Band", "Coil", "Seal"],
+	"amulet": ["Talisman", "Heart", "Eye", "Idol"],
+}
+const LEGENDARY_NAMES: Dictionary = {
+	"weapon": ["The Mortacrux", "Ashbringer's Wrath", "Soulrender", "Stormcaller's Rod", "Kepeleke's Glaive"],
+	"helm": ["Crown of the Damned", "Tempest Roar", "Visage of Embers", "Helm of the Lich"],
+	"chest": ["Bulwark of Ages", "Razorplate", "Shroud of False Death", "Heart of the Abyss"],
+	"boots": ["Windstep Greaves", "Flickerstep", "Treads of the Dead", "Boots of Perdition"],
+	"ring": ["Ring of Starless Skies", "Band of Ruin", "Seal of the Ember King", "Ouroboros"],
+	"amulet": ["Banished Lord's Talisman", "Eye of Malice", "Tear of the Abyss", "Heart of the Void"],
+}
+
+# fmt uses {v}; dec = show one decimal
+const AFFIXES: Dictionary = {
+	"dmg": {"fmt": "+{v}% Damage", "lo": 4.0, "hi": 9.0, "dec": false},
+	"life": {"fmt": "+{v} Maximum Life", "lo": 12.0, "hi": 24.0, "dec": false},
+	"armor": {"fmt": "+{v} Armor", "lo": 7.0, "hi": 14.0, "dec": false},
+	"crit": {"fmt": "+{v}% Critical Chance", "lo": 1.5, "hi": 3.5, "dec": true},
+	"critdmg": {"fmt": "+{v}% Critical Damage", "lo": 8.0, "hi": 22.0, "dec": false},
+	"aspd": {"fmt": "+{v}% Attack Speed", "lo": 2.0, "hi": 5.5, "dec": true},
+	"mspd": {"fmt": "+{v}% Movement Speed", "lo": 2.0, "hi": 4.5, "dec": true},
+	"lifekill": {"fmt": "+{v} Life on Kill", "lo": 2.0, "hi": 5.0, "dec": false},
+	"res": {"fmt": "+{v} Maximum Resource", "lo": 6.0, "hi": 12.0, "dec": false},
+	"rregen": {"fmt": "+{v} Resource per second", "lo": 0.5, "hi": 1.3, "dec": true},
+	"thorns": {"fmt": "+{v} Thorns", "lo": 16.0, "hi": 36.0, "dec": false},
+	"minion": {"fmt": "+{v}% Minion Damage", "lo": 10.0, "hi": 22.0, "dec": false},
+}
+
+const ASPECTS: Dictionary = {
+	"explosive": {"name": "Aspect of Detonation", "text": "Your hits explode for 40% damage to nearby enemies."},
+	"lightning": {"name": "Aspect of the Storm", "text": "25% chance to chain lightning to 3 nearby enemies."},
+	"vampiric": {"name": "Aspect of the Leech", "text": "Heal for 1.5% of your maximum life with each hit."},
+	"bulwark": {"name": "Aspect of the Bulwark", "text": "You take 15% less damage."},
+	"gravitational": {"name": "Gravitational Aspect", "text": "+20% Skill Damage and 18% faster cooldowns."},
+	"mortacrux": {"name": "Aspect of the Mortacrux", "text": "Minions deal +50% damage; kills can trigger a shadow nova."},
+	"retribution": {"name": "Aspect of Retribution", "text": "+120 Thorns; taking damage unleashes a holy shockwave."},
+	"trampled": {"name": "Aspect of Trampled Earth", "text": "+18% Move Speed and +30% Critical Damage."},
+}
+
+static func generate(ilvl: int, boost: float = 0.0, force_rarity: int = -1, force_slot: String = "") -> Dictionary:
+	var rarity: int = force_rarity
+	if rarity < 0:
+		# Strict 1% Legendary chance; Normal/Common items never drop as loot — all drops are random Magic/Rare/1% Legendary
+		var r: float = randf()
+		var leg: float = 0.01
+		var rare: float = clampf(0.24 + 0.14 * boost, 0.24, 0.46)
+		if r < leg:
+			rarity = 3
+		elif r < leg + rare:
+			rarity = 2
+		else:
+			rarity = 1
+	var slot: String = force_slot
+	if slot == "":
+		slot = SLOTS[randi() % SLOTS.size()]
+	var item: Dictionary = {"slot": slot, "rarity": rarity, "ilvl": ilvl, "affixes": [], "aspect": ""}
+	var sc: float = 1.0 + (ilvl - 1) * 0.09
+	var rar_mult: float = 1.0 + rarity * 0.14
+	var roll_var: float = randf_range(0.88, 1.15)
+	if slot == "weapon":
+		var avg: float = (6.0 + ilvl * 1.7) * rar_mult * roll_var
+		item["dmin"] = roundf(avg * 0.8)
+		item["dmax"] = roundf(avg * 1.2)
+	else:
+		var base_armor: float = {"helm": 8.0, "chest": 16.0, "boots": 6.0, "ring": 0.0, "amulet": 0.0}[slot]
+		item["armor"] = roundf(base_armor * sc * rar_mult * roll_var)
+	var n_aff: int = 0
+	match rarity:
+		1: n_aff = randi_range(1, 2)
+		2: n_aff = randi_range(3, 4)
+		3: n_aff = 4
+	var ids: Array = AFFIXES.keys()
+	ids.shuffle()
+	for i in n_aff:
+		var id: String = ids[i]
+		var d: Dictionary = AFFIXES[id]
+		var v: float = randf_range(d["lo"], d["hi"]) * sc * (1.0 + rarity * 0.06)
+		if d["dec"]:
+			v = snappedf(v, 0.1)
+		else:
+			v = roundf(v)
+		(item["affixes"] as Array).append({"id": id, "val": maxf(v, 0.1 if d["dec"] else 1.0)})
+	if rarity == 3:
+		var keys: Array = ASPECTS.keys()
+		item["aspect"] = keys[randi() % keys.size()]
+	match rarity:
+		0:
+			item["name"] = (BASE_NAMES[slot] as Array)[randi() % (BASE_NAMES[slot] as Array).size()]
+		1:
+			var b: Array = BASE_NAMES[slot]
+			item["name"] = "%s %s" % [MAGIC_PREFIX[randi() % MAGIC_PREFIX.size()], b[randi() % b.size()]]
+		2:
+			var bb: Array = RARE_B[slot]
+			item["name"] = "%s %s" % [RARE_A[randi() % RARE_A.size()], bb[randi() % bb.size()]]
+		_:
+			var ln: Array = LEGENDARY_NAMES[slot]
+			item["name"] = ln[randi() % ln.size()]
+	return item
+
+static func value(item: Dictionary) -> int:
+	var r: int = item["rarity"]
+	return int((r + 1) * (r + 1) * (3 + item["ilvl"] * 2.0))
+
+static func affix_text(a: Dictionary) -> String:
+	var d: Dictionary = AFFIXES[a["id"]]
+	var v: float = a["val"]
+	var vs: String = ("%.1f" % v) if d["dec"] else ("%d" % int(roundf(v)))
+	return (d["fmt"] as String).replace("{v}", vs)
+
+static func totals(equipment: Dictionary) -> Dictionary:
+	var t: Dictionary = {
+		"dmg": 0.0, "life": 0.0, "armor": 0.0, "crit": 0.0, "critdmg": 0.0, "aspd": 0.0, "mspd": 0.0,
+		"lifekill": 0.0, "res": 0.0, "rregen": 0.0, "thorns": 0.0, "minion": 0.0,
+		"wmin": 0.0, "wmax": 0.0, "aspects": [],
+	}
+	for slot in equipment.keys():
+		var it = equipment[slot]
+		if it == null:
+			continue
+		if it.has("dmin"):
+			t["wmin"] = it["dmin"]
+			t["wmax"] = it["dmax"]
+		if it.has("armor"):
+			t["armor"] += it["armor"]
+		for a in it["affixes"]:
+			if t.has(a["id"]):
+				t[a["id"]] += a["val"]
+		if it["aspect"] != "":
+			(t["aspects"] as Array).append(it["aspect"])
+	return t
+
+## Returns an Array of [text, Color, font_size]
+static func tooltip_lines(item: Dictionary, header: String = "") -> Array:
+	var lines: Array = []
+	var rc: Color = RARITY_COLORS[item["rarity"]]
+	if header != "":
+		lines.append([header, Color(0.6, 0.6, 0.6), 13])
+	lines.append([item["name"], rc, 19])
+	lines.append(["%s %s" % [RARITY_NAMES[item["rarity"]], SLOT_LABEL[item["slot"]]], Color(0.65, 0.65, 0.65), 14])
+	lines.append(["Item Level %d" % item["ilvl"], Color(0.65, 0.65, 0.65), 14])
+	lines.append(["", Color.WHITE, 6])
+	if item.has("dmin"):
+		lines.append(["%d - %d Damage" % [item["dmin"], item["dmax"]], Color(1, 1, 1), 17])
+	elif item["armor"] > 0:
+		lines.append(["%d Armor" % item["armor"], Color(1, 1, 1), 17])
+	for a in item["affixes"]:
+		lines.append([affix_text(a), Color(0.55, 0.75, 1.0), 15])
+	if item["aspect"] != "":
+		var asp: Dictionary = ASPECTS[item["aspect"]]
+		lines.append(["", Color.WHITE, 6])
+		lines.append([asp["name"], Color(1.0, 0.55, 0.15), 15])
+		lines.append([asp["text"], Color(1.0, 0.75, 0.45), 13])
+	lines.append(["", Color.WHITE, 6])
+	lines.append(["Salvage value: %d gold" % value(item), Color(0.9, 0.8, 0.3), 13])
+	return lines

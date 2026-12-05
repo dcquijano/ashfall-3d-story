@@ -130,6 +130,10 @@ func title_exit_rect() -> Rect2:
 	return Rect2(size.x - 104.0, 14.0, 88.0, 44.0)
 
 
+func title_rankings_rect() -> Rect2:
+	return Rect2(size.x - 246.0, 64.0, 230.0, 28.0)
+
+
 func title_continue_rect() -> Rect2:
 	return Rect2(16.0, 14.0, 232.0, 44.0)
 
@@ -146,6 +150,8 @@ func title_credits_rect() -> Rect2:
 
 func _quest_tracker_visible() -> bool:
 	if game == null or game.cur_act.is_empty():
+		return false
+	if game.duel_arena_mode:
 		return false
 	if game.world_boss_mode:
 		return not game.boss_slain
@@ -197,6 +203,38 @@ func hud_coop_rect() -> Rect2:
 
 func hud_wb_rect() -> Rect2:
 	return Rect2(size.x - 256.0, _right_dock_y0() + 214.0, 242.0, 26.0)
+
+
+func hud_rankings_rect() -> Rect2:
+	return Rect2(size.x - 256.0, _right_dock_y0() + 244.0, 242.0, 26.0)
+
+
+func party_duel_rect(row_i: int) -> Rect2:
+	var ry: float = 164.0 + row_i * 42.0
+	return Rect2(14.0 + 248.0 - 96.0, ry + 3.0, 44.0, 16.0)
+
+
+func party_trade_rect(row_i: int) -> Rect2:
+	var ry: float = 164.0 + row_i * 42.0
+	return Rect2(14.0 + 248.0 - 48.0, ry + 3.0, 44.0, 16.0)
+
+
+func invite_panel_rect() -> Rect2:
+	return Rect2(size.x * 0.5 - 230.0, 84.0, 460.0, 74.0)
+
+
+func invite_accept_rect() -> Rect2:
+	var pr: Rect2 = invite_panel_rect()
+	return Rect2(pr.end.x - 178.0, pr.end.y - 34.0, 82.0, 26.0)
+
+
+func invite_decline_rect() -> Rect2:
+	var pr: Rect2 = invite_panel_rect()
+	return Rect2(pr.end.x - 90.0, pr.end.y - 34.0, 80.0, 26.0)
+
+
+func duel_forfeit_rect() -> Rect2:
+	return Rect2(size.x * 0.5 - 48.0, 66.0, 96.0, 20.0)
 
 
 func hud_btn_rect(i: int) -> Rect2:
@@ -534,6 +572,10 @@ func _draw_title() -> void:
 	var ehov: bool = er.has_point(mp)
 	_bevel_panel(er, Color(0.24, 0.06, 0.06, 0.96) if ehov else Color(0.11, 0.035, 0.04, 0.94), Color(0.95, 0.35, 0.28) if ehov else Color(0.65, 0.24, 0.2), Color(1.0, 0.55, 0.45))
 	_text(er.position + Vector2(0, 27), "Exit", 13, Color(1.0, 0.82, 0.78) if ehov else Color(0.92, 0.65, 0.6), HORIZONTAL_ALIGNMENT_CENTER, er.size.x, true)
+	var rkr: Rect2 = title_rankings_rect()
+	var rkh: bool = rkr.has_point(mp)
+	_bevel_panel(rkr, Color(0.22, 0.16, 0.08, 0.96) if rkh else Color(0.08, 0.068, 0.09, 0.94), GOLD_HI if rkh else GOLD_DIM, GOLD_HI)
+	_text(rkr.position + Vector2(0, 19), "[L] Auto-Rankings (GitHub Live)", 11, Color(1.0, 0.92, 0.58) if rkh else GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, rkr.size.x, true)
 	# Top-left Continue Saved Hero + Multi-Character Roster (Up to 10 Saved Characters!)
 	if Settings.has_save():
 		var sv: Dictionary = Settings.peek_save()
@@ -905,7 +947,8 @@ func _draw_game() -> void:
 	draw_circle(lv_c, 12.0, Color(0.06, 0.04, 0.05, 0.98))
 	draw_arc(lv_c, 12.0, 0, TAU, 18, GOLD_HI, 1.8)
 	_text(lv_c + Vector2(-12, 4), "%d" % p.level, 12, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, 24.0, true)
-	_text(tl_r.position + Vector2(84, 27), "%s  ·  Floor %d" % [p.hero_name, game.floor_n], 15, Color(0.98, 0.89, 0.66), HORIZONTAL_ALIGNMENT_LEFT, 178.0, false, true)
+	var loc_hdr: String = ("%s  ·  Duel Arena" % p.hero_name) if game.duel_arena_mode else ("%s  ·  Floor %d" % [p.hero_name, game.floor_n])
+	_text(tl_r.position + Vector2(84, 27), loc_hdr, 15, Color(0.98, 0.89, 0.66), HORIZONTAL_ALIGNMENT_LEFT, 178.0, false, true)
 	var hdiff: Dictionary = Data.get_difficulty(game.story_difficulty)
 	var hdc: Color = hdiff["color"]
 	var dpill := Rect2(tl_r.end.x - 80.0, tl_r.position.y + 11.0, 70.0, 18.0)
@@ -943,7 +986,7 @@ func _draw_game() -> void:
 	var tpr: Rect2 = hud_tp_rect()
 	var tph: bool = tpr.has_point(mp) and not get_tree().paused
 	var has_ret: bool = game.dungeon_portal != null and is_instance_valid(game.dungeon_portal)
-	var tp_lbl: String = "[H] Return to Dungeon" if (has_ret and Vector2(p.position.x - game.town_waypoint_pos().x, p.position.z - game.town_waypoint_pos().z).length() < 12.5) else "[H] Town Portal · Waypoint"
+	var tp_lbl: String = "[H] Exit Duel Arena → Town" if game.duel_arena_mode else ("[H] Return to Dungeon" if (has_ret and Vector2(p.position.x - game.town_waypoint_pos().x, p.position.z - game.town_waypoint_pos().z).length() < 12.5) else "[H] Town Portal · Waypoint")
 	draw_rect(tpr, Color(0.1, 0.2, 0.28, 0.94) if tph else Color(0.045, 0.07, 0.1, 0.88))
 	draw_rect(Rect2(tpr.position, Vector2(4.0, tpr.size.y)), Color(0.35, 0.9, 1.0))
 	draw_rect(tpr, Color(0.42, 0.94, 1.0) if tph else Color(0.28, 0.64, 0.78, 0.8), false, 1.5)
@@ -1023,6 +1066,16 @@ func _draw_game() -> void:
 	draw_rect(wbr_h, wb_col if (wbh_h or game.world_boss_mode) else Color(wb_col.r, wb_col.g, wb_col.b, 0.72), false, 1.4)
 	_text(wbr_h.position + Vector2(0, 17), wb_lbl, 10, Color(1.0, 0.86, 0.54) if (wbh_h or game.world_boss_mode) else Color(1.0, 0.64, 0.42), HORIZONTAL_ALIGNMENT_CENTER, wbr_h.size.x, true)
 
+	# Clickable [L] Live Auto-Rankings & Deathmatch Leaderboard Button!
+	var rkh_r: Rect2 = hud_rankings_rect()
+	var rkh_h: bool = rkh_r.has_point(mp) and not get_tree().paused
+	var my_rk_n: int = game.rankings.get_hero_rank(p.hero_id, false) if (game.rankings != null and p.hero_id != "") else -1
+	var rk_lbl: String = ("[L] Rankings (#%d · %d ELO)" % [my_rk_n, p.elo_rating]) if my_rk_n > 0 else ("[L] Live Rankings (%d ELO)" % p.elo_rating)
+	draw_rect(rkh_r, Color(0.20, 0.16, 0.08, 0.95) if rkh_h else Color(0.075, 0.062, 0.088, 0.90))
+	draw_rect(Rect2(rkh_r.position, Vector2(4.0, rkh_r.size.y)), GOLD_HI)
+	draw_rect(rkh_r, GOLD_HI if rkh_h else GOLD_DIM, false, 1.4)
+	_text(rkh_r.position + Vector2(0, 17), rk_lbl, 10, Color(1.0, 0.94, 0.62) if rkh_h else GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, rkh_r.size.x, true)
+
 	# Active Co-Op Party Frames on Top-Left (below Quick Buttons) when in Multiplayer!
 	if in_mp:
 		var p_cnt: int = game.net.remote_heroes.size()
@@ -1034,33 +1087,45 @@ func _draw_game() -> void:
 		var pt_s: String = ("CO-OP HOST · %s:%d" % [game.net.local_lan_ip(), game.net.port]) if game.net.is_host() else ("CO-OP PARTY · %d/4 HEROES" % game.net.party_count())
 		_text(phdr.position + Vector2(10, 15), pt_s, 10, Color(0.55, 1.0, 0.78), HORIZONTAL_ALIGNMENT_LEFT, 232.0, true)
 		var ri_p: int = 0
-		for rh in game.net.remote_heroes.values():
+		for pid_k in game.net.remote_heroes.keys():
+			var rh = game.net.remote_heroes[pid_k]
 			if not is_instance_valid(rh):
 				continue
+			var is_rival: bool = game.net.is_dueling_peer(int(pid_k))
 			var rcard := Rect2(14.0, py0 + 26.0 + ri_p * 42.0, 248.0, 38.0)
-			draw_rect(rcard, Color(0.045, 0.055, 0.068, 0.90))
-			draw_rect(Rect2(rcard.position, Vector2(3.5, rcard.size.y)), Color(0.36, 1.0, 0.64))
-			draw_rect(rcard, Color(0.36, 1.0, 0.64, 0.55), false, 1.0)
+			draw_rect(rcard, Color(0.14, 0.04, 0.04, 0.92) if is_rival else Color(0.045, 0.055, 0.068, 0.90))
+			draw_rect(Rect2(rcard.position, Vector2(3.5, rcard.size.y)), Color(1.0, 0.28, 0.24) if is_rival else Color(0.36, 1.0, 0.64))
+			draw_rect(rcard, Color(1.0, 0.34, 0.28, 0.85) if is_rival else Color(0.36, 1.0, 0.64, 0.55), false, 1.0)
 			var rp_tex: Texture2D = Art.portraits.get(rh.cls_id, null)
 			if rp_tex != null:
 				draw_texture_rect(rp_tex, Rect2(rcard.position + Vector2(7, 4), Vector2(30, 30)), false)
-			var rcname: String = Data.CLASSES.get(rh.cls_id, {}).get("name", "Hero")
-			_text(rcard.position + Vector2(44, 15), "%s  ·  Lv %d %s" % [rh.hero_name, rh.level, rcname], 10, Color(0.95, 0.96, 0.92), HORIZONTAL_ALIGNMENT_LEFT, 198.0, true)
-			var rhp := Rect2(rcard.position + Vector2(44, 22), Vector2(194.0, 8.0))
+			_text(rcard.position + Vector2(44, 15), "%s L%d" % [rh.hero_name.substr(0, 11), rh.level], 10, Color(1.0, 0.74, 0.70) if is_rival else Color(0.95, 0.96, 0.92), HORIZONTAL_ALIGNMENT_LEFT, 108.0, true)
+			# Quick [Duel] & [Trade] buttons right on the Party Frame!
+			var pdr: Rect2 = party_duel_rect(ri_p)
+			var pdh: bool = pdr.has_point(mp) and not get_tree().paused
+			draw_rect(pdr, Color(0.38, 0.08, 0.08, 0.96) if pdh else Color(0.20, 0.06, 0.06, 0.92))
+			draw_rect(pdr, Color(1.0, 0.36, 0.32), false, 1.0)
+			_text(pdr.position + Vector2(0, 12), "Duel", 9, Color(1.0, 0.84, 0.80), HORIZONTAL_ALIGNMENT_CENTER, pdr.size.x, true)
+			var ptr: Rect2 = party_trade_rect(ri_p)
+			var pth: bool = ptr.has_point(mp) and not get_tree().paused
+			draw_rect(ptr, Color(0.28, 0.22, 0.08, 0.96) if pth else Color(0.14, 0.11, 0.06, 0.92))
+			draw_rect(ptr, GOLD_HI, false, 1.0)
+			_text(ptr.position + Vector2(0, 12), "Trade", 9, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, ptr.size.x, true)
+			var rhp := Rect2(rcard.position + Vector2(44, 24), Vector2(194.0, 8.0))
 			draw_rect(rhp, Color(0.08, 0.02, 0.02, 0.95))
-			draw_rect(Rect2(rhp.position, Vector2(rhp.size.x * clampf(rh.hp / maxf(rh.max_hp, 1.0), 0.0, 1.0), rhp.size.y)), Color(0.28, 0.92, 0.52))
-			draw_rect(rhp, Color(0.36, 1.0, 0.64, 0.6), false, 1.0)
+			draw_rect(Rect2(rhp.position, Vector2(rhp.size.x * clampf(rh.hp / maxf(rh.max_hp, 1.0), 0.0, 1.0), rhp.size.y)), Color(0.92, 0.24, 0.20) if is_rival else Color(0.28, 0.92, 0.52))
+			draw_rect(rhp, Color(1.0, 0.36, 0.30, 0.7) if is_rival else Color(0.36, 1.0, 0.64, 0.6), false, 1.0)
 			ri_p += 1
 		if p_cnt == 0 and game.net.is_host():
 			var wcard := Rect2(14.0, py0 + 26.0, 248.0, 24.0)
 			draw_rect(wcard, Color(0.045, 0.045, 0.06, 0.85))
 			_text(wcard.position + Vector2(10, 16), "Waiting for friends to join ([N] Copy IP)...", 10, Color(0.80, 0.84, 0.86))
 
-	# Kill Streak / Massacre Counter Plaque (right side below World Boss button)
+	# Kill Streak / Massacre Counter Plaque (right side below Rankings button)
 	if game.kill_streak >= 3 and game.kill_streak_t > 0.0:
 		var kw: float = 212.0
 		var kh: float = 48.0
-		var kr_m := Rect2(size.x - kw - 14.0, hud_wb_rect().end.y + 8.0, kw, kh)
+		var kr_m := Rect2(size.x - kw - 14.0, hud_rankings_rect().end.y + 8.0, kw, kh)
 		var ka: float = clampf(game.kill_streak_t / 4.6, 0.0, 1.0)
 		_bevel_panel(kr_m, Color(0.14, 0.03, 0.025, 0.9), Color(1.0, 0.45, 0.15, 0.9), Color(1.0, 0.82, 0.35))
 		var tier_lbl: String = "CARNAGE!" if game.kill_streak >= 20 else ("SLAUGHTER!" if game.kill_streak >= 10 else "MASSACRE!")
@@ -1082,15 +1147,18 @@ func _draw_game() -> void:
 		_text(pr_f.position + Vector2(8, 15), perf_s, 11, fcol, HORIZONTAL_ALIGNMENT_RIGHT, pw - 16.0, true)
 
 	_draw_target_bar(cx)
+	_draw_duel_hud(cx, mp)
+	_draw_mp_invite_popup(mp)
 	_draw_compass_minimap()
 	_draw_quest_tracker()
 
-	# Gothic Toast Cards (loot, save confirmations, combat events) — drawn beneath story dialogue!
+	# Gothic Toast Cards (loot, save confirmations, combat events) — lifted cleanly above live Multiplayer Chat!
+	var chat_lift: float = 198.0 if (game.chat_hud != null and game.chat_hud.visible) else 166.0
 	for i in logs.size():
 		var l: Dictionary = logs[logs.size() - 1 - i]
 		var c: Color = l["c"]
 		var a: float = clampf(minf(l["age"] * 6.0, 5.0 - l["age"]), 0.0, 1.0)
-		var ly: float = size.y - 166.0 - i * 30.0
+		var ly: float = size.y - chat_lift - i * 30.0
 		var msg_s: String = l["s"]
 		var tw_l: float = clampf(float(msg_s.length()) * 7.6 + 26.0, 150.0, 430.0)
 		var tr_l := Rect2(16.0, ly - 18.0, tw_l, 25.0)
@@ -1159,7 +1227,73 @@ func _draw_game() -> void:
 		_text(Vector2(pr_p.position.x, pr_p.end.y - 14), "Click any option or press its hotkey  ·  [M] Full Map  ·  [F9] Mute Audio  ·  [F11] Fullscreen", 11, Color(0.65, 0.64, 0.66), HORIZONTAL_ALIGNMENT_CENTER, pr_p.size.x)
 
 
+func _draw_duel_hud(cx: float, mp: Vector2) -> void:
+	if game == null or game.net == null or not game.net.is_duel_active() or game.player == null:
+		return
+	var net = game.net
+	var p = game.player
+	var rh = net.get_duel_opponent_hero()
+	var sw: float = 520.0
+	var sr := Rect2(cx - sw * 0.5, 10.0, sw, 54.0)
+	_bevel_panel(sr, Color(0.09, 0.03, 0.04, 0.94), Color(1.0, 0.30, 0.26), GOLD_HI)
+	# Center score & state badge
+	var mid_txt: String = "%d  -  %d" % [net.duel_my_score, net.duel_opp_score]
+	_text(Vector2(cx - 56.0, 32.0), mid_txt, 20, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, 112.0, true)
+	var sub_st: String = ("START IN %d..." % ceili(net.duel_timer)) if net.duel_state == "countdown" else (("RD %d · %ds" % [net.duel_round, ceili(net.duel_timer)]) if net.duel_state == "fighting" else "NEXT ROUND...")
+	_text(Vector2(cx - 64.0, 50.0), sub_st, 10, Color(1.0, 0.78, 0.42), HORIZONTAL_ALIGNMENT_CENTER, 128.0, true)
+	# Left (Local Player)
+	_text(Vector2(sr.position.x + 12.0, 28.0), "%s (YOU)" % p.hero_name.substr(0, 12), 11, Color(0.55, 1.0, 0.74), HORIZONTAL_ALIGNMENT_LEFT, 178.0, true)
+	var lbar := Rect2(sr.position.x + 12.0, 36.0, 178.0, 12.0)
+	draw_rect(lbar, Color(0.10, 0.02, 0.02, 0.96))
+	draw_rect(Rect2(lbar.position, Vector2(lbar.size.x * clampf(p.hp / maxf(p.max_hp, 1.0), 0.0, 1.0), lbar.size.y)), Color(0.30, 0.94, 0.54))
+	draw_rect(lbar, GOLD_DIM, false, 1.2)
+	# Right (Opponent)
+	var opp_hp: float = rh.hp if rh != null else 0.0
+	var opp_max: float = rh.max_hp if rh != null else 100.0
+	_text(Vector2(sr.end.x - 190.0, 28.0), net.duel_opponent_name.substr(0, 14), 11, Color(1.0, 0.52, 0.46), HORIZONTAL_ALIGNMENT_RIGHT, 178.0, true)
+	var rbar := Rect2(sr.end.x - 190.0, 36.0, 178.0, 12.0)
+	draw_rect(rbar, Color(0.10, 0.02, 0.02, 0.96))
+	var rfrac: float = clampf(opp_hp / maxf(opp_max, 1.0), 0.0, 1.0)
+	draw_rect(Rect2(rbar.end.x - rbar.size.x * rfrac, rbar.position.y, rbar.size.x * rfrac, rbar.size.y), Color(0.94, 0.22, 0.18))
+	draw_rect(rbar, Color(1.0, 0.36, 0.32), false, 1.2)
+	# Forfeit mini-button
+	var fr: Rect2 = duel_forfeit_rect()
+	var fh: bool = fr.has_point(mp)
+	draw_rect(fr, Color(0.32, 0.06, 0.06, 0.96) if fh else Color(0.14, 0.04, 0.05, 0.90))
+	draw_rect(fr, Color(1.0, 0.38, 0.32), false, 1.1)
+	_text(fr.position + Vector2(0, 14), "Forfeit Duel", 10, Color(1.0, 0.82, 0.78), HORIZONTAL_ALIGNMENT_CENTER, fr.size.x, true)
+
+
+func _draw_mp_invite_popup(mp: Vector2) -> void:
+	if game == null or game.net == null or get_tree().paused or game.modal_open():
+		return
+	var is_duel: bool = not game.net.pending_duel_invite.is_empty()
+	var is_trade: bool = (not is_duel) and (not game.net.pending_trade_invite.is_empty())
+	if not is_duel and not is_trade:
+		return
+	var inv_d: Dictionary = game.net.pending_duel_invite if is_duel else game.net.pending_trade_invite
+	var pr: Rect2 = invite_panel_rect()
+	var accent: Color = Color(1.0, 0.34, 0.28) if is_duel else GOLD_HI
+	_bevel_panel(pr, Color(0.06, 0.045, 0.075, 0.96), accent, GOLD_HI)
+	var title_s: String = ("DEATHMATCH DUEL CHALLENGE (Best of %d)" % int(inv_d.get("best_of", 3))) if is_duel else "INCOMING SAFE ITEM TRADE REQUEST"
+	var body_s: String = "%s (Lv %d)  ·  %ds remaining" % [String(inv_d.get("from_name", "Player")), int(inv_d.get("from_lv", 1)), ceili(float(inv_d.get("ttl", 10.0)))]
+	_text(pr.position + Vector2(14, 24), title_s, 13, accent, HORIZONTAL_ALIGNMENT_LEFT, pr.size.x - 28.0, true)
+	_text(pr.position + Vector2(14, 48), body_s, 12, Color(0.94, 0.92, 0.88), HORIZONTAL_ALIGNMENT_LEFT, pr.size.x - 200.0, true)
+	var ar: Rect2 = invite_accept_rect()
+	var ah: bool = ar.has_point(mp)
+	draw_rect(ar, Color(0.12, 0.34, 0.18, 0.98) if ah else Color(0.08, 0.22, 0.13, 0.95))
+	draw_rect(ar, Color(0.40, 1.0, 0.62), false, 1.4)
+	_text(ar.position + Vector2(0, 17), "Accept", 11, Color(0.75, 1.0, 0.84), HORIZONTAL_ALIGNMENT_CENTER, ar.size.x, true)
+	var dr: Rect2 = invite_decline_rect()
+	var dh: bool = dr.has_point(mp)
+	draw_rect(dr, Color(0.32, 0.08, 0.08, 0.98) if dh else Color(0.16, 0.05, 0.06, 0.95))
+	draw_rect(dr, Color(1.0, 0.40, 0.34), false, 1.4)
+	_text(dr.position + Vector2(0, 17), "Decline", 11, Color(1.0, 0.82, 0.78), HORIZONTAL_ALIGNMENT_CENTER, dr.size.x, true)
+
+
 func _draw_target_bar(cx: float) -> void:
+	if game != null and game.net != null and game.net.is_duel_active():
+		return
 	var boss = game.boss
 	var shown = null
 	var is_boss_bar: bool = false

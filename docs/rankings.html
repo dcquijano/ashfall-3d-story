@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ashfall 3D — Live Auto-Rankings & Deathmatch Leaderboard</title>
+  <style>
+    :root {
+      --bg: #0b090f;
+      --panel: #14111b;
+      --panel-alt: #1b1725;
+      --gold: #e6c26b;
+      --gold-dim: #7b6238;
+      --crimson: #ff564e;
+      --emerald: #5dfca2;
+      --cyan: #6be9ff;
+      --text: #f0ece2;
+      --muted: #9e9aa6;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top, #1f1424 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; padding: 28px 18px 56px; }
+    header {
+      background: linear-gradient(180deg, rgba(34,26,44,.95), rgba(16,13,22,.96));
+      border: 1.5px solid var(--gold-dim);
+      border-top: 3px solid var(--gold);
+      border-radius: 8px;
+      padding: 22px 24px;
+      box-shadow: 0 12px 36px rgba(0,0,0,.55);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    h1 { margin: 0; font-size: 1.7rem; letter-spacing: .04em; color: var(--gold); }
+    .sub { margin: 6px 0 0; color: var(--muted); font-size: .92rem; }
+    .live-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: rgba(93,252,162,.1); border: 1px solid rgba(93,252,162,.45);
+      color: var(--emerald); padding: 7px 14px; border-radius: 999px; font-size: .85rem; font-weight: 600;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 10px var(--emerald); }
+    .toolbar {
+      margin: 20px 0 14px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+    }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    button.tab {
+      background: var(--panel); color: var(--muted); border: 1px solid var(--gold-dim);
+      padding: 10px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: .88rem;
+    }
+    button.tab.active { background: rgba(230,194,107,.16); color: var(--gold); border-color: var(--gold); }
+    button.tab.pvp.active { background: rgba(255,86,78,.16); color: var(--crimson); border-color: var(--crimson); }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    input.search {
+      background: var(--panel); color: var(--text); border: 1px solid var(--gold-dim);
+      border-radius: 6px; padding: 9px 12px; min-width: 220px; font-size: .9rem;
+    }
+    button.refresh {
+      background: rgba(107,233,255,.12); color: var(--cyan); border: 1px solid rgba(107,233,255,.5);
+      padding: 9px 14px; border-radius: 6px; font-weight: 600; cursor: pointer;
+    }
+    .card {
+      background: var(--panel); border: 1px solid var(--gold-dim); border-radius: 8px;
+      overflow-x: auto; box-shadow: 0 10px 30px rgba(0,0,0,.45);
+    }
+    table { width: 100%; border-collapse: collapse; min-width: 720px; }
+    th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid rgba(123,98,56,.24); font-size: .9rem; }
+    th { background: rgba(255,255,255,.03); color: var(--gold); font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; }
+    tr:nth-child(even) td { background: rgba(255,255,255,.015); }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .rank-1 { color: #ffd95e; font-weight: 800; }
+    .rank-2 { color: #d6e0f0; font-weight: 800; }
+    .rank-3 { color: #e29958; font-weight: 800; }
+    .tier {
+      display: inline-block; padding: 3px 9px; border-radius: 4px; font-size: .74rem;
+      font-weight: 700; letter-spacing: .04em; border: 1px solid var(--gold-dim); background: rgba(255,255,255,.05);
+    }
+    .empty { padding: 40px 20px; text-align: center; color: var(--muted); }
+    footer { margin-top: 16px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; color: var(--muted); font-size: .82rem; }
+    a { color: var(--cyan); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>ASHFALL 3D — LIVE AUTO-RANKINGS</h1>
+        <p class="sub">Real-time Overall Hero Power &amp; Deathmatch PvP Duel Leaderboard · DCQuijano Studios</p>
+      </div>
+      <div class="live-pill">
+        <span class="dot"></span>
+        <span id="liveStatus">Connecting to GitHub...</span>
+      </div>
+    </header>
+
+    <div class="toolbar">
+      <div class="tabs">
+        <button id="tabOverall" class="tab active" type="button">Overall Power Rankings</button>
+        <button id="tabPvp" class="tab pvp" type="button">Deathmatch PvP (Elo)</button>
+      </div>
+      <div class="controls">
+        <input id="searchBox" class="search" type="search" placeholder="Filter hero or class..." aria-label="Filter hero or class" />
+        <button id="refreshBtn" class="refresh" type="button">Refresh Now</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <table>
+        <thead id="thead"></thead>
+        <tbody id="tbody"><tr><td class="empty" colspan="8">Loading live rankings from GitHub...</td></tr></tbody>
+      </table>
+    </div>
+
+    <footer>
+      <span id="metaInfo">Auto-refreshes every 15 seconds</span>
+      <span>Source: <a href="https://github.com/dcquijano/ashfall-3d-story" target="_blank" rel="noopener noreferrer">github.com/dcquijano/ashfall-3d-story</a></span>
+    </footer>
+  </div>
+
+  <script>
+    const RAW_URL = "https://raw.githubusercontent.com/dcquijano/ashfall-3d-story/main/rankings/leaderboard.json";
+    let mode = "overall";
+    let entries = [];
+    let updatedUtc = "";
+    let countdown = 15;
+
+    const thead = document.getElementById("thead");
+    const tbody = document.getElementById("tbody");
+    const liveStatus = document.getElementById("liveStatus");
+    const metaInfo = document.getElementById("metaInfo");
+    const searchBox = document.getElementById("searchBox");
+
+    function td(text, cls) {
+      const el = document.createElement("td");
+      if (cls) el.className = cls;
+      el.textContent = String(text);
+      return el;
+    }
+
+    function th(text, cls) {
+      const el = document.createElement("th");
+      if (cls) el.className = cls;
+      el.textContent = text;
+      return el;
+    }
+
+    function render() {
+      thead.textContent = "";
+      tbody.textContent = "";
+      const hr = document.createElement("tr");
+      const cols = mode === "overall"
+        ? [["Rank",""], ["Hero",""], ["Class",""], ["Tier",""], ["Lv / Floor","num"], ["Acts / WB","num"], ["PvP W-L","num"], ["Power Score","num"]]
+        : [["Rank",""], ["Duelist",""], ["Class",""], ["Tier",""], ["Wins - Losses","num"], ["Win Rate","num"], ["Best Streak","num"], ["Elo Rating","num"]];
+      cols.forEach(([label, cls]) => hr.appendChild(th(label, cls)));
+      thead.appendChild(hr);
+
+      const q = searchBox.value.trim().toLowerCase();
+      const sorted = [...entries].sort((a, b) => {
+        if (mode === "pvp") {
+          return (b.elo - a.elo) || (b.duel_wins - a.duel_wins) || (b.score - a.score);
+        }
+        return (b.score - a.score) || (b.elo - a.elo) || (b.level - a.level);
+      }).filter(e => !q || String(e.hero_name || "").toLowerCase().includes(q) || String(e.cls_id || "").toLowerCase().includes(q));
+
+      if (!sorted.length) {
+        const tr = document.createElement("tr");
+        const c = document.createElement("td");
+        c.colSpan = 8;
+        c.className = "empty";
+        c.textContent = entries.length ? "No matching heroes found." : "No heroes synced yet — play Ashfall 3D to post the first rank!";
+        tr.appendChild(c);
+        tbody.appendChild(tr);
+        return;
+      }
+
+      sorted.forEach((e, idx) => {
+        const tr = document.createElement("tr");
+        const rank = idx + 1;
+        tr.appendChild(td("#" + rank, rank <= 3 ? ("rank-" + rank) : ""));
+        tr.appendChild(td(e.hero_name || "Hero"));
+        tr.appendChild(td(String(e.cls_id || "sorcerer").replace(/_/g, " ").toUpperCase()));
+        const tierCell = document.createElement("td");
+        const badge = document.createElement("span");
+        badge.className = "tier";
+        badge.textContent = e.tier || "Iron";
+        tierCell.appendChild(badge);
+        tr.appendChild(tierCell);
+
+        const dw = Number(e.duel_wins || 0);
+        const dl = Number(e.duel_losses || 0);
+        if (mode === "overall") {
+          tr.appendChild(td("Lv " + (e.level || 1) + " · Fl " + (e.highest_floor || 1), "num"));
+          tr.appendChild(td((e.acts_cleared || 0) + "/14 · " + (e.world_boss_kills || 0), "num"));
+          tr.appendChild(td(dw + "W - " + dl + "L", "num"));
+          tr.appendChild(td(Number(e.score || 0).toLocaleString(), "num"));
+        } else {
+          const tot = dw + dl;
+          const wr = tot > 0 ? Math.round((dw / tot) * 100) + "%" : "--";
+          tr.appendChild(td(dw + "W - " + dl + "L", "num"));
+          tr.appendChild(td(wr, "num"));
+          tr.appendChild(td(Number(e.duel_best_streak || 0), "num"));
+          tr.appendChild(td(Number(e.elo || 1000) + " ELO", "num"));
+        }
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function fetchRankings() {
+      try {
+        const res = await fetch(RAW_URL + "?t=" + Date.now(), { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        entries = Array.isArray(data.entries) ? data.entries : [];
+        updatedUtc = data.updated_at_utc || "";
+        liveStatus.textContent = "Live · " + entries.length + " Ranked Heroes";
+        render();
+      } catch (err) {
+        liveStatus.textContent = "Retrying GitHub (" + err.message + ")";
+      }
+      countdown = 15;
+    }
+
+    document.getElementById("tabOverall").addEventListener("click", () => {
+      mode = "overall";
+      document.getElementById("tabOverall").classList.add("active");
+      document.getElementById("tabPvp").classList.remove("active");
+      render();
+    });
+    document.getElementById("tabPvp").addEventListener("click", () => {
+      mode = "pvp";
+      document.getElementById("tabPvp").classList.add("active");
+      document.getElementById("tabOverall").classList.remove("active");
+      render();
+    });
+    searchBox.addEventListener("input", render);
+    document.getElementById("refreshBtn").addEventListener("click", fetchRankings);
+
+    setInterval(() => {
+      countdown -= 1;
+      if (countdown <= 0) fetchRankings();
+      metaInfo.textContent = (updatedUtc ? ("Last GitHub Update: " + updatedUtc + " · ") : "") + "Next live refresh in " + Math.max(0, countdown) + "s";
+    }, 1000);
+
+    fetchRankings();
+  </script>
+</body>
+</html>

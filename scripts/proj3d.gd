@@ -139,6 +139,20 @@ func _process(delta: float) -> void:
 			_impact(null)
 			return
 		if friendly:
+			var duel_opp = game.duel_opponent_if_hit(position, hit_r)
+			if duel_opp != null and not hit_list.has(duel_opp):
+				hit_list.append(duel_opp)
+				game.hit_duel_opponent(duel_opp, dmg, crit, position - dir, kb_force)
+				if explode > 0.0:
+					_explode(null)
+					queue_free()
+					return
+				game.vfx.burst(position, color, 6, 4.8, 0.7, 0.3)
+				if pierce > 0:
+					pierce -= 1
+				else:
+					queue_free()
+					return
 			for e in game.enemies.duplicate():
 				if not is_instance_valid(e) or e.dead or hit_list.has(e):
 					continue
@@ -194,6 +208,15 @@ func _process_orbit(delta: float) -> void:
 		if orbit_cds[k] <= 0.0:
 			orbit_cds.erase(k)
 	var zap_r: float = hit_r + (1.6 if kind == "ball_lightning" else 1.2)
+	var duel_z = game.duel_opponent_if_hit(position, zap_r)
+	if duel_z != null:
+		var did: int = duel_z.get_instance_id()
+		if not orbit_cds.has(did):
+			orbit_cds[did] = 0.36 if kind == "ball_lightning" else 0.45
+			var rz_d: Array = p.roll(dmg)
+			game.hit_duel_opponent(duel_z, rz_d[0], rz_d[1], position, 2.0)
+			if kind == "ball_lightning":
+				game.vfx.bolt(position, duel_z.position + Vector3(0, 1.0, 0), color, 0.14)
 	for e in game.enemies.duplicate():
 		if not is_instance_valid(e) or e.dead:
 			continue
@@ -269,3 +292,4 @@ func _explode(primary) -> void:
 		game.hit_enemy(e, dmg * mult, crit, position, 7.5)
 		if not e.is_prop and burn_dps > 0.0:
 			e.apply_dot("burn", burn_dps, 3.5)
+	game.hit_duel_opponent_if_in_radius(position, explode, dmg * 0.85, crit, 7.5)

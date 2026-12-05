@@ -8,7 +8,13 @@ const S: float = 1.0 / 24.0
 
 var game
 var cls_id: String = "sorcerer"
+var hero_id: String = ""
 var hero_name: String = "Hero"
+var duel_wins: int = 0
+var duel_losses: int = 0
+var duel_streak: int = 0
+var duel_best_streak: int = 0
+var elo_rating: int = 1000
 var appearance: Dictionary = {}
 var cls: Dictionary = {}
 var build_idx: int = 0
@@ -97,6 +103,12 @@ func setup(g, id: String, b_idx: int = 0, app_override: Dictionary = {}, stats_o
 	cls = Data.CLASSES[id]
 	appearance = HeroCustom.sanitize(app_override, id)
 	hero_name = appearance["hero_name"]
+	hero_id = Settings.generate_hero_id(id, hero_name)
+	duel_wins = 0
+	duel_losses = 0
+	duel_streak = 0
+	duel_best_streak = 0
+	elo_rating = 1000
 	custom_stats = HeroCustom.sanitize_stats(stats_override)
 	stat_points = maxi(0, HeroCustom.STARTING_STAT_POINTS - HeroCustom.total_spent(custom_stats))
 	skill_points = 3
@@ -582,7 +594,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if dead or game.state != "playing" or game.dialogue_active() or game.modal_open():
+	if dead or game.state != "playing" or game.dialogue_active() or game.modal_open() or game.is_chat_typing():
 		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -660,7 +672,7 @@ func _process(delta: float) -> void:
 			rig.animate(delta, "idle")
 		return
 	_tick(delta)
-	if not game.dialogue_active() and not game.modal_open():
+	if not game.dialogue_active() and not game.modal_open() and not game.is_chat_typing():
 		_orders(delta)
 		_move(delta)
 	else:
@@ -771,6 +783,11 @@ func _tick_charge(delta: float) -> void:
 		charge_hits.append(e.get_instance_id())
 		var r: Array = roll(float(charge_skill["mult"]))
 		game.hit_enemy(e, r[0], r[1], position, 9.5)
+	var duel_c = game.duel_opponent_if_hit(position, w)
+	if duel_c != null and not charge_hits.has(duel_c.get_instance_id()):
+		charge_hits.append(duel_c.get_instance_id())
+		var rc_d: Array = roll(float(charge_skill["mult"]))
+		game.hit_duel_opponent(duel_c, rc_d[0], rc_d[1], position, 9.5)
 	charge_step_t -= delta
 	if charge_step_t <= 0.0:
 		charge_step_t = 0.065
@@ -797,6 +814,8 @@ func _tick_charge(delta: float) -> void:
 			for e in game.enemies_in_radius(position, 5.2):
 				var r3: Array = roll(1.1)
 				game.hit_enemy(e, r3[0], r3[1], position, 8.5)
+			var r3_d: Array = roll(1.1)
+			game.hit_duel_opponent_if_in_radius(position, 5.2, r3_d[0], r3_d[1], 8.5)
 		act_t = 0.08
 
 
@@ -836,6 +855,8 @@ func _tick_auras(delta: float) -> void:
 		for e in game.enemies_in_radius(position, rng2):
 			var r2: Array = roll(mult2)
 			game.hit_enemy(e, r2[0], r2[1], position, 3.5)
+		var r2_d: Array = roll(mult2)
+		game.hit_duel_opponent_if_in_radius(position, rng2, r2_d[0], r2_d[1], 3.5)
 	elif buffs.has("retribution"):
 		aura_tick = 0.55
 		var rng3: float = float(aura_meta.get("retribution_range", 135.0)) * S
@@ -844,6 +865,8 @@ func _tick_auras(delta: float) -> void:
 		for e in game.enemies_in_radius(position, rng3):
 			var r3: Array = roll(mult3)
 			game.hit_enemy(e, r3[0] + thorns() * 0.25, r3[1], position, 4.0)
+		var r3_p: Array = roll(mult3)
+		game.hit_duel_opponent_if_in_radius(position, rng3, r3_p[0] + thorns() * 0.25, r3_p[1], 4.0)
 	elif buffs.has("blood_mist"):
 		aura_tick = 0.28
 		game.vfx.ring(position, 0.5, 3.4, 0.25, Color(0.95, 0.14, 0.18))
@@ -853,6 +876,8 @@ func _tick_auras(delta: float) -> void:
 				var r4: Array = roll(0.7)
 				game.hit_enemy(e, r4[0], r4[1], position, 2.5)
 				hp = minf(max_hp, hp + max_hp * 0.015)
+		var r4_d: Array = roll(0.7)
+		game.hit_duel_opponent_if_in_radius(position, 3.4, r4_d[0], r4_d[1], 2.5)
 
 
 func _orders(delta: float) -> void:
@@ -862,7 +887,9 @@ func _orders(delta: float) -> void:
 	var mp: Vector3 = game.mouse_ground_pos()
 	var basic: Dictionary = Data.SKILLS[skill_ids[0]]
 	if lmb and not game.ui_hover():
-		var tgt = game.enemy_near(mp, 1.55)
+		var tgt = game.duel_opponent_near(mp, 1.65)
+		if tgt == null:
+			tgt = game.enemy_near(mp, 1.55)
 		if tgt != null:
 			target = tgt
 			path.clear()
@@ -1036,6 +1063,15 @@ func _do_melee(sk: Dictionary, dir: Vector3) -> void:
 		game.hit_enemy(e, r[0], r[1], position, 6.5)
 		if not e.is_prop:
 			hit_any = true
+	var duel_m = game.duel_opponent_if_hit(position, rng)
+	if duel_m != null:
+		var to_d := Vector3(duel_m.position.x - position.x, 0.0, duel_m.position.z - position.z)
+		var dd_m: float = to_d.length()
+		var ok_arc: bool = (arc >= TAU - 0.1) or (absf(angle_difference(yaw, atan2(to_d.x, to_d.z))) <= arc * 0.5 + atan2(duel_m.radius, maxf(dd_m, 0.1)))
+		if ok_arc:
+			var rm_d: Array = roll(float(sk["mult"]))
+			game.hit_duel_opponent(duel_m, rm_d[0], rm_d[1], position, 6.5)
+			hit_any = true
 	if hit_any:
 		res = minf(max_res, res + float(sk.get("gain", 0.0)))
 		game.shake(0.16 + (0.14 if float(sk["mult"]) > 1.5 else 0.0))
@@ -1150,6 +1186,8 @@ func _do_storm(sk: Dictionary, aim: Vector3) -> void:
 				e.apply_dot("burn", float(sk["burn_dps"]) * dmg_mult() * _cast_rank_mult, 4.0)
 			if float(sk.get("poison_dps", 0.0)) > 0.0:
 				e.apply_dot("poison", float(sk["poison_dps"]) * dmg_mult() * _cast_rank_mult, 4.0)
+		var rs_d: Array = roll(float(sk["mult"]))
+		game.hit_duel_opponent_if_in_radius(pt, 2.4, rs_d[0], rs_d[1], 4.0)
 
 
 func _do_summon(sk: Dictionary) -> void:
@@ -1210,6 +1248,8 @@ func _do_corpse_boom(sk: Dictionary, aim: Vector3) -> void:
 		for e in game.enemies_in_radius(p, rad):
 			var r: Array = roll(float(sk["mult"]) * (0.65 if fallback else 1.0))
 			game.hit_enemy(e, r[0], r[1], p, 8.0)
+		var rc_b: Array = roll(float(sk["mult"]) * (0.65 if fallback else 1.0))
+		game.hit_duel_opponent_if_in_radius(p, rad, rc_b[0], rc_b[1], 8.0)
 	game.sfx.play("boom", -2.0, 1.0)
 	game.shake(0.38)
 
@@ -1232,6 +1272,8 @@ func _do_nova(sk: Dictionary) -> void:
 				e.apply_slow(float(sk["slow"]), float(sk.get("slow_dur", 3.0)))
 			if float(sk.get("burn_dps", 0.0)) > 0.0:
 				e.apply_dot("burn", float(sk["burn_dps"]) * dmg_mult(), 3.5)
+	var rn_d: Array = roll(float(sk["mult"]))
+	game.hit_duel_opponent_if_in_radius(position, rad, rn_d[0] + bonus_thorns, rn_d[1], 8.5)
 
 
 func _do_leap(sk: Dictionary, aim: Vector3) -> void:
@@ -1258,6 +1300,8 @@ func _leap_land() -> void:
 	for e in game.enemies_in_radius(position, rad):
 		var r: Array = roll(float(leap_skill["mult"]))
 		game.hit_enemy(e, r[0], r[1], position, 9.5)
+	var rl_d: Array = roll(float(leap_skill["mult"]))
+	game.hit_duel_opponent_if_in_radius(position, rad, rl_d[0], rl_d[1], 9.5)
 	if bool(leap_skill.get("quake", false)):
 		game.vfx.ring(position, 0.4, rad * 1.35, 0.62, Color(1.0, 0.45, 0.12))
 		for e in game.enemies_in_radius(position, rad * 1.35):
@@ -1359,8 +1403,16 @@ func take_damage(amount: float, from: Vector3, attacker = null) -> void:
 					game.hit_enemy(e, th * 0.5, false, position, 4.5)
 		_thorns_guard = false
 	if hp <= 0.0:
-		hp = 0.0
-		die()
+		if game != null and game.net != null and game.net.is_duel_fighting():
+			hp = 1.0
+			lmb = false
+			target = null
+			game.vfx.blood_spray(position, Vector3.ZERO, 20, 7.0)
+			game.sfx.play("die")
+			game.net.report_local_duel_ko()
+		else:
+			hp = 0.0
+			die()
 
 
 func die() -> void:

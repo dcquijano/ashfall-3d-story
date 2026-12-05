@@ -5,6 +5,10 @@ extends Node3D
 const RosterUIScript = preload("res://scripts/roster_ui.gd")
 const NetCoopScript = preload("res://scripts/net_coop.gd")
 const MultiplayerUIScript = preload("res://scripts/multiplayer_ui.gd")
+const RankingsScript = preload("res://scripts/rankings.gd")
+const RankingsUIScript = preload("res://scripts/rankings_ui.gd")
+const TradeUIScript = preload("res://scripts/trade_ui.gd")
+const ChatHudScript = preload("res://scripts/chat_hud.gd")
 
 var state: String = "splash" # splash | title | build_select | hero_create | playing | transition | dead
 var selected_cls: String = "sorcerer"
@@ -33,7 +37,11 @@ var stats_ui: StatsUI
 var skills_ui: SkillsUI
 var roster_ui: Control
 var mp_ui: Control
+var rankings_ui: Control
+var trade_ui: Control
+var chat_hud: Control
 var net: Node
+var rankings: Node
 var pending_new_slot: int = -1
 var sky_mat: ProceduralSkyMaterial
 var sfx: Sfx
@@ -78,6 +86,8 @@ var shrines_done: int = 0
 var shrines_total: int = 2
 var boss_slain: bool = false
 var world_boss_mode: bool = false
+var duel_arena_mode: bool = false
+var _pre_duel_snapshot: Dictionary = {}
 var world_boss_idx: int = 0
 var world_boss_kills: int = 0
 var cur_act: Dictionary = {}
@@ -201,12 +211,13 @@ class Overlay3D extends Control:
 					continue
 				var rsp_h: Vector2 = cam.unproject_position(rhp_w)
 				var rcn: String = Data.CLASSES.get(rh.cls_id, {}).get("name", "Hero")
-				var rlbl: String = "%s  [Lv %d %s]" % [rh.hero_name, rh.level, rcn]
+				var is_riv: bool = game.net.is_dueling_peer(rh.peer_id)
+				var rlbl: String = ("%s  [DUEL · Lv %d %s]" % [rh.hero_name, rh.level, rcn]) if is_riv else ("%s  [Lv %d %s]" % [rh.hero_name, rh.level, rcn])
 				draw_string_outline(f, Vector2(rsp_h.x - 115, rsp_h.y - 8), rlbl, HORIZONTAL_ALIGNMENT_CENTER, 230, 13, 4, Color(0, 0, 0, 0.94))
-				draw_string(f, Vector2(rsp_h.x - 115, rsp_h.y - 8), rlbl, HORIZONTAL_ALIGNMENT_CENTER, 230, 13, Color(0.45, 1.0, 0.72))
+				draw_string(f, Vector2(rsp_h.x - 115, rsp_h.y - 8), rlbl, HORIZONTAL_ALIGNMENT_CENTER, 230, 13, Color(1.0, 0.36, 0.32) if is_riv else Color(0.45, 1.0, 0.72))
 				var rbw: float = 54.0
 				draw_rect(Rect2(rsp_h.x - rbw * 0.5 - 1, rsp_h.y - 1, rbw + 2, 6), Color(0, 0, 0, 0.88))
-				draw_rect(Rect2(rsp_h.x - rbw * 0.5, rsp_h.y, rbw * clampf(rh.hp / maxf(rh.max_hp, 1.0), 0.0, 1.0), 4), Color(0.32, 0.96, 0.56))
+				draw_rect(Rect2(rsp_h.x - rbw * 0.5, rsp_h.y, rbw * clampf(rh.hp / maxf(rh.max_hp, 1.0), 0.0, 1.0), 4), Color(0.94, 0.22, 0.18) if is_riv else Color(0.32, 0.96, 0.56))
 		# Loot labels on ground (clear Rarity prefix: [Uncommon], [Rare], [LEGENDARY]!)
 		var p_pos_ov: Vector3 = game.player.position if game.player != null else Vector3.ZERO
 		for i in range(game.item_pickups.size() - 1, -1, -1):
@@ -428,10 +439,27 @@ func _ready() -> void:
 	mp_ui.game = self
 	ui_layer.add_child(mp_ui)
 
+	rankings_ui = RankingsUIScript.new()
+	rankings_ui.game = self
+	ui_layer.add_child(rankings_ui)
+
+	trade_ui = TradeUIScript.new()
+	trade_ui.game = self
+	ui_layer.add_child(trade_ui)
+
+	chat_hud = ChatHudScript.new()
+	chat_hud.game = self
+	ui_layer.add_child(chat_hud)
+
 	net = NetCoopScript.new()
 	net.game = self
 	net.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(net)
+
+	rankings = RankingsScript.new()
+	rankings.game = self
+	rankings.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(rankings)
 
 	Settings.apply_to_engine(self)
 	_start_title()
@@ -484,7 +512,19 @@ func close_dialogue() -> void:
 
 
 func modal_open() -> bool:
-	return (inv != null and inv.visible) or (settings_ui != null and settings_ui.visible) or (shop != null and shop.visible) or (creator_ui != null and creator_ui.visible) or (waypoint_ui != null and waypoint_ui.visible) or (world_map_ui != null and world_map_ui.visible) or (stats_ui != null and stats_ui.visible) or (skills_ui != null and skills_ui.visible) or (roster_ui != null and roster_ui.visible) or (mp_ui != null and mp_ui.visible)
+	return (inv != null and inv.visible) or (settings_ui != null and settings_ui.visible) or (shop != null and shop.visible) or (creator_ui != null and creator_ui.visible) or (waypoint_ui != null and waypoint_ui.visible) or (world_map_ui != null and world_map_ui.visible) or (stats_ui != null and stats_ui.visible) or (skills_ui != null and skills_ui.visible) or (roster_ui != null and roster_ui.visible) or (mp_ui != null and mp_ui.visible) or (rankings_ui != null and rankings_ui.visible) or (trade_ui != null and trade_ui.visible)
+
+
+func is_chat_typing() -> bool:
+	return chat_hud != null and chat_hud.is_typing()
+
+
+func refresh_rankings(push_now: bool = false) -> void:
+	if rankings == null:
+		return
+	rankings.record_all_local_roster(self)
+	if player != null and state == "playing":
+		rankings.record_local_hero(self, push_now)
 
 
 func stop_player_move() -> void:
@@ -504,6 +544,8 @@ func save_all(notify: bool = true) -> bool:
 	var ok: bool = true
 	if player != null and state != "title" and state != "build_select" and state != "splash" and state != "hero_create":
 		ok = Settings.save_hero(self)
+		if rankings != null:
+			rankings.record_local_hero(self, false)
 	if ok:
 		var dt: Dictionary = Time.get_time_dict_from_system()
 		last_saved_time = "%02d:%02d:%02d" % [int(dt.get("hour", 0)), int(dt.get("minute", 0)), int(dt.get("second", 0))]
@@ -558,14 +600,53 @@ func teleport_player_to(dest: Vector3, label: String = "") -> void:
 
 func warp_to_floor(target_floor: int, b_idx: int = -1) -> void:
 	var want_b: int = b_idx
-	if not world_boss_mode and target_floor == floor_n and (want_b < 0 or want_b == dungeon.theme_idx):
+	if not world_boss_mode and not duel_arena_mode and target_floor == floor_n and (want_b < 0 or want_b == dungeon.theme_idx):
 		teleport_player_to(town_waypoint_pos() + Vector3(0, 0, -1.6), "Ashfall Town")
 		return
 	world_boss_mode = false
+	duel_arena_mode = false
 	floor_n = maxi(1, target_floor)
 	biome_override = want_b
 	sfx.play("portal")
-	build_floor(false, -1, -1, false)
+	build_floor(false, -1, -1, false, false)
+
+
+func enter_duel_arena(fixed_seed: int = 777001, save_return: bool = true) -> Vector3:
+	if player == null or state != "playing":
+		return Vector3.ZERO
+	if save_return and not duel_arena_mode and dungeon != null:
+		_pre_duel_snapshot = {
+			"floor_n": floor_n,
+			"biome_override": biome_override,
+			"world_boss_mode": world_boss_mode,
+			"seed": dungeon.last_seed,
+			"mod_idx": cur_mod_idx,
+			"shrines_done": shrines_done,
+			"boss_slain": boss_slain,
+		}
+	sfx.play("roar", -4.0, 1.05)
+	build_floor(false, fixed_seed, 0, false, true)
+	return dungeon.room_center_3d(dungeon.start_room)
+
+
+func leave_duel_arena() -> void:
+	if not duel_arena_mode:
+		return
+	if net != null and net.is_duel_active():
+		net.forfeit_duel()
+	duel_arena_mode = false
+	var snap: Dictionary = _pre_duel_snapshot.duplicate(true)
+	_pre_duel_snapshot.clear()
+	if not snap.is_empty():
+		floor_n = maxi(1, int(snap.get("floor_n", 1)))
+		biome_override = int(snap.get("biome_override", -1))
+		shrines_done = maxi(0, int(snap.get("shrines_done", 0)))
+		boss_slain = bool(snap.get("boss_slain", false))
+		build_floor(true, int(snap.get("seed", -1)), int(snap.get("mod_idx", -1)), bool(snap.get("world_boss_mode", false)), false)
+	else:
+		build_floor(true, -1, -1, false, false)
+	if hud != null:
+		hud.log_msg("Returned from Duel Colosseum to Ashfall Sanctuary", Color(0.55, 0.92, 1.0))
 
 
 func warp_random_biome() -> void:
@@ -635,7 +716,9 @@ func _mouse_over_hud_chrome(mp: Vector2) -> bool:
 		return true
 	if Rect2(0, 0, 380, 145).has_point(mp):
 		return true
-	if Rect2(vp.x - 275, 0, 275, 585).has_point(mp):
+	if Rect2(vp.x - 275, 0, 275, 620).has_point(mp):
+		return true
+	if chat_hud != null and chat_hud.visible and Rect2(chat_hud.position, chat_hud.size).has_point(mp):
 		return true
 	return false
 
@@ -650,6 +733,12 @@ func reset_camera() -> void:
 
 func toggle_town_portal() -> void:
 	if player == null or player.dead or state != "playing":
+		return
+	if duel_arena_mode:
+		if net != null and net.is_duel_active():
+			hud.log_msg("Finish or Forfeit the active Deathmatch Duel before leaving the Arena!", Color(1.0, 0.45, 0.35))
+			return
+		leave_duel_arena()
 		return
 	var wp: Vector3 = town_waypoint_pos()
 	var in_town: bool = Vector2(player.position.x - wp.x, player.position.z - wp.z).length() < 12.5
@@ -716,6 +805,49 @@ func nearest_interactable() -> Dictionary:
 
 
 func handle_hud_click(pos: Vector2) -> bool:
+	# Incoming Duel / Trade Invite Accept & Decline buttons
+	if net != null and (not net.pending_duel_invite.is_empty() or not net.pending_trade_invite.is_empty()):
+		if hud.invite_accept_rect().has_point(pos):
+			stop_player_move()
+			if not net.pending_duel_invite.is_empty():
+				net.accept_duel_invite()
+			else:
+				net.accept_trade_invite()
+			return true
+		if hud.invite_decline_rect().has_point(pos):
+			stop_player_move()
+			if not net.pending_duel_invite.is_empty():
+				net.decline_duel_invite()
+			else:
+				net.decline_trade_invite()
+			return true
+	# Active Deathmatch Duel Forfeit button
+	if net != null and net.is_duel_active() and hud.duel_forfeit_rect().has_point(pos):
+		stop_player_move()
+		net.forfeit_duel()
+		return true
+	# Active Co-Op Party Frame [Duel] & [Trade] buttons
+	if net != null and net.is_multiplayer():
+		var ri_c: int = 0
+		for pid_k in net.remote_heroes.keys():
+			var rh_c = net.remote_heroes[pid_k]
+			if not is_instance_valid(rh_c):
+				continue
+			if hud.party_duel_rect(ri_c).has_point(pos):
+				stop_player_move()
+				net.send_duel_invite(int(pid_k), 3)
+				sfx.play("roar", -6.0, 1.15)
+				return true
+			if hud.party_trade_rect(ri_c).has_point(pos):
+				stop_player_move()
+				net.send_trade_invite(int(pid_k))
+				sfx.play("coin", -6.0)
+				return true
+			ri_c += 1
+	if hud.hud_rankings_rect().has_point(pos):
+		stop_player_move()
+		rankings_ui.toggle()
+		return true
 	if hud.hud_wb_rect().has_point(pos):
 		stop_player_move()
 		enter_world_boss_raid()
@@ -867,6 +999,12 @@ func _start_title() -> void:
 		roster_ui.visible = false
 	if mp_ui != null:
 		mp_ui.visible = false
+	if rankings_ui != null:
+		rankings_ui.visible = false
+	if trade_ui != null:
+		trade_ui.visible = false
+	if chat_hud != null:
+		chat_hud.visible = false
 	pending_new_slot = -1
 	dialogue.clear()
 	for e in enemies.duplicate():
@@ -997,9 +1135,10 @@ func apply_network_realm(payload: Dictionary) -> void:
 	var f_seed: int = int(payload.get("seed", -1))
 	var f_mod: int = int(payload.get("mod_idx", 0))
 	var wb_m: bool = bool(payload.get("world_boss_mode", false))
+	var da_m: bool = bool(payload.get("duel_arena_mode", false))
 	if payload.has("world_boss_idx"):
 		world_boss_idx = posmod(int(payload["world_boss_idx"]), Data.WORLD_BOSSES.size())
-	build_floor(true, f_seed, f_mod, wb_m)
+	build_floor(true, f_seed, f_mod, wb_m, da_m)
 	close_dialogue()
 
 
@@ -1014,8 +1153,9 @@ func sync_pet_companion() -> void:
 	entities.add_child(pet_companion)
 
 
-func build_floor(restoring_save: bool = false, fixed_seed: int = -1, fixed_mod_idx: int = -1, is_wb_arena: bool = false) -> void:
-	world_boss_mode = is_wb_arena
+func build_floor(restoring_save: bool = false, fixed_seed: int = -1, fixed_mod_idx: int = -1, is_wb_arena: bool = false, is_duel_arena: bool = false) -> void:
+	duel_arena_mode = is_duel_arena
+	world_boss_mode = is_wb_arena and not is_duel_arena
 	var saved_shrines: int = shrines_done if restoring_save else 0
 	var saved_boss_slain: bool = boss_slain if restoring_save else false
 	var saved_grant: int = mayor_grant_claimed if restoring_save else 0
@@ -1046,9 +1186,10 @@ func build_floor(restoring_save: bool = false, fixed_seed: int = -1, fixed_mod_i
 	last_target = null
 	shrines_done = saved_shrines
 	boss_slain = saved_boss_slain
-	highest_floor = maxi(highest_floor, floor_n)
+	if not duel_arena_mode:
+		highest_floor = maxi(highest_floor, floor_n)
 	area_level = 1 + (floor_n - 1) * 2
-	dungeon.generate(floor_n, biome_override, fixed_seed, world_boss_mode)
+	dungeon.generate(floor_n, biome_override, fixed_seed, world_boss_mode, duel_arena_mode)
 	cur_act = Story.get_act(floor_n, biome_override if biome_override >= 0 else (dungeon.theme_idx if floor_n > Story.ACTS.size() else -1))
 	cur_mod_idx = clampi(fixed_mod_idx, 0, Data.DUNGEON_MODS.size() - 1) if fixed_mod_idx >= 0 else (randi() % Data.DUNGEON_MODS.size())
 	cur_mod = Data.DUNGEON_MODS[cur_mod_idx]
@@ -1085,6 +1226,25 @@ func build_floor(restoring_save: bool = false, fixed_seed: int = -1, fixed_mod_i
 	_cam_look = player.position + Vector3(0, 0.85, 0)
 	camera.position = player.position + coff
 	camera.look_at(_cam_look, Vector3.UP)
+
+	# Dedicated Blood-Moon Duel Colosseum skips Town NPCs, Guards, and PvE monsters!
+	if duel_arena_mode:
+		player.position = dungeon.room_center_3d(dungeon.start_room) + Vector3(-9.2, 0.0, 0.0)
+		player.facing = Vector3(1.0, 0.0, 0.0)
+		_cam_look = player.position + Vector3(0, 0.85, 0)
+		camera.position = player.position + _cam_orbit_offset()
+		camera.look_at(_cam_look, Vector3.UP)
+		if net != null and net.is_multiplayer():
+			net.rebuild_remote_heroes_in_world()
+			if net.is_host() and fixed_seed < 0:
+				net.broadcast_realm_sync()
+		if hud != null:
+			hud.show_banner("BLOOD-MOON DUEL ARENA", "Gladiator Colosseum  ·  Pure PvP Battleground  ·  [H] Exit Arena", true)
+		dungeon.reveal(dungeon.room_center_3d(dungeon.start_room), 22)
+		dungeon.flush_minimap()
+		dungeon.update_light_culling(player.position)
+		cull_t = 0.2
+		return
 
 	# 3D Ashfall Town Waypoint Pedestal & 8 Fortified Town NPCs (Houses + Watchtower & Walls!)
 	var camp_c: Vector3 = dungeon.room_center_3d(dungeon.start_room)
@@ -1189,6 +1349,8 @@ func _pick_kind() -> String:
 
 
 func _populate() -> void:
+	if duel_arena_mode:
+		return
 	if world_boss_mode:
 		var wb: Dictionary = active_world_boss()
 		var ac: Vector3 = dungeon.room_center_3d(dungeon.boss_room)
@@ -1382,6 +1544,44 @@ func enemies_in_radius(pos: Vector3, r: float) -> Array:
 		if is_instance_valid(e) and not e.dead and Vector2(e.position.x - pos.x, e.position.z - pos.z).length() < r + e.radius:
 			out.append(e)
 	return out
+
+
+func duel_opponent_near(pos: Vector3, r: float):
+	if net == null or not net.is_duel_fighting():
+		return null
+	var rh = net.get_duel_opponent_hero()
+	if rh == null or rh.dead:
+		return null
+	if Vector2(rh.position.x - pos.x, rh.position.z - pos.z).length() - rh.radius < r:
+		return rh
+	return null
+
+
+func duel_opponent_if_hit(pos: Vector3, r: float):
+	if net == null or not net.is_duel_fighting():
+		return null
+	var rh = net.get_duel_opponent_hero()
+	if rh == null or rh.dead:
+		return null
+	if Vector2(rh.position.x - pos.x, rh.position.z - pos.z).length() < r + rh.radius:
+		return rh
+	return null
+
+
+func hit_duel_opponent(rh, dmg: float, crit: bool, from: Vector3, kb: float) -> void:
+	if rh == null or not is_instance_valid(rh) or net == null or not net.is_duel_fighting():
+		return
+	net.send_duel_damage(rh.peer_id, dmg, crit, from, kb)
+	if vfx != null:
+		vfx.blood_spray(rh.position, (rh.position - from).normalized(), 6, 4.8, Color(0.55, 0.02, 0.03, 0.95), 0.3)
+	if sfx != null:
+		sfx.play("hit", -5.0, 1.15 if crit else 1.0)
+
+
+func hit_duel_opponent_if_in_radius(pos: Vector3, r: float, dmg: float, crit: bool, kb: float) -> void:
+	var rh = duel_opponent_if_hit(pos, r)
+	if rh != null:
+		hit_duel_opponent(rh, dmg, crit, pos, kb)
 
 
 func hit_enemy(e, dmg: float, crit: bool, from: Vector3, kb: float, from_net: bool = false) -> void:
@@ -1713,7 +1913,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.keycode == KEY_ESCAPE or (event.keycode == KEY_N and not typing_mp):
 				mp_ui.close()
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_O:
+	if rankings_ui != null and rankings_ui.visible:
+		if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ESCAPE or event.keycode == KEY_L):
+			rankings_ui.close()
+		return
+	if trade_ui != null and trade_ui.visible:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+			trade_ui.close_cancel()
+		return
+	if is_chat_typing():
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+			chat_hud.unfocus_chat()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_O and not settings_ui.is_typing():
 		settings_ui.toggle()
 		return
 	if settings_ui.visible:
@@ -1763,6 +1975,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if hud.title_mp_rect().has_point(event.position):
 				mp_ui.open()
 				return
+			if hud.title_rankings_rect().has_point(event.position):
+				rankings_ui.open()
+				return
 			if Settings.has_save() and hud.title_continue_rect().has_point(event.position):
 				continue_saved_hero()
 				return
@@ -1785,6 +2000,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			if event.keycode == KEY_N:
 				mp_ui.open()
+				return
+			if event.keycode == KEY_L:
+				rankings_ui.open()
 				return
 			if event.keycode == KEY_H or event.keycode == KEY_R:
 				roster_ui.open()
@@ -1933,6 +2151,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_N:
 					stop_player_move()
 					mp_ui.open()
+				KEY_L:
+					stop_player_move()
+					rankings_ui.toggle()
+				KEY_ENTER, KEY_KP_ENTER:
+					if net != null and net.is_multiplayer() and chat_hud != null and chat_hud.visible:
+						chat_hud.focus_chat()
 				KEY_W:
 					stop_player_move()
 					enter_world_boss_raid()
@@ -2250,6 +2474,45 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 		and player.owned_mounts.has("frost_wolf") and player.equipped_mount == "frost_wolf"
 		and player.crit_chance() <= 60.01 and player.crit_mult() <= 2.51 and player.dmg_mult() <= 4.21
 	)
+	# Verify Portable Save Export / Import Round-Trip + SHA-256 Tamper Rejection + Auto-Rankings UI!
+	var exp_path: String = ProjectSettings.globalize_path("user://autotest_export_bundle.ashfall.json")
+	var exp_res: Dictionary = Settings.export_save_bundle(exp_path, self)
+	var export_ok: bool = (bool(exp_res.get("ok", false)) and int(exp_res.get("heroes", 0)) >= 3)
+	# Tampered file must be rejected by SHA-256 checksum!
+	var orig_bundle_txt: String = FileAccess.get_file_as_string(exp_path)
+	var tamper_path: String = ProjectSettings.globalize_path("user://autotest_tampered.ashfall.json")
+	var tf_w := FileAccess.open(tamper_path, FileAccess.WRITE)
+	if tf_w != null:
+		tf_w.store_string(orig_bundle_txt.replace("777", "999999"))
+		tf_w.close()
+	var tamper_res: Dictionary = Settings.import_save_bundle(tamper_path)
+	var tamper_rejected_ok: bool = (not bool(tamper_res.get("ok", true)))
+	if FileAccess.file_exists(tamper_path):
+		DirAccess.remove_absolute(tamper_path)
+	# Delete slots locally, then restore from portable bundle!
+	Settings.delete_slot(0)
+	Settings.delete_slot(1)
+	var imp_res: Dictionary = Settings.import_save_bundle(exp_path)
+	var import_ok: bool = (bool(imp_res.get("ok", false)) and int(imp_res.get("imported", 0)) >= 3 and int(Settings.peek_slot(0).get("gold", 0)) == 777)
+	# Clean temporary pre-import backup
+	var pre_bak: String = String(imp_res.get("backup_path", ""))
+	if pre_bak != "" and FileAccess.file_exists(pre_bak):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(pre_bak))
+	# Verify Settings Backup/GitHub Tab & Auto-Rankings Leaderboard UI!
+	settings_ui.toggle(1)
+	await get_tree().create_timer(0.22).timeout
+	_shot(shots.path_join("settings_backup_github.png"))
+	settings_ui.toggle()
+	rankings.record_all_local_roster(self)
+	var rk_list: Array = rankings.get_ranked_overall()
+	var rankings_ok: bool = (rk_list.size() >= 3 and int(rk_list[0]["score"]) >= int(rk_list[1]["score"]))
+	rankings_ui.open(0)
+	await get_tree().create_timer(0.22).timeout
+	_shot(shots.path_join("rankings_overall.png"))
+	rankings_ui.open(1)
+	await get_tree().create_timer(0.20).timeout
+	_shot(shots.path_join("rankings_pvp.png"))
+	rankings_ui.close()
 	# Benchmark steady-state Floor 25 Nightmare FPS (outside Town so we measure pure combat dungeon FPS!)
 	story_difficulty = "nightmare"
 	warp_to_floor(25, 9)
@@ -2262,13 +2525,13 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	var f25_mobs: int = enemies.size()
 	reset_camera()
 	var win_title: String = get_window().title if get_window() != null else ""
-	print("AUTOTEST_UI DONE cls=%s ver=%s classes=%d acts=%d wb_ok=%s wb_kill=%s bal_ok=%s save_preserved=%s f25_fps=%d f25_mobs=%d" % [cls_id, Settings.game_version, Data.CLASS_ORDER.size(), Story.ACTS.size(), str(wb_spawned_ok), str(wb_kill_ok), str(balance_ok), str(save_preserved), f25_fps, f25_mobs])
+	print("AUTOTEST_UI DONE cls=%s ver=%s classes=%d acts=%d wb_ok=%s wb_kill=%s bal_ok=%s save_preserved=%s exp_ok=%s imp_ok=%s tamper_rej=%s rk_ok=%s f25_fps=%d f25_mobs=%d" % [cls_id, Settings.game_version, Data.CLASS_ORDER.size(), Story.ACTS.size(), str(wb_spawned_ok), str(wb_kill_ok), str(balance_ok), str(save_preserved), str(export_ok), str(import_ok), str(tamper_rejected_ok), str(rankings_ok), f25_fps, f25_mobs])
 	Settings.cleanup_autotest_files()
 	get_tree().quit()
 
 
 func _autotest_mp_host() -> void:
-	## Real 2-process Co-Op Multiplayer Host verification on UDP 127.0.0.1:24567!
+	## Real 2-process Co-Op Multiplayer + Live Chat + Safe Item Trade + Deathmatch Duel Host test on UDP 127.0.0.1:24567!
 	var shots: String = ProjectSettings.globalize_path("res://").path_join("shots")
 	DirAccess.make_dir_recursive_absolute(shots)
 	story_difficulty = "hard"
@@ -2277,6 +2540,10 @@ func _autotest_mp_host() -> void:
 	close_dialogue()
 	player.hero_name = "ShenHost"
 	player.level = 12
+	player.gold = 200
+	var host_blade: Dictionary = Items.generate(12, 1.0, 3, "weapon")
+	host_blade["name"] = "Host Relic Blade"
+	player.bag = [host_blade]
 	var hosted: bool = net.host_game(24567)
 	var wait_t: float = 0.0
 	while net.remote_heroes.is_empty() and wait_t < 12.0:
@@ -2290,39 +2557,144 @@ func _autotest_mp_host() -> void:
 	await get_tree().create_timer(0.22).timeout
 	_shot(shots.path_join("coop_lobby_live.png"))
 	mp_ui.close()
+	# --- Step A: Real 2-Player Safe Item Trade Test ---
+	var peer_pid: int = 0
+	for pid_k in net.remote_heroes.keys():
+		peer_pid = int(pid_k)
+		break
+	var trade_ok: bool = false
+	if peer_pid > 0:
+		net.send_trade_invite(peer_pid)
+		var tw: float = 0.0
+		while net.trade_state != "active" and tw < 6.0:
+			await get_tree().create_timer(0.1).timeout
+			tw += 0.1
+		if net.trade_state == "active":
+			net.trade_toggle_bag_index(0)
+			net.trade_set_currencies(50, 0)
+			await get_tree().create_timer(0.4).timeout
+			net.trade_toggle_lock()
+			var lw: float = 0.0
+			while not (net.trade_my_locked and net.trade_peer_locked) and lw < 5.0:
+				await get_tree().create_timer(0.1).timeout
+				lw += 0.1
+			await get_tree().create_timer(0.2).timeout
+			_shot(shots.path_join("trade_live.png"))
+			net.trade_confirm()
+			var ew: float = 0.0
+			while net.trade_state == "active" and ew < 5.0:
+				await get_tree().create_timer(0.1).timeout
+				ew += 0.1
+			var got_client_ring: bool = false
+			var still_has_blade: bool = false
+			for it_b in player.bag:
+				if String(it_b.get("name", "")) == "Client Signet":
+					got_client_ring = true
+				if String(it_b.get("name", "")) == "Host Relic Blade":
+					still_has_blade = true
+			trade_ok = (got_client_ring and not still_has_blade and player.gold == 175)
+	# --- Step B: Real 2-Player Deathmatch Duel Test (Best of 1) ---
+	var duel_ok: bool = false
+	if peer_pid > 0:
+		await get_tree().create_timer(0.4).timeout
+		net.send_duel_invite(peer_pid, 1)
+		var dw: float = 0.0
+		while not net.is_duel_fighting() and dw < 8.0:
+			await get_tree().create_timer(0.15).timeout
+			dw += 0.15
+		if net.is_duel_fighting():
+			cam_zoom_mult = 1.25
+			await get_tree().create_timer(0.45).timeout
+			_shot(shots.path_join("duel_live.png"))
+			var arena_ok: bool = (duel_arena_mode and enemies.is_empty() and npcs.is_empty() and dungeon.is_duel_arena)
+			var hits_sent: int = 0
+			while net.is_duel_fighting() and hits_sent < 18:
+				net.send_duel_damage(peer_pid, 900.0, true, player.position, 4.0)
+				hits_sent += 1
+				await get_tree().create_timer(0.18).timeout
+			await get_tree().create_timer(0.5).timeout
+			leave_duel_arena()
+			var returned_ok: bool = (not duel_arena_mode and not npcs.is_empty())
+			duel_ok = (arena_ok and returned_ok and player.duel_wins == 1 and player.elo_rating > 1000 and not net.is_duel_active())
 	var rname: String = ""
 	for rh in net.remote_heroes.values():
 		rname = rh.hero_name
-	print("AUTOTEST_MP_HOST hosted=%s peers=%d remote=%s seed=%d" % [str(hosted), net.remote_heroes.size(), rname, dungeon.last_seed])
-	await get_tree().create_timer(0.6).timeout
+	print("AUTOTEST_MP_HOST hosted=%s peers=%d remote=%s seed=%d chat_n=%d trade_ok=%s duel_ok=%s elo=%d" % [str(hosted), net.remote_heroes.size(), rname, dungeon.last_seed, net.chat_history.size(), str(trade_ok), str(duel_ok), player.elo_rating])
+	await get_tree().create_timer(0.8).timeout
 	net.disconnect_to_solo(false)
 	Settings.cleanup_autotest_files()
 	get_tree().quit()
 
 
 func _autotest_mp_client() -> void:
-	## Real 2-process Co-Op Multiplayer Client verification connecting to 127.0.0.1:24567!
+	## Real 2-process Co-Op Multiplayer + Live Chat + Safe Item Trade + Deathmatch Duel Client test!
 	var shots: String = ProjectSettings.globalize_path("res://").path_join("shots")
 	DirAccess.make_dir_recursive_absolute(shots)
 	selected_cls = "ronin"
 	start_game("ronin", 0, {}, {}, true)
 	player.hero_name = "KenshinAlly"
 	player.level = 14
+	player.gold = 100
+	var client_ring: Dictionary = Items.generate(14, 0.8, 2, "ring")
+	client_ring["name"] = "Client Signet"
+	player.bag = [client_ring]
 	var joining: bool = net.join_game("127.0.0.1", 24567)
 	var wait_t: float = 0.0
 	while (net.connecting or net.remote_heroes.is_empty()) and wait_t < 12.0:
 		await get_tree().create_timer(0.2).timeout
 		wait_t += 0.2
 	await get_tree().create_timer(0.7).timeout
-	# Move slightly next to Host in Ashfall Town so both 3D heroes are clearly visible side-by-side!
 	player.position = town_waypoint_pos() + Vector3(1.8, 0.0, -0.6)
-	net.send_chat("Ready to slay Malgrath!")
+	net.send_chat("Ready to trade and duel!")
 	await get_tree().create_timer(0.6).timeout
 	_shot(shots.path_join("coop_client_2p.png"))
+	# --- Step A: Accept Host Trade & Execute Atomic Swap ---
+	var tw: float = 0.0
+	while net.pending_trade_invite.is_empty() and tw < 8.0:
+		await get_tree().create_timer(0.1).timeout
+		tw += 0.1
+	var trade_ok: bool = false
+	if not net.pending_trade_invite.is_empty():
+		net.accept_trade_invite()
+		await get_tree().create_timer(0.25).timeout
+		net.trade_toggle_bag_index(0)
+		net.trade_set_currencies(25, 0)
+		await get_tree().create_timer(0.4).timeout
+		net.trade_toggle_lock()
+		var lw: float = 0.0
+		while not (net.trade_my_locked and net.trade_peer_locked) and lw < 5.0:
+			await get_tree().create_timer(0.1).timeout
+			lw += 0.1
+		net.trade_confirm()
+		var ew: float = 0.0
+		while net.trade_state == "active" and ew < 5.0:
+			await get_tree().create_timer(0.1).timeout
+			ew += 0.1
+		var got_host_blade: bool = false
+		var still_has_ring: bool = false
+		for it_b in player.bag:
+			if String(it_b.get("name", "")) == "Host Relic Blade":
+				got_host_blade = true
+			if String(it_b.get("name", "")) == "Client Signet":
+				still_has_ring = true
+		trade_ok = (got_host_blade and not still_has_ring and player.gold == 125)
+	# --- Step B: Accept Host Deathmatch Duel & Fight ---
+	var dw: float = 0.0
+	while net.pending_duel_invite.is_empty() and dw < 8.0:
+		await get_tree().create_timer(0.1).timeout
+		dw += 0.1
+	var duel_ok: bool = false
+	if not net.pending_duel_invite.is_empty():
+		net.accept_duel_invite()
+		var fw: float = 0.0
+		while (net.is_duel_active() or fw < 3.5) and fw < 10.0:
+			await get_tree().create_timer(0.2).timeout
+			fw += 0.2
+		duel_ok = (player.duel_losses == 1 and player.elo_rating < 1000 and player.gold == 125)
 	var hname: String = ""
 	for rh in net.remote_heroes.values():
 		hname = rh.hero_name
-	print("AUTOTEST_MP_CLIENT joining=%s connected=%s peers=%d remote=%s seed=%d" % [str(joining), str(not net.connecting and net.is_client()), net.remote_heroes.size(), hname, dungeon.last_seed])
+	print("AUTOTEST_MP_CLIENT joining=%s connected=%s peers=%d remote=%s seed=%d chat_n=%d trade_ok=%s duel_ok=%s elo=%d" % [str(joining), str(not net.connecting and net.is_client()), net.remote_heroes.size(), hname, dungeon.last_seed, net.chat_history.size(), str(trade_ok), str(duel_ok), player.elo_rating])
 	await get_tree().create_timer(0.5).timeout
 	net.disconnect_to_solo(false)
 	Settings.cleanup_autotest_files()

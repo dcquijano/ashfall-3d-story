@@ -8,8 +8,10 @@ const SAVE_PATH: String = "user://savegame.json"
 const SAVE_BAK_PATH: String = "user://savegame.bak.json"
 const SAVE_TMP_PATH: String = "user://savegame.tmp.json"
 const ROSTER_PATH: String = "user://roster.json"
+const GH_SECRET_PATH: String = "user://github_sync.cfg"
 const MAX_HERO_SLOTS: int = 10
-const SAVE_SCHEMA: int = 8
+const MAX_IMPORT_BYTES: int = 2097152
+const SAVE_SCHEMA: int = 9
 const BUILD_CHANNEL: String = "Release"
 
 static var test_mode: bool = false
@@ -39,6 +41,10 @@ static func _roster_path() -> String:
 	return "user://autotest_roster.json" if test_mode else ROSTER_PATH
 
 
+static func _gh_secret_path() -> String:
+	return "user://autotest_github_sync.cfg" if test_mode else GH_SECRET_PATH
+
+
 static func _slot_path(idx: int) -> String:
 	var si: int = clampi(idx, 0, MAX_HERO_SLOTS - 1)
 	return ("user://autotest_hero_slot_%d.json" if test_mode else "user://hero_slot_%d.json") % si
@@ -57,7 +63,8 @@ static func _slot_tmp_path(idx: int) -> String:
 static func cleanup_autotest_files() -> void:
 	var paths: Array = [
 		"user://autotest_save.json", "user://autotest_save.bak.json", "user://autotest_save.tmp.json",
-		"user://autotest_settings.cfg", "user://autotest_roster.json",
+		"user://autotest_settings.cfg", "user://autotest_roster.json", "user://autotest_github_sync.cfg",
+		"user://autotest_rankings.json", "user://autotest_export_bundle.ashfall.json",
 	]
 	for si in MAX_HERO_SLOTS:
 		paths.append("user://autotest_hero_slot_%d.json" % si)
@@ -91,7 +98,30 @@ static var data: Dictionary = {
 	"cam_zoom": 1,             # 0 Close, 1 Standard, 2 Far
 	"master_vol": 0.85,        # 0.0..1.0
 	"show_fps": true,
+	"github_repo": "dcquijano/ashfall-3d-story",
+	"github_branch": "main",
+	"github_auto_sync": true,
+	"rankings_relay_url": "",
 }
+
+
+static func get_github_token() -> String:
+	var cfg := ConfigFile.new()
+	if cfg.load(_gh_secret_path()) == OK:
+		return String(cfg.get_value("github", "token", "")).strip_edges()
+	return ""
+
+
+static func set_github_token(tok: String) -> bool:
+	var clean: String = tok.strip_edges()
+	var cfg := ConfigFile.new()
+	cfg.set_value("github", "token", clean)
+	return cfg.save(_gh_secret_path()) == OK
+
+
+static func generate_hero_id(cls_id: String, hero_name: String) -> String:
+	var seed_str: String = "%s|%s|%d|%d" % [cls_id, hero_name, Time.get_unix_time_from_system(), randi()]
+	return "hero_" + seed_str.sha256_text().substr(0, 16)
 
 
 static func _load_version() -> void:
@@ -453,6 +483,14 @@ static func _migrate_save_additive(raw: Dictionary, cls_id: String) -> Dictionar
 		s["patch_history"] = [old_ver]
 	if not (s["patch_history"] as Array).has(game_version):
 		(s["patch_history"] as Array).append(game_version)
+	# Additive PvP Deathmatch & Auto-Ranking identity fields (Schema v9)
+	if String(s.get("hero_id", "")).strip_edges() == "":
+		s["hero_id"] = generate_hero_id(cls_id, String(s.get("hero_name", "Hero")))
+	s["duel_wins"] = maxi(0, int(s.get("duel_wins", 0)))
+	s["duel_losses"] = maxi(0, int(s.get("duel_losses", 0)))
+	s["duel_streak"] = maxi(0, int(s.get("duel_streak", 0)))
+	s["duel_best_streak"] = maxi(int(s["duel_streak"]), int(s.get("duel_best_streak", 0)))
+	s["elo_rating"] = clampi(int(s.get("elo_rating", 1000)), 100, 4000)
 
 	# Additive custom stats merge (keeps all existing stats, adds any newly added stat keys at 0)
 	var cs_merged: Dictionary = HeroCustom.sanitize_stats(s.get("custom_stats", {}))
@@ -520,6 +558,16 @@ static func save_hero(game) -> bool:
 	payload["game_version"] = game_version
 	payload["patch_history"] = hist
 	payload["slot_idx"] = active_slot
+	if p.hero_id.strip_edges() == "":
+		p.hero_id = String(existing.get("hero_id", "")) if same_hero else ""
+	if p.hero_id.strip_edges() == "":
+		p.hero_id = generate_hero_id(p.cls_id, p.hero_name)
+	payload["hero_id"] = p.hero_id
+	payload["duel_wins"] = maxi(0, p.duel_wins)
+	payload["duel_losses"] = maxi(0, p.duel_losses)
+	payload["duel_streak"] = maxi(0, p.duel_streak)
+	payload["duel_best_streak"] = maxi(p.duel_streak, p.duel_best_streak)
+	payload["elo_rating"] = clampi(p.elo_rating, 100, 4000)
 	payload["cls_id"] = p.cls_id
 	payload["hero_name"] = p.hero_name
 	payload["appearance"] = p.appearance.duplicate(true)
@@ -577,6 +625,12 @@ static func load_hero_into(game, p, slot_idx: int = -1) -> Dictionary:
 	if raw.is_empty():
 		return {}
 	var s: Dictionary = _migrate_save_additive(raw, p.cls_id)
+	p.hero_id = String(s.get("hero_id", generate_hero_id(p.cls_id, p.hero_name)))
+	p.duel_wins = maxi(0, int(s.get("duel_wins", 0)))
+	p.duel_losses = maxi(0, int(s.get("duel_losses", 0)))
+	p.duel_streak = maxi(0, int(s.get("duel_streak", 0)))
+	p.duel_best_streak = maxi(p.duel_streak, int(s.get("duel_best_streak", 0)))
+	p.elo_rating = clampi(int(s.get("elo_rating", 1000)), 100, 4000)
 	p.level = maxi(1, int(s.get("level", 1)))
 	p.xp = maxf(0.0, float(s.get("xp", 0.0)))
 	p.xp_next = maxf(60.0, float(s.get("xp_next", 60.0 * pow(p.level, 1.4))))
@@ -667,3 +721,203 @@ static func load_hero_into(game, p, slot_idx: int = -1) -> Dictionary:
 	game.world_boss_kills = maxi(0, int(s.get("world_boss_kills", 0)))
 	game.world_boss_idx = posmod(int(s.get("world_boss_idx", 0)), Data.WORLD_BOSSES.size())
 	return s
+
+
+# ------------------------------------------------------------------ Portable Save Export & Import (Cross-PC Safety!)
+static func _canonical_json(val) -> String:
+	# Normalize through JSON round-trip so GDScript int vs parsed JSON float always hash identically!
+	var norm = JSON.parse_string(JSON.stringify(val, "", true))
+	return JSON.stringify(norm if norm != null else val, "", true)
+
+
+static func _sanitize_import_hero(raw: Dictionary) -> Dictionary:
+	var cid: String = String(raw.get("cls_id", "")).strip_edges()
+	if not Data.CLASSES.has(cid):
+		return {}
+	var s: Dictionary = _migrate_save_additive(raw, cid)
+	s["cls_id"] = cid
+	var hname: String = String(s.get("hero_name", Data.CLASSES[cid]["name"])).strip_edges().substr(0, 28)
+	if hname == "":
+		hname = String(Data.CLASSES[cid]["name"])
+	s["hero_name"] = hname
+	s["level"] = clampi(int(s.get("level", 1)), 1, 200)
+	s["xp"] = maxf(0.0, float(s.get("xp", 0.0)))
+	s["xp_next"] = maxf(60.0, float(s.get("xp_next", 60.0 * pow(int(s["level"]), 1.4))))
+	s["gold"] = clampi(int(s.get("gold", 0)), 0, 99999999)
+	s["crystals"] = clampi(int(s.get("crystals", 0)), 0, 99999)
+	s["potions"] = clampi(int(s.get("potions", 3)), 0, 9)
+	s["floor_n"] = clampi(int(s.get("floor_n", 1)), 1, 999)
+	s["highest_floor"] = clampi(maxi(int(s["floor_n"]), int(s.get("highest_floor", 1))), 1, 999)
+	s["kills"] = clampi(int(s.get("kills", 0)), 0, 99999999)
+	s["world_boss_kills"] = clampi(int(s.get("world_boss_kills", 0)), 0, 999999)
+	s["town_rank"] = clampi(int(s.get("town_rank", 1)), 1, 5)
+	if s.get("bag") is Array and (s["bag"] as Array).size() > Player3D.BAG_SIZE:
+		s["bag"] = (s["bag"] as Array).slice(0, Player3D.BAG_SIZE)
+	return s
+
+
+static func default_export_path() -> String:
+	var dt: Dictionary = Time.get_datetime_dict_from_system()
+	var stamp: String = "%04d%02d%02d_%02d%02d" % [int(dt.get("year", 2026)), int(dt.get("month", 1)), int(dt.get("day", 1)), int(dt.get("hour", 0)), int(dt.get("minute", 0))]
+	var base_dir: String = OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+	if base_dir.strip_edges() == "" or not DirAccess.dir_exists_absolute(base_dir):
+		base_dir = ProjectSettings.globalize_path("user://")
+	return base_dir.path_join("Ashfall_SaveBackup_%s.ashfall.json" % stamp)
+
+
+static func export_save_bundle(target_path: String, game = null) -> Dictionary:
+	_ensure_roster_ready()
+	if game != null and game.player != null and game.state == "playing":
+		save_hero(game)
+	var clean_path: String = target_path.strip_edges()
+	if clean_path == "":
+		return {"ok": false, "path": "", "heroes": 0, "error": "No destination file path selected."}
+	var slots_out: Dictionary = {}
+	var count: int = 0
+	for si in MAX_HERO_SLOTS:
+		var d: Dictionary = peek_slot(si)
+		if not d.is_empty():
+			slots_out[str(si)] = d
+			count += 1
+	if count == 0:
+		return {"ok": false, "path": clean_path, "heroes": 0, "error": "No saved characters found to export yet."}
+	var payload: Dictionary = {
+		"active_slot": active_slot,
+		"game_version": game_version,
+		"save_schema": SAVE_SCHEMA,
+		"slots": slots_out,
+	}
+	var bundle: Dictionary = {
+		"format": "ashfall_save_bundle",
+		"bundle_version": 1,
+		"game": "Ashfall 3D",
+		"exported_at_utc": Time.get_datetime_string_from_system(true),
+		"checksum_sha256": _canonical_json(payload).sha256_text(),
+		"payload": payload,
+	}
+	var out_str: String = JSON.stringify(bundle, "\t")
+	var f := FileAccess.open(clean_path, FileAccess.WRITE)
+	if f == null:
+		return {"ok": false, "path": clean_path, "heroes": 0, "error": "Could not write file (check folder permissions)."}
+	f.store_string(out_str)
+	f.close()
+	return {"ok": true, "path": clean_path, "heroes": count, "error": ""}
+
+
+static func _backup_local_roster_before_import() -> String:
+	var bak_slots: Dictionary = {}
+	for si in MAX_HERO_SLOTS:
+		var d: Dictionary = peek_slot(si)
+		if not d.is_empty():
+			bak_slots[str(si)] = d
+	if bak_slots.is_empty():
+		return ""
+	var bp: String = ("user://autotest_pre_import_bak.json" if test_mode else "user://pre_import_backup_%d.json" % Time.get_unix_time_from_system())
+	var f := FileAccess.open(bp, FileAccess.WRITE)
+	if f == null:
+		return ""
+	f.store_string(JSON.stringify({"active_slot": active_slot, "slots": bak_slots}, "\t"))
+	f.close()
+	return bp
+
+
+static func import_save_bundle(source_path: String) -> Dictionary:
+	_ensure_roster_ready()
+	var clean_path: String = source_path.strip_edges()
+	if clean_path == "" or not FileAccess.file_exists(clean_path):
+		return {"ok": false, "imported": 0, "active_slot": active_slot, "backup_path": "", "error": "Save file not found."}
+	var rf := FileAccess.open(clean_path, FileAccess.READ)
+	if rf == null:
+		return {"ok": false, "imported": 0, "active_slot": active_slot, "backup_path": "", "error": "Could not open save file."}
+	var f_len: int = rf.get_length()
+	if f_len <= 2 or f_len > MAX_IMPORT_BYTES:
+		rf.close()
+		return {"ok": false, "imported": 0, "active_slot": active_slot, "backup_path": "", "error": "Save file size is invalid (max 2 MB)."}
+	var txt: String = rf.get_as_text()
+	rf.close()
+	var parsed = JSON.parse_string(txt)
+	if not (parsed is Dictionary):
+		return {"ok": false, "imported": 0, "active_slot": active_slot, "backup_path": "", "error": "Invalid JSON format — not an Ashfall save file."}
+	var root: Dictionary = parsed
+	var incoming_slots: Array = [] # Array of {slot_hint: int, data: Dictionary}
+	var want_active: int = -1
+	if String(root.get("format", "")) == "ashfall_save_bundle":
+		var payload_raw = root.get("payload", null)
+		if not (payload_raw is Dictionary):
+			return {"ok": false, "imported": 0, "active_slot": active_slot, "backup_path": "", "error": "Corrupted backup bundle (missing payload)."}
+		var given_sum: String = String(root.get("checksum_sha256", "")).strip_edges().to_lower()
+		if given_sum != "":
+			var calc_sum: String = _canonical_json(payload_raw).sha256_text().to_lower()
+			if calc_sum != given_sum:
+				return {"ok": false, "imported": 0, "active_slot": active_slot, "backup_path": "", "error": "Checksum mismatch — save file was modified or corrupted!"}
+		var slots_dict = (payload_raw as Dictionary).get("slots", {})
+		if not (slots_dict is Dictionary) or (slots_dict as Dictionary).is_empty():
+			return {"ok": false, "imported": 0, "active_slot": active_slot, "backup_path": "", "error": "Backup bundle contains no hero characters."}
+		want_active = clampi(int((payload_raw as Dictionary).get("active_slot", 0)), 0, MAX_HERO_SLOTS - 1)
+		for k in (slots_dict as Dictionary).keys():
+			var raw_h = (slots_dict as Dictionary)[k]
+			if raw_h is Dictionary:
+				var san: Dictionary = _sanitize_import_hero(raw_h)
+				if not san.is_empty():
+					var shint: int = clampi(int(str(k)), 0, MAX_HERO_SLOTS - 1) if str(k).is_valid_int() else -1
+					incoming_slots.append({"slot_hint": shint, "data": san})
+	elif root.has("cls_id"):
+		# Single raw hero save file (e.g. hero_slot_0.json or savegame.json)
+		var san_single: Dictionary = _sanitize_import_hero(root)
+		if san_single.is_empty():
+			return {"ok": false, "imported": 0, "active_slot": active_slot, "backup_path": "", "error": "Unrecognized hero class in save file."}
+		incoming_slots.append({"slot_hint": -1, "data": san_single})
+	else:
+		return {"ok": false, "imported": 0, "active_slot": active_slot, "backup_path": "", "error": "File is not a valid Ashfall save backup."}
+	if incoming_slots.is_empty():
+		return {"ok": false, "imported": 0, "active_slot": active_slot, "backup_path": "", "error": "No valid characters found in save file."}
+	var backup_path: String = _backup_local_roster_before_import()
+	var imported_n: int = 0
+	var first_imported_slot: int = -1
+	var active_target_slot: int = -1
+	for entry in incoming_slots:
+		var shint: int = int(entry["slot_hint"])
+		var hdata: Dictionary = entry["data"]
+		var hid: String = String(hdata.get("hero_id", ""))
+		var hname: String = String(hdata.get("hero_name", ""))
+		var hcls: String = String(hdata.get("cls_id", ""))
+		var dst: int = -1
+		# 1. Update matching hero_id if already present locally
+		for si in MAX_HERO_SLOTS:
+			var ex: Dictionary = peek_slot(si)
+			if not ex.is_empty() and hid != "" and String(ex.get("hero_id", "")) == hid:
+				dst = si
+				break
+		# 2. Otherwise update same hero_name + cls_id if present
+		if dst < 0:
+			for si in MAX_HERO_SLOTS:
+				var ex2: Dictionary = peek_slot(si)
+				if not ex2.is_empty() and String(ex2.get("hero_name", "")) == hname and String(ex2.get("cls_id", "")) == hcls:
+					dst = si
+					break
+		# 3. Otherwise prefer original slot_hint if empty
+		if dst < 0 and shint >= 0 and peek_slot(shint).is_empty():
+			dst = shint
+		# 4. Otherwise pick first empty slot so existing local heroes are NEVER overwritten!
+		if dst < 0:
+			dst = first_empty_slot()
+		# 5. Only overwrite slot_hint / active_slot if all 10 slots are occupied
+		if dst < 0:
+			dst = shint if shint >= 0 else active_slot
+		hdata["slot_idx"] = dst
+		var jstr: String = JSON.stringify(hdata, "\t")
+		if _write_atomic(_slot_path(dst), _slot_bak_path(dst), _slot_tmp_path(dst), jstr):
+			imported_n += 1
+			if first_imported_slot < 0:
+				first_imported_slot = dst
+			if shint == want_active:
+				active_target_slot = dst
+	if active_target_slot < 0 and first_imported_slot >= 0:
+		active_target_slot = first_imported_slot
+	if active_target_slot >= 0:
+		active_slot = active_target_slot
+		_save_roster_meta()
+		var act_d: Dictionary = peek_slot(active_slot)
+		if not act_d.is_empty():
+			_write_atomic(_save_path(), _save_bak_path(), _save_tmp_path(), JSON.stringify(act_d, "\t"))
+	return {"ok": imported_n > 0, "imported": imported_n, "active_slot": active_slot, "backup_path": backup_path, "error": "" if imported_n > 0 else "Failed to write imported slots."}

@@ -18,8 +18,10 @@ Double-click **`Ashfall.exe`** (native Windows launcher with official Ashfall 3D
 | `T` | Swap between your class's 2 Season 16 Meta Builds on the fly |
 | `I` / `B` | Inventory & Equipment (left click equip, right click salvage) |
 | `F5` | Quick Save Hero & Settings (`user://savegame.json` & `user://settings.cfg`) |
-| `O` | Hardware & Graphics Settings (RTX / GTX / Dell Laptop / Low presets) |
-| `N` | **Solo & Co-Op Multiplayer Lobby** (Host / Join 4-Player Co-Op Party + Live Chat) |
+| `O` | Hardware & Graphics Settings + **Character Save Export/Import & GitHub Sync** |
+| `N` | **Solo & Co-Op Multiplayer Lobby** (4-Player Co-Op, **Deathmatch PvP Duels**, **Item Trading** & Live Chat) |
+| `L` | **Live Auto-Rankings & Deathmatch Leaderboard** (Syncs real-time with GitHub!) |
+| `Enter` | **In-Game Multiplayer Live Chat** (`/duel`, `/trade` slash commands supported) |
 | `W` | **Colossal 3D World Boss Raid Arena** (Solo & 4-Player Co-Op Titan Battles) |
 | `H` | Title Screen: **10-Slot Character Roster** · In-Game: Town Portal / Waypoint |
 | `Esc` / `P` | Sanctuary Game Menu (Resume, Save, Settings, Save & Title, Save & Exit) |
@@ -53,4 +55,23 @@ Each Act opens in a 3D Sanctuary Town Square framed by 7 custom 3D medieval buil
 - **Full 3D PBR World & Articulated Rigs**: Normal-mapped stone floors/walls, dynamic lighting/shadows, procedural flame shader, 3D arcing blood spray & wet splatters, 3D slashes, lightning bolts, and ground auras.
 - **3-Act Story Campaign + Nightmare Tiers**: *Act I: Ashes of the Abbey*, *Act II: The Blighted Choir*, *Act III: Heart of the Ashfall*, plus Endless Nightmare floors.
 - **Randomized Loot System**: Zero Normal/Common drops — every drop rolls randomized Magic/Rare gear with a strict **1% Legendary** chance and 8 build-defining Legendary Aspects.
-- **Hardware-Adaptive Optimization**: Automatic GPU detection and presets for **NVIDIA RTX (Ultra)**, **NVIDIA GTX (High)**, **Dell / Laptop (Balanced)**, and **Low / Power Saver**, with persistent Save & Exit support.
+- **Hardware-Adaptive Optimization**: Automatic GPU detection and presets for **NVIDIA RTX (Ultra)**, **NVIDIA GTX (High)**, **Dell / Laptop (Balanced)**, and **Low / Power Saver**, with persistent Save & Exit + **Portable Cross-PC Save Backup Export/Import (`.ashfall.json`, SHA-256 verified)**.
+- **Multiplayer Deathmatch Duels, Live Chat & Safe Item Trading**: Challenge party heroes to Best-of-3 PvP Deathmatch Duels (auto Elo & streak rankings), chat live in-game (`[Enter]`), and trade items/gold/crystals with two-phase anti-scam Lock & Confirm.
+
+<!-- RANKINGS:START -->
+## Live Auto-Rankings & Deathmatch Leaderboard (Real-Time)
+
+*Auto-updated via GitHub Actions · [Full Leaderboard](RANKINGS.md)*
+
+### Top 10 Overall Heroes
+
+| Rank | Hero | Class | Tier | Level | Highest Floor | Acts | World Bosses | PvP W-L | Power Score |
+|---:|---|---|---|---:|---:|---:|---:|:---:|---:|
+| — | *No heroes synced yet — open Settings `[O]` → Save Backup & GitHub Sync* | — | — | — | — | — | — | — | — |
+
+### Top 10 Deathmatch Duelists (PvP Elo)
+
+| Rank | Duelist | Class | Tier | Elo Rating | Wins | Losses | Win Rate | Best Streak |
+|---:|---|---|---|---:|---:|---:|---:|---:|
+| — | *No ranked Deathmatch Duels yet* | — | — | — | — | — | — | — |
+<!-- RANKINGS:END -->

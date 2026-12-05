@@ -25,6 +25,7 @@ var minimap_rev: int = 0
 var _last_reveal_tile := Vector2i(-999, -999)
 var floor_num: int = 1
 var last_seed: int = 0
+var is_duel_arena: bool = false
 var theme: Dictionary = {}
 var theme_idx: int = 0
 var _braziers: Array = []
@@ -222,12 +223,16 @@ func _connect(a: int, b: int) -> void:
 	_carve_corr(x, y)
 
 
-func generate(floor_n: int, biome_override: int = -1, fixed_seed: int = -1, world_boss_arena: bool = false) -> void:
+func generate(floor_n: int, biome_override: int = -1, fixed_seed: int = -1, world_boss_arena: bool = false, duel_arena: bool = false) -> void:
 	Art.ensure_loaded()
+	is_duel_arena = duel_arena
 	last_seed = fixed_seed if fixed_seed >= 0 else int((Time.get_ticks_usec() ^ randi()) & 0x7FFFFFFF)
 	seed(last_seed)
 	floor_num = floor_n
-	if biome_override >= 0 and biome_override < Data.THEMES.size():
+	if duel_arena:
+		# Dedicated Crimson Blood-Moon Colosseum palette (index 8 = Crimson Citadel if available)
+		theme_idx = 8 if Data.THEMES.size() > 8 else 0
+	elif biome_override >= 0 and biome_override < Data.THEMES.size():
 		theme_idx = biome_override
 	elif floor_n <= Data.THEMES.size():
 		theme_idx = (floor_n - 1) % Data.THEMES.size()
@@ -247,6 +252,39 @@ func generate(floor_n: int, biome_override: int = -1, fixed_seed: int = -1, worl
 	town_gates.clear()
 	_last_reveal_tile = Vector2i(-999, -999)
 	minimap_rev += 1
+	if duel_arena:
+		# Dedicated Octagonal 3D Blood-Moon Gladiator Colosseum for PvP Deathmatch Duels!
+		layout_name = "Blood-Moon Duel Colosseum"
+		var cx_t: int = W / 2
+		var cy_t: int = H / 2
+		var ar := Rect2i(cx_t - 12, cy_t - 12, 24, 24)
+		rooms.append(ar)
+		for y in range(ar.position.y, ar.end.y):
+			for x in range(ar.position.x, ar.end.x):
+				var dx: int = absi(x - cx_t)
+				var dy: int = absi(y - cy_t)
+				# Octagonal colosseum bevel at the 4 outer corners
+				if dx + dy <= 18:
+					grid[y * W + x] = 1
+		# 4 symmetric 2x2 tactical cover monoliths at the diagonal quadrants
+		for po in [Vector2i(-6, -6), Vector2i(4, -6), Vector2i(-6, 4), Vector2i(4, 4)]:
+			for py in 2:
+				for px in 2:
+					grid[(cy_t + po.y + py) * W + (cx_t + po.x + px)] = 0
+		start_room = 0
+		boss_room = 0
+		shrine_rooms = []
+		treasure_room = -1
+		_build_astar()
+		_build_3d_geometry()
+		explored.resize(W * H)
+		explored.fill(0)
+		minimap_img = Image.create(W + MM_PAD * 2, H + MM_PAD * 2, false, Image.FORMAT_RGBA8)
+		minimap_img.fill(Color(0, 0, 0, 0))
+		minimap_tex = ImageTexture.create_from_image(minimap_img)
+		minimap_dirty = false
+		randomize()
+		return
 	if world_boss_arena:
 		# Colossal Open World Boss Colosseum linked directly to Ashfall Sanctuary Town!
 		layout_name = "World Boss Colosseum"
@@ -482,7 +520,11 @@ func _build_3d_geometry() -> void:
 	mm_caps.material_override = cap_mat
 	add_child(mm_caps)
 
-	# 3. 3D Braziers, Sanctuary Campfire & Fortified Medieval Town (Walls, 4 Watchtowers, Gates)
+	# 3. Dedicated Blood-Moon Duel Colosseum vs Standard Sanctuary Town & Dungeon Braziers
+	if is_duel_arena:
+		_build_duel_arena_structures()
+		_build_mountain_horizon()
+		return
 	var tc: Color = theme["torch"]
 	var camp := Brazier3D.new()
 	camp.setup(Color(1.0, 0.58, 0.22), true, true)
@@ -508,6 +550,147 @@ func _build_3d_geometry() -> void:
 			_braziers.append(b)
 	_build_biome_scenery()
 	_build_mountain_horizon()
+
+
+func _build_duel_arena_structures() -> void:
+	## Grand 3D Blood-Moon Gladiator Colosseum: glowing crimson/gold combat rings,
+	## twin Challenger Pedestals & Gateways, 4 fluted tactical cover obelisks,
+	## tiered stone spectator grandstands, 12 war banners, and 8 roaring braziers!
+	var center: Vector3 = room_center_3d(start_room)
+	var root := Node3D.new()
+	root.position = center
+	add_child(root)
+
+	var stone_dark := _tmat(Color(0.14, 0.12, 0.16), 0.12, 0.86)
+	var stone_mid := _tmat(Color(0.24, 0.20, 0.24), 0.10, 0.82)
+	var iron_m := _tmat(Color(0.16, 0.15, 0.18), 0.82, 0.34)
+	var gold_m := _tmat(Color(0.92, 0.74, 0.30), 0.86, 0.28, Color(0.95, 0.72, 0.22), 0.35)
+	var crimson_glow := _tmat(Color(0.86, 0.16, 0.14), 0.18, 0.32, Color(0.95, 0.20, 0.14), 1.05)
+	var gold_glow := _tmat(Color(0.88, 0.70, 0.24), 0.35, 0.30, Color(0.95, 0.72, 0.22), 0.95)
+	var emerald_glow := _tmat(Color(0.20, 0.82, 0.48), 0.25, 0.30, Color(0.24, 0.88, 0.52), 0.95)
+	var banner_red := _tmat(Color(0.62, 0.08, 0.10), 0.05, 0.82)
+	var banner_gold := _tmat(Color(0.84, 0.64, 0.20), 0.25, 0.65)
+
+	# 1. Inlaid Glowing Combat Rings & Crossed Arena Floor Runes
+	for ring_spec in [[15.0, 48, 0.42, crimson_glow], [5.8, 32, 0.26, gold_glow]]:
+		var rad: float = float(ring_spec[0])
+		var segs: int = int(ring_spec[1])
+		var thick: float = float(ring_spec[2])
+		var rmat: Material = ring_spec[3]
+		var seg_len: float = (TAU * rad / float(segs)) * 0.92
+		var seg_m := BoxMesh.new()
+		seg_m.size = Vector3(seg_len, 0.05, thick)
+		for i in segs:
+			var a: float = TAU * float(i) / float(segs)
+			var mi := MeshInstance3D.new()
+			mi.mesh = seg_m
+			mi.material_override = rmat
+			mi.position = Vector3(cos(a) * rad, 0.03, sin(a) * rad)
+			mi.rotation.y = -a + PI * 0.5
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(mi)
+
+	# Center crossed-blades arena emblem + outer cardinal battle lines
+	for rot_y in [0.0, PI * 0.5, PI * 0.25, -PI * 0.25]:
+		var ln := MeshInstance3D.new()
+		var lb := BoxMesh.new()
+		lb.size = Vector3(11.0 if absf(rot_y) < 0.1 or absf(rot_y - PI * 0.5) < 0.1 else 7.5, 0.04, 0.22)
+		ln.mesh = lb
+		ln.material_override = gold_glow if absf(rot_y) < 0.1 or absf(rot_y - PI * 0.5) < 0.1 else crimson_glow
+		ln.position = Vector3(0, 0.025, 0)
+		ln.rotation.y = rot_y
+		ln.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(ln)
+	var center_med := MeshInstance3D.new()
+	var cm_cyl := CylinderMesh.new()
+	cm_cyl.top_radius = 1.65
+	cm_cyl.bottom_radius = 1.85
+	cm_cyl.height = 0.08
+	cm_cyl.radial_segments = 20
+	center_med.mesh = cm_cyl
+	center_med.material_override = stone_dark
+	center_med.position = Vector3(0, 0.04, 0)
+	center_med.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(center_med)
+
+	# 2. West & East Challenger Starting Pedestals + Gladiator Arch Gateways
+	for side_spec in [[-9.2, emerald_glow, -21.5], [9.2, crimson_glow, 21.5]]:
+		var px: float = float(side_spec[0])
+		var pmat: Material = side_spec[1]
+		var gx: float = float(side_spec[2])
+		var ped := MeshInstance3D.new()
+		var pc := CylinderMesh.new()
+		pc.top_radius = 1.95
+		pc.bottom_radius = 2.2
+		pc.height = 0.09
+		pc.radial_segments = 20
+		ped.mesh = pc
+		ped.material_override = stone_dark
+		ped.position = Vector3(px, 0.045, 0.0)
+		ped.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(ped)
+		# Crisp glowing outer rim segments around the dark stone pedestal
+		var rim_m := BoxMesh.new()
+		rim_m.size = Vector3(0.68, 0.06, 0.18)
+		for ri in 18:
+			var ra: float = TAU * float(ri) / 18.0
+			var rm := MeshInstance3D.new()
+			rm.mesh = rim_m
+			rm.material_override = pmat
+			rm.position = Vector3(px + cos(ra) * 2.05, 0.06, sin(ra) * 2.05)
+			rm.rotation.y = -ra + PI * 0.5
+			rm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(rm)
+		# Ornate Gladiator Entry Archway on the West & East Colosseum wall
+		_tbox(root, Vector3(1.6, 5.4, 1.6), stone_mid, Vector3(gx, 2.7, -3.4))
+		_tbox(root, Vector3(1.6, 5.4, 1.6), stone_mid, Vector3(gx, 2.7, 3.4))
+		_tbox(root, Vector3(1.9, 1.3, 8.8), stone_dark, Vector3(gx, 5.6, 0.0))
+		_tbox(root, Vector3(0.4, 0.4, 7.6), pmat, Vector3(gx - signf(gx) * 0.85, 5.6, 0.0))
+		# Iron portcullis grate bars
+		for bz in [-2.2, -1.1, 0.0, 1.1, 2.2]:
+			_tbox(root, Vector3(0.14, 4.8, 0.14), iron_m, Vector3(gx, 2.4, bz))
+
+	# 3. Tiered Colosseum Spectator Grandstands & Battlements + 12 War Banners!
+	for wall_spec in [
+		[Vector3(0, 0, -25.2), 0.0, 28.0],
+		[Vector3(0, 0, 25.2), PI, 28.0],
+		[Vector3(-25.2, 0, 0), PI * 0.5, 28.0],
+		[Vector3(25.2, 0, 0), -PI * 0.5, 28.0],
+	]:
+		var wp: Vector3 = wall_spec[0]
+		var wyaw: float = float(wall_spec[1])
+		var wlen: float = float(wall_spec[2])
+		var stand := Node3D.new()
+		stand.position = wp
+		stand.rotation.y = wyaw
+		root.add_child(stand)
+		# 3 stepped stone seating tiers rising behind the arena wall
+		_tbox(stand, Vector3(wlen, 1.4, 2.2), stone_mid, Vector3(0, 3.3, -1.2))
+		_tbox(stand, Vector3(wlen + 2.5, 1.6, 2.4), stone_dark, Vector3(0, 4.7, -3.2))
+		_tbox(stand, Vector3(wlen + 5.0, 2.2, 2.4), stone_mid, Vector3(0, 6.2, -5.2))
+		# 3 tall War Banners along each Colosseum wall
+		for bi in [-9.0, 0.0, 9.0]:
+			_tbox(stand, Vector3(0.16, 5.2, 0.16), iron_m, Vector3(bi, 5.8, -0.2))
+			_tbox(stand, Vector3(1.5, 0.16, 0.16), gold_m, Vector3(bi, 8.1, -0.1))
+			_tbox(stand, Vector3(1.3, 2.8, 0.08), banner_red, Vector3(bi, 6.6, 0.0))
+			_tbox(stand, Vector3(0.32, 2.4, 0.10), banner_gold, Vector3(bi, 6.6, 0.02))
+
+	# 4. Ornate Obelisk Crowns & Gold Trim on the 4 Tactical Cover Monoliths
+	for po in [Vector2(-10.0, -10.0), Vector2(10.0, -10.0), Vector2(-10.0, 10.0), Vector2(10.0, 10.0)]:
+		var p3 := Vector3(po.x, 0.0, po.y)
+		_tbox(root, Vector3(4.3, 0.35, 4.3), gold_m, p3 + Vector3(0, 2.75, 0))
+		_tbox(root, Vector3(2.8, 1.4, 2.8), stone_dark, p3 + Vector3(0, 3.6, 0))
+		_tbox(root, Vector3(1.4, 0.9, 1.4), crimson_glow, p3 + Vector3(0, 4.75, 0))
+
+	# 5. 8 Roaring 3D Colosseum Fire Braziers symmetrically illuminating the Arena!
+	for i in 8:
+		var a: float = TAU * float(i) / 8.0 + PI / 8.0
+		var b := Brazier3D.new()
+		var bcol: Color = Color(1.0, 0.30, 0.16) if i % 2 == 0 else Color(1.0, 0.72, 0.24)
+		b.setup(bcol, i < 2, false)
+		b.position = center + Vector3(cos(a) * 16.2, 0.0, sin(a) * 16.2)
+		add_child(b)
+		_braziers.append(b)
 
 
 func _mountain_h(ang: float, t: float, seed_v: float) -> float:

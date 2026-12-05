@@ -1,0 +1,231 @@
+name: Update Live Ashfall Rankings
+
+on:
+  repository_dispatch:
+    types: [ashfall-ranking-update]
+  workflow_dispatch:
+  push:
+    paths:
+      - 'rankings/leaderboard.json'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ashfall-rankings-update
+  cancel-in-progress: false
+
+jobs:
+  update-rankings:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Merge, validate & regenerate live rankings
+        env:
+          INCOMING_PAYLOAD: ${{ toJson(github.event.client_payload) }}
+        run: |
+          python3 - <<'PY'
+          import datetime
+          import hashlib
+          import json
+          import os
+          import re
+
+          BOARD_PATH = "rankings/leaderboard.json"
+          RANKINGS_MD = "RANKINGS.md"
+          README_MD = "README.md"
+          VALID_CLASSES = {
+              "sorcerer", "rogue", "druid", "warlock", "paladin", "spiritborn",
+              "necromancer", "barbarian", "monk", "demon_hunter", "blood_knight", "ronin"
+          }
+          DIFF_MULT = {"easy": 0.85, "normal": 1.0, "hard": 1.18, "hell": 1.40, "nightmare": 1.70}
+
+          def clamp(v, lo, hi):
+              try:
+                  n = int(v)
+              except Exception:
+                  n = lo
+              return max(lo, min(hi, n))
+
+          def safe_md(s):
+              s = re.sub(r"[\r\n\t]+", " ", str(s)).strip()
+              s = re.sub(r"[|`*_<>\[\]\\]", "", s)
+              return s[:28] or "Hero"
+
+          def calc_score(e):
+              pve = (
+                  e["level"] * 120
+                  + e["highest_floor"] * 95
+                  + e["acts_cleared"] * 260
+                  + e["world_boss_kills"] * 420
+                  + min(e["kills"], 50000) * 2
+              )
+              pvp = e["duel_wins"] * 180 + max(0, e["elo"] - 1000) * 3 + e["duel_best_streak"] * 45
+              return max(0, round(pve * DIFF_MULT.get(e["difficulty"], 1.0)) + pvp)
+
+          def calc_tier(score, elo):
+              if score >= 18000 or elo >= 1650: return "Ashfall Legend"
+              if score >= 11000 or elo >= 1450: return "Immortal"
+              if score >= 6500 or elo >= 1300: return "Diamond"
+              if score >= 3600 or elo >= 1180: return "Platinum"
+              if score >= 1800 or elo >= 1080: return "Gold"
+              if score >= 800: return "Silver"
+              if score >= 300: return "Bronze"
+              return "Iron"
+
+          def sanitize_entry(raw):
+              if not isinstance(raw, dict):
+                  return None
+              cls_id = str(raw.get("cls_id", "sorcerer")).strip().lower()
+              if cls_id not in VALID_CLASSES:
+                  cls_id = "sorcerer"
+              name = safe_md(raw.get("hero_name", cls_id.replace("_", " ").title()))
+              hid = re.sub(r"[^A-Za-z0-9_-]", "", str(raw.get("hero_id", "")))[:32]
+              if not hid:
+                  hid = "hero_" + hashlib.sha256(f"{cls_id}|{name}".encode()).hexdigest()[:16]
+              diff = str(raw.get("difficulty", "normal")).strip().lower()
+              if diff not in DIFF_MULT:
+                  diff = "normal"
+              dw = clamp(raw.get("duel_wins", 0), 0, 99999)
+              dl = clamp(raw.get("duel_losses", 0), 0, 99999)
+              ds = clamp(raw.get("duel_streak", 0), 0, 999)
+              dbs = max(ds, clamp(raw.get("duel_best_streak", 0), 0, 999))
+              elo = clamp(raw.get("elo", 1000), 100, 4000)
+              now_dt = datetime.datetime.now(datetime.timezone.utc)
+              e = {
+                  "hero_id": hid,
+                  "hero_name": name,
+                  "cls_id": cls_id,
+                  "level": clamp(raw.get("level", 1), 1, 200),
+                  "highest_floor": clamp(raw.get("highest_floor", 1), 1, 999),
+                  "acts_cleared": clamp(raw.get("acts_cleared", 0), 0, 50),
+                  "kills": clamp(raw.get("kills", 0), 0, 99999999),
+                  "world_boss_kills": clamp(raw.get("world_boss_kills", 0), 0, 999999),
+                  "difficulty": diff,
+                  "duel_wins": dw,
+                  "duel_losses": dl,
+                  "duel_streak": ds,
+                  "duel_best_streak": dbs,
+                  "elo": elo,
+                  "updated_at": now_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                  "updated_unix": int(now_dt.timestamp()),
+              }
+              e["score"] = calc_score(e)
+              e["tier"] = calc_tier(e["score"], e["elo"])
+              return e
+
+          board = {"schema_version": 1, "repo": os.environ.get("GITHUB_REPOSITORY", "dcquijano/ashfall-3d-story"), "entries": []}
+          if os.path.exists(BOARD_PATH):
+              try:
+                  with open(BOARD_PATH, "r", encoding="utf-8") as f:
+                      loaded = json.load(f)
+                  if isinstance(loaded, dict):
+                      board.update(loaded)
+              except Exception:
+                  pass
+
+          by_id = {}
+          for row in board.get("entries", []):
+              san = sanitize_entry(row)
+              if san:
+                  by_id[san["hero_id"]] = san
+
+          payload_raw = os.environ.get("INCOMING_PAYLOAD", "")
+          if payload_raw:
+              try:
+                  payload = json.loads(payload_raw)
+                  if isinstance(payload, dict) and isinstance(payload.get("entry"), dict):
+                      inc = sanitize_entry(payload["entry"])
+                      if inc:
+                          by_id[inc["hero_id"]] = inc
+              except Exception:
+                  pass
+
+          overall = sorted(by_id.values(), key=lambda x: (x["score"], x["elo"], x["level"]), reverse=True)[:100]
+          pvp = sorted(by_id.values(), key=lambda x: (x["elo"], x["duel_wins"], x["score"]), reverse=True)[:100]
+          now_iso = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+          board["schema_version"] = 1
+          board["updated_at_utc"] = now_iso
+          board["entries"] = overall
+          os.makedirs(os.path.dirname(BOARD_PATH), exist_ok=True)
+          with open(BOARD_PATH, "w", encoding="utf-8") as f:
+              json.dump(board, f, indent=2)
+              f.write("\n")
+
+          def fmt_overall_table(rows, limit):
+              lines = [
+                  "| Rank | Hero | Class | Tier | Level | Highest Floor | Acts | World Bosses | PvP W-L | Power Score |",
+                  "|---:|---|---|---|---:|---:|---:|---:|:---:|---:|",
+              ]
+              if not rows:
+                  lines.append("| — | *No heroes synced yet* | — | — | — | — | — | — | — | — |")
+              for i, e in enumerate(rows[:limit], 1):
+                  cls_lbl = e["cls_id"].replace("_", " ").title()
+                  lines.append(
+                      f"| #{i} | {e['hero_name']} | {cls_lbl} | {e['tier']} | {e['level']} | {e['highest_floor']} | {e['acts_cleared']}/14 | {e['world_boss_kills']} | {e['duel_wins']}W-{e['duel_losses']}L | **{e['score']:,}** |"
+                  )
+              return "\n".join(lines)
+
+          def fmt_pvp_table(rows, limit):
+              lines = [
+                  "| Rank | Duelist | Class | Tier | Elo Rating | Wins | Losses | Win Rate | Best Streak |",
+                  "|---:|---|---|---|---:|---:|---:|---:|---:|",
+              ]
+              if not rows:
+                  lines.append("| — | *No ranked Deathmatch Duels yet* | — | — | — | — | — | — | — |")
+              for i, e in enumerate(rows[:limit], 1):
+                  cls_lbl = e["cls_id"].replace("_", " ").title()
+                  tot = e["duel_wins"] + e["duel_losses"]
+                  wr = f"{round(e['duel_wins'] * 100 / tot)}%" if tot > 0 else "--"
+                  lines.append(
+                      f"| #{i} | {e['hero_name']} | {cls_lbl} | {e['tier']} | **{e['elo']}** | {e['duel_wins']} | {e['duel_losses']} | {wr} | {e['duel_best_streak']} |"
+                  )
+              return "\n".join(lines)
+
+          rankings_md = (
+              "# Ashfall 3D — Live Auto-Rankings & Deathmatch Leaderboard\n\n"
+              "> Automatically updated in real time from **Ashfall 3D** via GitHub Actions (`rankings/leaderboard.json`).\n\n"
+              "## Overall Hero Power Rankings (Top 25)\n\n"
+              + fmt_overall_table(overall, 25)
+              + "\n\n## Deathmatch PvP Duel Leaderboard (Top 25)\n\n"
+              + fmt_pvp_table(pvp, 25)
+              + f"\n\n---\n*Last Updated (UTC): `{now_iso}`*\n"
+          )
+          with open(RANKINGS_MD, "w", encoding="utf-8") as f:
+              f.write(rankings_md)
+
+          if os.path.exists(README_MD):
+              with open(README_MD, "r", encoding="utf-8") as f:
+                  readme = f.read()
+              block = (
+                  "<!-- RANKINGS:START -->\n"
+                  "## Live Auto-Rankings & Deathmatch Leaderboard (Real-Time)\n\n"
+                  f"*Auto-updated via GitHub Actions (`{now_iso}`) · [Full Top-100 Leaderboard](RANKINGS.md)*\n\n"
+                  "### Top 10 Overall Heroes\n\n"
+                  + fmt_overall_table(overall, 10)
+                  + "\n\n### Top 10 Deathmatch Duelists (PvP Elo)\n\n"
+                  + fmt_pvp_table(pvp, 10)
+                  + "\n<!-- RANKINGS:END -->"
+              )
+              if "<!-- RANKINGS:START -->" in readme and "<!-- RANKINGS:END -->" in readme:
+                  readme = re.sub(r"<!-- RANKINGS:START -->.*?<!-- RANKINGS:END -->", block, readme, flags=re.S)
+              else:
+                  readme = readme.rstrip() + "\n\n" + block + "\n"
+              with open(README_MD, "w", encoding="utf-8") as f:
+                  f.write(readme)
+          PY
+
+      - name: Commit & push updated rankings
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add rankings/leaderboard.json RANKINGS.md README.md
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(rankings): auto-update live Ashfall leaderboard"
+            git push
+          fi

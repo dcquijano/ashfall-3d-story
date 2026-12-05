@@ -147,6 +147,8 @@ func title_credits_rect() -> Rect2:
 func _quest_tracker_visible() -> bool:
 	if game == null or game.cur_act.is_empty():
 		return false
+	if game.world_boss_mode:
+		return not game.boss_slain
 	# Once this Chapter/Act's boss is defeated or Act is completed, hide the quest box cleanly
 	if game.boss_slain or (game.floor_n <= Story.ACTS.size() and game.completed_acts.has(game.floor_n)):
 		return false
@@ -191,6 +193,10 @@ func hud_mount_rect() -> Rect2:
 
 func hud_coop_rect() -> Rect2:
 	return Rect2(size.x - 256.0, _right_dock_y0() + 184.0, 242.0, 26.0)
+
+
+func hud_wb_rect() -> Rect2:
+	return Rect2(size.x - 256.0, _right_dock_y0() + 214.0, 242.0, 26.0)
 
 
 func hud_btn_rect(i: int) -> Rect2:
@@ -465,7 +471,7 @@ func _draw_credits_modal() -> void:
 		["Edition & Version", "Ashfall 3D v%s (%s · Patch-Safe Hero Saves)" % [Settings.game_version, Settings.BUILD_CHANNEL]],
 		["Engine & 3D Graphics", "Godot 4.7  ·  PBR Normal Maps  ·  ACES Bloom & Shaders"],
 		["Hardware Optimization", "Auto-Adaptive NVIDIA RTX, GTX & Dell / Laptop Profiles"],
-		["Campaign & Systems", "12 Heroes · 10 Save Slots · Solo & 4P Co-Op · 10 Realms · 5 Difficulties"],
+		["Campaign & Systems", "12 Heroes · 14 Realms · 4 World Bosses · 7 Layouts · Solo & 4P Co-Op"],
 		["Official Repository", "github.com/dcquijano/ashfall-3d-story"],
 	]
 	for i in rows.size():
@@ -539,7 +545,7 @@ func _draw_title() -> void:
 			var acts_n: int = (sv.get("completed_acts", []) as Array).size() if sv.get("completed_acts") is Array else 0
 			var sv_diff: String = String(Data.get_difficulty(String(sv.get("story_difficulty", "normal")))["short"])
 			_text(cr.position + Vector2(10, 18), "[C] %s (%s)" % [hname, sv_diff], 12, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 16, true)
-			_text(cr.position + Vector2(10, 34), "Lv %d %s · Fl %d · %d/10 Acts" % [int(sv.get("level", 1)), cname, int(sv.get("floor_n", 1)), acts_n], 10, Color(0.88, 0.85, 0.78), HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 16)
+			_text(cr.position + Vector2(10, 34), "Lv %d %s · Fl %d · %d/14 Acts" % [int(sv.get("level", 1)), cname, int(sv.get("floor_n", 1)), acts_n], 10, Color(0.88, 0.85, 0.78), HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 16)
 	var rr: Rect2 = title_roster_rect()
 	var rhov: bool = rr.has_point(mp)
 	var saved_n: int = Settings.saved_hero_count()
@@ -858,7 +864,7 @@ func _draw_game() -> void:
 					t_meta += "Cost: %d %s  ·  " % [int(roundf(float(hsk["cost"]) * p.skill_cost_mult(sid_h))), p.cls["res_name"]]
 				if float(hsk.get("cd", 0.0)) > 0.0:
 					t_meta += "CD: %.1fs  ·  " % (float(hsk["cd"]) * p.cd_mult() * p.skill_cd_mult(sid_h))
-				t_meta += "+%d%% Dmg" % ((hrk - 1) * 18)
+				t_meta += "+%d%% Dmg" % ((hrk - 1) * 10)
 				t_desc = hsk["desc"]
 			elif hov_slot == 4:
 				t_title = "Evade Dash  [SPACE]"
@@ -1005,6 +1011,18 @@ func _draw_game() -> void:
 	draw_rect(cor, co_col if (coh or in_mp) else Color(co_col.r, co_col.g, co_col.b, 0.65), false, 1.4)
 	_text(cor.position + Vector2(0, 17), co_lbl, 10, co_col.lightened(0.18), HORIZONTAL_ALIGNMENT_CENTER, cor.size.x, true)
 
+	# Clickable [W] Colossal World Boss Raid Button!
+	var wbr_h: Rect2 = hud_wb_rect()
+	var wbh_h: bool = wbr_h.has_point(mp) and not get_tree().paused
+	var wb_def: Dictionary = game.active_world_boss()
+	var wb_short: String = String(wb_def["name"]).split(",")[0]
+	var wb_col: Color = Color(1.0, 0.42, 0.18) if not game.world_boss_mode else Color(1.0, 0.78, 0.24)
+	var wb_lbl: String = ("[W] RAID ACTIVE · %s" % wb_short) if game.world_boss_mode else ("[W] World Boss: %s" % wb_short)
+	draw_rect(wbr_h, Color(0.26, 0.07, 0.05, 0.96) if (game.world_boss_mode or wbh_h) else Color(0.11, 0.04, 0.04, 0.90))
+	draw_rect(Rect2(wbr_h.position, Vector2(4.0, wbr_h.size.y)), wb_col)
+	draw_rect(wbr_h, wb_col if (wbh_h or game.world_boss_mode) else Color(wb_col.r, wb_col.g, wb_col.b, 0.72), false, 1.4)
+	_text(wbr_h.position + Vector2(0, 17), wb_lbl, 10, Color(1.0, 0.86, 0.54) if (wbh_h or game.world_boss_mode) else Color(1.0, 0.64, 0.42), HORIZONTAL_ALIGNMENT_CENTER, wbr_h.size.x, true)
+
 	# Active Co-Op Party Frames on Top-Left (below Quick Buttons) when in Multiplayer!
 	if in_mp:
 		var p_cnt: int = game.net.remote_heroes.size()
@@ -1038,11 +1056,11 @@ func _draw_game() -> void:
 			draw_rect(wcard, Color(0.045, 0.045, 0.06, 0.85))
 			_text(wcard.position + Vector2(10, 16), "Waiting for friends to join ([N] Copy IP)...", 10, Color(0.80, 0.84, 0.86))
 
-	# Kill Streak / Massacre Counter Plaque (right side below Co-Op button)
+	# Kill Streak / Massacre Counter Plaque (right side below World Boss button)
 	if game.kill_streak >= 3 and game.kill_streak_t > 0.0:
 		var kw: float = 212.0
 		var kh: float = 48.0
-		var kr_m := Rect2(size.x - kw - 14.0, hud_coop_rect().end.y + 8.0, kw, kh)
+		var kr_m := Rect2(size.x - kw - 14.0, hud_wb_rect().end.y + 8.0, kw, kh)
 		var ka: float = clampf(game.kill_streak_t / 4.6, 0.0, 1.0)
 		_bevel_panel(kr_m, Color(0.14, 0.03, 0.025, 0.9), Color(1.0, 0.45, 0.15, 0.9), Color(1.0, 0.82, 0.35))
 		var tier_lbl: String = "CARNAGE!" if game.kill_streak >= 20 else ("SLAUGHTER!" if game.kill_streak >= 10 else "MASSACRE!")
@@ -1066,22 +1084,23 @@ func _draw_game() -> void:
 	_draw_target_bar(cx)
 	_draw_compass_minimap()
 	_draw_quest_tracker()
-	if game.dialogue_active():
-		_draw_story_dialogue()
 
-	# Gothic Toast Cards (loot, save confirmations, combat events)
+	# Gothic Toast Cards (loot, save confirmations, combat events) — drawn beneath story dialogue!
 	for i in logs.size():
 		var l: Dictionary = logs[logs.size() - 1 - i]
 		var c: Color = l["c"]
 		var a: float = clampf(minf(l["age"] * 6.0, 5.0 - l["age"]), 0.0, 1.0)
 		var ly: float = size.y - 166.0 - i * 30.0
 		var msg_s: String = l["s"]
-		var tw_l: float = clampf(float(msg_s.length()) * 7.6 + 26.0, 150.0, 390.0)
+		var tw_l: float = clampf(float(msg_s.length()) * 7.6 + 26.0, 150.0, 430.0)
 		var tr_l := Rect2(16.0, ly - 18.0, tw_l, 25.0)
 		draw_rect(tr_l, Color(0.04, 0.035, 0.05, 0.82 * a))
 		draw_rect(Rect2(tr_l.position, Vector2(3.5, tr_l.size.y)), Color(c.r, c.g, c.b, a))
 		draw_rect(tr_l, Color(c.r, c.g, c.b, 0.38 * a), false, 1.0)
-		_text(Vector2(28.0, ly), msg_s, 13, Color(c.r, c.g, c.b, a), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+		_text(Vector2(28.0, ly), msg_s, 12, Color(c.r, c.g, c.b, a), HORIZONTAL_ALIGNMENT_LEFT, tw_l - 20.0, true)
+
+	if game.dialogue_active():
+		_draw_story_dialogue()
 
 	# Cinematic serif banners
 	var yb: float = size.y * 0.22
@@ -1151,22 +1170,23 @@ func _draw_target_bar(cx: float) -> void:
 		shown = game.last_target
 	if shown == null:
 		return
-	var w: float = 490.0 if is_boss_bar else 310.0
-	var h: float = 17.0 if is_boss_bar else 12.0
+	var is_wb_bar: bool = is_boss_bar and bool(shown.is_world_boss)
+	var w: float = 540.0 if is_wb_bar else (490.0 if is_boss_bar else 310.0)
+	var h: float = 20.0 if is_wb_bar else (17.0 if is_boss_bar else 12.0)
 	var y: float = 16.0
 	var r := Rect2(cx - w * 0.5, y + 28, w, h)
-	var nc: Color = Color(1.0, 0.84, 0.46) if (is_boss_bar or shown.is_elite) else Color(0.95, 0.92, 0.88)
-	_text(Vector2(cx - w * 0.5, y + 20), shown.display_name, 20 if is_boss_bar else 16, nc, HORIZONTAL_ALIGNMENT_CENTER, w, true, is_boss_bar)
+	var nc: Color = Color(1.0, 0.54, 0.22) if is_wb_bar else (Color(1.0, 0.84, 0.46) if (is_boss_bar or shown.is_elite) else Color(0.95, 0.92, 0.88))
+	_text(Vector2(cx - w * 0.5, y + 20), shown.display_name, 22 if is_wb_bar else (20 if is_boss_bar else 16), nc, HORIZONTAL_ALIGNMENT_CENTER, w, true, is_boss_bar)
 	# Ornate gothic iron bar + trailing ghost damage bar + diamond end-caps
 	draw_rect(r.grow(3.5), Color(0.03, 0.025, 0.035, 0.96))
 	draw_rect(r, Color(0.08, 0.018, 0.02, 0.98))
 	var frac: float = clampf(shown.hp / maxf(shown.max_hp, 1.0), 0.0, 1.0)
 	if target_ghost_frac > frac:
 		draw_rect(Rect2(r.position, Vector2(w * target_ghost_frac, h)), Color(0.96, 0.82, 0.52, 0.82))
-	var fill_c: Color = Color(0.78, 0.1, 0.08) if not shown.is_elite else Color(0.88, 0.62, 0.14)
+	var fill_c: Color = Color(0.92, 0.24, 0.12) if is_wb_bar else (Color(0.78, 0.1, 0.08) if not shown.is_elite else Color(0.88, 0.62, 0.14))
 	draw_rect(Rect2(r.position, Vector2(w * frac, h)), fill_c)
 	draw_rect(Rect2(r.position, Vector2(w * frac, h * 0.36)), fill_c.lightened(0.35))
-	draw_rect(r.grow(1.0), GOLD_HI if is_boss_bar else GOLD_DIM, false, 2.0)
+	draw_rect(r.grow(1.0), Color(1.0, 0.54, 0.20) if is_wb_bar else (GOLD_HI if is_boss_bar else GOLD_DIM), false, 2.2 if is_wb_bar else 2.0)
 	for side in [-1.0, 1.0]:
 		var ep := Vector2(cx + side * (w * 0.5 + 7.5), r.get_center().y)
 		draw_colored_polygon(PackedVector2Array([ep + Vector2(-7, 0), ep + Vector2(0, -7), ep + Vector2(7, 0), ep + Vector2(0, 7)]), GOLD_DIM)
@@ -1174,7 +1194,9 @@ func _draw_target_bar(cx: float) -> void:
 	# Rank & active DoT/status pills under target bar
 	var sub_parts: Array = []
 	var t_diff_s: String = String(Data.get_difficulty(game.story_difficulty)["short"])
-	if is_boss_bar:
+	if is_wb_bar:
+		sub_parts.append("WORLD BOSS TITAN (%s)  ·  %d / %d HP  ·  Slain: %d" % [t_diff_s, int(ceil(shown.hp)), int(shown.max_hp), game.world_boss_kills])
+	elif is_boss_bar:
 		sub_parts.append("ACT BOSS (%s)  ·  %d / %d HP" % [t_diff_s, int(ceil(shown.hp)), int(shown.max_hp)])
 	elif shown.is_elite:
 		sub_parts.append("ELITE (%s)  ·  %d / %d HP" % [t_diff_s, int(ceil(shown.hp)), int(shown.max_hp)])
@@ -1192,12 +1214,24 @@ func _draw_target_bar(cx: float) -> void:
 func _draw_quest_tracker() -> void:
 	if not _quest_tracker_visible():
 		return
-	var act: Dictionary = game.cur_act
-	var biome_lbl: String = String(game.dungeon.theme.get("biome", "Dungeon")) if game.dungeon != null else "Realm"
-	var biome_col: Color = game.dungeon.theme.get("torch", GOLD_HI) if game.dungeon != null else GOLD_HI
 	var qw: float = 242.0
 	var qh: float = 118.0
 	var qr := Rect2(size.x - qw - 14.0, 200.0, qw, qh)
+	if game.world_boss_mode:
+		var wb: Dictionary = game.active_world_boss()
+		var wbc: Color = wb.get("aura", Color(1.0, 0.42, 0.18))
+		_bevel_panel(qr, Color(0.075, 0.030, 0.032, 0.92), wbc, GOLD_HI)
+		draw_rect(Rect2(qr.position, Vector2(qr.size.x, 3.0)), wbc)
+		_text(qr.position + Vector2(12, 22), "WORLD BOSS RAID EVENT", 12, Color(1.0, 0.82, 0.38), HORIZONTAL_ALIGNMENT_LEFT, qw - 24, true)
+		draw_line(qr.position + Vector2(10, 29), Vector2(qr.end.x - 10, qr.position.y + 29), Color(wbc.r, wbc.g, wbc.b, 0.5), 1.0)
+		_text(qr.position + Vector2(12, 49), "◇ Slay %s" % String(wb["name"]).split(",")[0], 12, Color(1.0, 0.62, 0.42), HORIZONTAL_ALIGNMENT_LEFT, qw - 20, true)
+		var wb_sd: bool = game.shrines_done >= game.shrines_total
+		_text(qr.position + Vector2(12, 72), "%s Power Shrines (%d/%d)" % ["◆" if wb_sd else "◇", game.shrines_done, game.shrines_total], 11, Color(0.52, 0.96, 0.58) if wb_sd else Color(0.88, 0.90, 0.84), HORIZONTAL_ALIGNMENT_LEFT, qw - 20, wb_sd)
+		_text(qr.position + Vector2(12, 100), "Reward: +12% Dmg Buff & Titan Cache", 10, Color(1.0, 0.86, 0.44))
+		return
+	var act: Dictionary = game.cur_act
+	var biome_lbl: String = String(game.dungeon.theme.get("biome", "Dungeon")) if game.dungeon != null else "Realm"
+	var biome_col: Color = game.dungeon.theme.get("torch", GOLD_HI) if game.dungeon != null else GOLD_HI
 	_bevel_panel(qr, Color(0.045, 0.038, 0.052, 0.88), GOLD_DIM, GOLD_HI)
 	draw_rect(Rect2(qr.position, Vector2(qr.size.x, 3.0)), biome_col)
 	var qhdr: String = "%s · %s" % [act["act"], act["title"]]

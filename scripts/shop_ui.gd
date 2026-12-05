@@ -336,16 +336,22 @@ func _action(i: int) -> void:
 						msg = "Equip a weapon first!"
 						msg_col = Color(1.0, 0.55, 0.3)
 					else:
-						p.gold -= cost
 						var w: Dictionary = p.equipment["weapon"]
-						w["dmin"] = roundf(float(w["dmin"]) * 1.15 + 1.0)
-						w["dmax"] = roundf(float(w["dmax"]) * 1.15 + 2.0)
-						w["ilvl"] = int(w["ilvl"]) + 1
-						p.recalc()
-						game.sfx.play("levelup", -4.0)
-						msg = "Tempered %s! (+15%% Weapon Damage)" % w["name"]
-						msg_col = Color(0.45, 1.0, 0.55)
-						game.save_all(false)
+						var tmps: int = int(w.get("tempers", 0))
+						if tmps >= 5:
+							msg = "%s is already Master-Tempered (5/5 Max)!" % w["name"]
+							msg_col = Color(1.0, 0.82, 0.35)
+						else:
+							p.gold -= cost
+							w["tempers"] = tmps + 1
+							w["dmin"] = roundf(float(w["dmin"]) * 1.06 + 1.0)
+							w["dmax"] = roundf(float(w["dmax"]) * 1.06 + 1.0)
+							w["ilvl"] = int(w["ilvl"]) + 1
+							p.recalc()
+							game.sfx.play("levelup", -4.0)
+							msg = "Tempered %s (+6%% Dmg · %d/5)!" % [w["name"], tmps + 1]
+							msg_col = Color(0.45, 1.0, 0.55)
+							game.save_all(false)
 				2:
 					var acost: int = 30 + game.area_level * 12
 					var slot_pick: String = ""
@@ -360,18 +366,24 @@ func _action(i: int) -> void:
 						msg = "Need %d gold to reinforce armor." % acost
 						msg_col = Color(1.0, 0.38, 0.35)
 					else:
-						p.gold -= acost
 						var arm_it: Dictionary = p.equipment[slot_pick]
-						arm_it["armor"] = float(arm_it.get("armor", 0.0)) + 12.0
-						var affs: Array = arm_it.get("affixes", [])
-						affs.append({"id": "life", "val": 18.0})
-						arm_it["affixes"] = affs
-						arm_it["ilvl"] = int(arm_it["ilvl"]) + 1
-						p.recalc()
-						game.sfx.play("levelup", -5.0)
-						msg = "Reinforced %s! (+12 Armor, +18 Life)" % arm_it["name"]
-						msg_col = Color(0.45, 1.0, 0.55)
-						game.save_all(false)
+						var rfs: int = int(arm_it.get("reinforces", 0))
+						if rfs >= 5:
+							msg = "%s is already Max Reinforced (5/5)!" % arm_it["name"]
+							msg_col = Color(1.0, 0.82, 0.35)
+						else:
+							p.gold -= acost
+							arm_it["reinforces"] = rfs + 1
+							arm_it["armor"] = float(arm_it.get("armor", 0.0)) + 8.0
+							var affs: Array = arm_it.get("affixes", [])
+							affs.append({"id": "life", "val": 10.0})
+							arm_it["affixes"] = affs
+							arm_it["ilvl"] = int(arm_it["ilvl"]) + 1
+							p.recalc()
+							game.sfx.play("levelup", -5.0)
+							msg = "Reinforced %s (+8 Armor, +10 Life · %d/5)!" % [arm_it["name"], rfs + 1]
+							msg_col = Color(0.45, 1.0, 0.55)
+							game.save_all(false)
 				3:
 					var salvaged: int = 0
 					var earned: int = 0
@@ -429,7 +441,7 @@ func _action(i: int) -> void:
 						p.buffs["elixir_iron"] = 90.0
 						game.sfx.play("buff")
 						game.vfx.ring(p.position, 0.4, 3.2, 0.4, Color(0.32, 0.95, 0.64))
-						msg = "Drank Elixir of Ironblood! (+55 Armor for 90s)"
+						msg = "Drank Elixir of Ironblood! (+40 Armor for 90s)"
 						msg_col = Color(0.42, 0.96, 0.68)
 				2:
 					if p.gold < 35:
@@ -440,7 +452,7 @@ func _action(i: int) -> void:
 						p.buffs["elixir_fury"] = 90.0
 						game.sfx.play("buff")
 						game.vfx.ring(p.position, 0.4, 3.2, 0.4, Color(1.0, 0.5, 0.25))
-						msg = "Drank Elixir of Savagery! (+25% Dmg & +20% ASPD, 90s)"
+						msg = "Drank Elixir of Savagery! (+16% Dmg & +14% ASPD, 90s)"
 						msg_col = Color(1.0, 0.72, 0.35)
 				3:
 					return_mode = "seraphina"; mode = "pets"; msg = ""; game.sfx.play("click")
@@ -495,7 +507,7 @@ func _action(i: int) -> void:
 						p.buffs["town_watch"] = 120.0
 						game.sfx.play("roar", -6.0, 1.25)
 						game.vfx.ring(p.position, 0.5, 4.2, 0.5, Color(0.38, 0.86, 1.0))
-						msg = "Watchtower Horn Sounded! (+40 Armor & +20% Speed, 120s)"
+						msg = "Watchtower Horn Sounded! (+30 Armor & +14% Speed, 120s)"
 						msg_col = Color(0.48, 0.9, 1.0)
 				2:
 					if p.gold < 35:
@@ -575,8 +587,8 @@ func _meta_for_mode() -> Dictionary:
 				"accent": Color(1.0, 0.56, 0.24),
 				"opts": [
 					["Forge Random Weapon (Uncommon/Rare · 1.0% Legendary)", "%d Gold" % (45 + al * 14)],
-					["Temper Equipped Weapon (+15% Weapon Damage)", "%d Gold" % (35 + al * 15)],
-					["Reinforce Equipped Armor (+12 Armor, +18 Life)", "%d Gold" % (30 + al * 12)],
+					["Temper Equipped Weapon (+6% Weapon Damage · Max 5x)", "%d Gold" % (35 + al * 15)],
+					["Reinforce Equipped Armor (+8 Armor, +10 Life · Max 5x)", "%d Gold" % (30 + al * 12)],
 					["Salvage All Common & Uncommon Bag Gear", "Earn Gold"],
 					["Arcane Crystal Shop & Random Stat Reforging", "%d Crystals" % p.crystals],
 					["Ask Varek about this Act's Forge Lore", "Story"],
@@ -605,8 +617,8 @@ func _meta_for_mode() -> Dictionary:
 				"accent": Color(0.32, 0.95, 0.64),
 				"opts": [
 					["Refill Crimson Healing Flask (%d/9)" % p.potions, "20 Gold"],
-					["Brew Elixir of Ironblood (+55 Armor, 90s)", "30 Gold"],
-					["Brew Elixir of Savagery (+25% Dmg & +20% ASPD, 90s)", "35 Gold"],
+					["Brew Elixir of Ironblood (+40 Armor, 90s)", "30 Gold"],
+					["Brew Elixir of Savagery (+16% Dmg & +14% ASPD, 90s)", "35 Gold"],
 					["Browse Companion Pet Menagerie (8 3D Pets w/ Stats)", "%d/8 Owned" % p.owned_pets.size()],
 					["Ask Seraphina about the Plague & Act Story", "Story"],
 					["Leave Apothecary Cottage", "[ESC]"],
@@ -634,7 +646,7 @@ func _meta_for_mode() -> Dictionary:
 				"accent": Color(0.45, 0.88, 1.0),
 				"opts": [
 					["Buy 1 Arcane Crystal", "%d Gold" % Data.CRYSTAL_PRICE_SINGLE],
-					["Buy 5 Arcane Crystals Bundle (Save 50 Gold!)", "%d Gold" % Data.CRYSTAL_PRICE_PACK5],
+					["Buy 5 Arcane Crystals Bundle (Save 250 Gold!)", "%d Gold" % Data.CRYSTAL_PRICE_PACK5],
 					["Roll Permanent Random Crystal Stat (Uncommon → Legendary!)", "1 Crystal"],
 					["Crystal-Reforge Equipped Weapon Random Affixes (+12% Roll)", "1 Crystal"],
 					["Crystal-Reforge Equipped Ring / Amulet Affixes (+12% Roll)", "1 Crystal"],
@@ -649,7 +661,7 @@ func _meta_for_mode() -> Dictionary:
 				"accent": Color(0.38, 0.86, 1.0),
 				"opts": [
 					["Open Waypoint Teleportation Map (Fast-Travel)", "Free"],
-					["Sound Watchtower Horn (+40 Armor & +20% Speed, 120s)", "25 Gold"],
+					["Sound Watchtower Horn (+30 Armor & +14% Speed, 120s)", "25 Gold"],
 					["Rally Watchtower Guard & Heal All Minions", "35 Gold"],
 					["Ask Captain Garrick about the Town Walls & Towers", "Story"],
 					["Leave Watchtower Post", "[ESC]"],
@@ -735,7 +747,8 @@ func _draw() -> void:
 			else:
 				var gc: int = int(d["gold"])
 				var cc: int = int(d["crystals"])
-				price_s = ("BUY: %d Gold  or  %d Crystals" % [gc, cc]) if cc > 0 else ("BUY: %d Gold" % gc)
+				var cry_word: String = "Crystal" if cc == 1 else "Crystals"
+				price_s = ("BUY: %d Gold  or  %d %s" % [gc, cc, cry_word]) if cc > 0 else ("BUY: %d Gold" % gc)
 				pcol = Color(1.0, 0.86, 0.38) if (p.gold >= gc or (cc > 0 and p.crystals >= cc)) else Color(0.86, 0.44, 0.40)
 			_t(r.position + Vector2(48, r.size.y - 12), price_s, 11, pcol, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 56, true)
 		var foot: Array = [["← Back to Merchant", GOLD_DIM], ["Close [ESC]", GOLD_HI]]

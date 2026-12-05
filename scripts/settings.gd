@@ -9,12 +9,12 @@ const SAVE_BAK_PATH: String = "user://savegame.bak.json"
 const SAVE_TMP_PATH: String = "user://savegame.tmp.json"
 const ROSTER_PATH: String = "user://roster.json"
 const MAX_HERO_SLOTS: int = 10
-const SAVE_SCHEMA: int = 7
+const SAVE_SCHEMA: int = 8
 const BUILD_CHANNEL: String = "Release"
 
 static var test_mode: bool = false
 static var _applied_window_mode: int = -1
-static var game_version: String = "2.0.0"
+static var game_version: String = "2.1.0"
 static var active_slot: int = 0
 static var _roster_inited: bool = false
 
@@ -160,8 +160,8 @@ static func apply_preset(preset_id: String, do_save: bool = true) -> void:
 	match p:
 		"rtx_ultra":
 			data["render_scale"] = 1.0
-			data["msaa"] = 2
-			data["shadows"] = 2
+			data["msaa"] = 1
+			data["shadows"] = 1
 			data["bloom"] = true
 			data["fog"] = true
 			data["vsync"] = true
@@ -554,6 +554,8 @@ static func save_hero(game) -> bool:
 	payload["kills"] = game.kills
 	payload["bounty_claimed_kills"] = game.bounty_claimed_kills
 	payload["town_rank"] = game.town_rank
+	payload["world_boss_kills"] = game.world_boss_kills
+	payload["world_boss_idx"] = game.world_boss_idx
 	payload["equipment"] = p.equipment.duplicate(true)
 	payload["bag"] = p.bag.duplicate(true)
 
@@ -662,4 +664,6 @@ static func load_hero_into(game, p, slot_idx: int = -1) -> Dictionary:
 	game.kills = maxi(0, int(s.get("kills", 0)))
 	game.bounty_claimed_kills = maxi(0, int(s.get("bounty_claimed_kills", game.kills)))
 	game.town_rank = clampi(int(s.get("town_rank", 1)), 1, 5)
+	game.world_boss_kills = maxi(0, int(s.get("world_boss_kills", 0)))
+	game.world_boss_idx = posmod(int(s.get("world_boss_idx", 0)), Data.WORLD_BOSSES.size())
 	return s

@@ -18,16 +18,20 @@ const GOLD_HI := Color(0.92, 0.78, 0.46, 0.98)
 const CYAN_WP := Color(0.38, 0.90, 1.0, 0.98)
 
 const REALM_NODES: Array = [
-	{"act": 1, "b": 0, "nx": 0.11, "ny": 0.25, "name": "Sunken Crypt", "sub": "Act I · Abbey", "boss": "Malgrath", "col": Color(0.76, 0.84, 1.0)},
-	{"act": 2, "b": 1, "nx": 0.25, "ny": 0.62, "name": "Emerald Jungle", "sub": "Act II · Canopy", "boss": "Xolthar", "col": Color(0.35, 0.95, 0.54)},
-	{"act": 3, "b": 2, "nx": 0.42, "ny": 0.78, "name": "Sunscorch Desert", "sub": "Act III · Oasis", "boss": "Serek", "col": Color(1.0, 0.80, 0.32)},
-	{"act": 4, "b": 3, "nx": 0.32, "ny": 0.30, "name": "Bonewood Vaults", "sub": "Act IV · Blight", "boss": "Vorkha", "col": Color(0.52, 0.96, 0.42)},
-	{"act": 5, "b": 4, "nx": 0.52, "ny": 0.22, "name": "Frostpeak Peaks", "sub": "Act V · Glacier", "boss": "Skorvath", "col": Color(0.48, 0.90, 1.0)},
-	{"act": 6, "b": 5, "nx": 0.60, "ny": 0.58, "name": "Hellfire Depths", "sub": "Act VI · Caldera", "boss": "Azmodrak", "col": Color(1.0, 0.44, 0.22)},
-	{"act": 7, "b": 6, "nx": 0.76, "ny": 0.78, "name": "Abyssal Reef", "sub": "Act VII · Tides", "boss": "Thalassor", "col": Color(0.24, 0.96, 0.92)},
-	{"act": 8, "b": 7, "nx": 0.73, "ny": 0.26, "name": "Astral Void Spire", "sub": "Act VIII · Cosmos", "boss": "Xal'korath", "col": Color(0.78, 0.44, 1.0)},
-	{"act": 9, "b": 8, "nx": 0.88, "ny": 0.56, "name": "Blood Citadel", "sub": "Act IX · Crimson", "boss": "Valerius", "col": Color(1.0, 0.28, 0.32)},
-	{"act": 10, "b": 9, "nx": 0.89, "ny": 0.20, "name": "Golden Sky Sanctum", "sub": "Act X · Heavens", "boss": "Aurelion", "col": Color(1.0, 0.88, 0.38)},
+	{"act": 1, "b": 0, "nx": 0.10, "ny": 0.19, "name": "Sunken Crypt", "sub": "Act I", "boss": "Malgrath", "col": Color(0.76, 0.84, 1.0)},
+	{"act": 2, "b": 1, "nx": 0.29, "ny": 0.17, "name": "Emerald Jungle", "sub": "Act II", "boss": "Xolthar", "col": Color(0.35, 0.95, 0.54)},
+	{"act": 3, "b": 2, "nx": 0.49, "ny": 0.19, "name": "Sunscorch Desert", "sub": "Act III", "boss": "Serek", "col": Color(1.0, 0.80, 0.32)},
+	{"act": 4, "b": 3, "nx": 0.69, "ny": 0.17, "name": "Bonewood Vaults", "sub": "Act IV", "boss": "Vorkha", "col": Color(0.52, 0.96, 0.42)},
+	{"act": 5, "b": 4, "nx": 0.89, "ny": 0.19, "name": "Frostpeak Peaks", "sub": "Act V", "boss": "Skorvath", "col": Color(0.48, 0.90, 1.0)},
+	{"act": 6, "b": 5, "nx": 0.89, "ny": 0.50, "name": "Hellfire Depths", "sub": "Act VI", "boss": "Azmodrak", "col": Color(1.0, 0.44, 0.22)},
+	{"act": 7, "b": 6, "nx": 0.69, "ny": 0.51, "name": "Abyssal Reef", "sub": "Act VII", "boss": "Thalassor", "col": Color(0.24, 0.96, 0.92)},
+	{"act": 8, "b": 7, "nx": 0.49, "ny": 0.49, "name": "Astral Void", "sub": "Act VIII", "boss": "Xal'korath", "col": Color(0.78, 0.44, 1.0)},
+	{"act": 9, "b": 8, "nx": 0.29, "ny": 0.51, "name": "Blood Citadel", "sub": "Act IX", "boss": "Valerius", "col": Color(1.0, 0.28, 0.32)},
+	{"act": 10, "b": 9, "nx": 0.10, "ny": 0.50, "name": "Sky Sanctum", "sub": "Act X", "boss": "Aurelion", "col": Color(1.0, 0.88, 0.38)},
+	{"act": 11, "b": 10, "nx": 0.17, "ny": 0.81, "name": "Obsidian Wastes", "sub": "Act XI", "boss": "Ignis-Vael", "col": Color(1.0, 0.52, 0.18)},
+	{"act": 12, "b": 11, "nx": 0.40, "ny": 0.82, "name": "Witchwood Bog", "sub": "Act XII", "boss": "Morvanna", "col": Color(0.32, 1.0, 0.62)},
+	{"act": 13, "b": 12, "nx": 0.64, "ny": 0.81, "name": "Clockwork Bastion", "sub": "Act XIII", "boss": "Chronos-IX", "col": Color(0.98, 0.78, 0.32)},
+	{"act": 14, "b": 13, "nx": 0.87, "ny": 0.81, "name": "Eclipse Throne", "sub": "Act XIV", "boss": "Nyxarion", "col": Color(0.86, 0.62, 1.0)},
 ]
 
 
@@ -85,7 +89,11 @@ func _reveal_btn_rect() -> Rect2:
 
 
 func _rand_btn_rect() -> Rect2:
-	return Rect2(26.0, PANEL.y - 48.0, 250.0, 34.0)
+	return Rect2(26.0, PANEL.y - 48.0, 224.0, 34.0)
+
+
+func _wb_btn_rect() -> Rect2:
+	return Rect2(262.0, PANEL.y - 48.0, 246.0, 34.0)
 
 
 func _close_rect() -> Rect2:
@@ -185,6 +193,11 @@ func _gui_input(event: InputEvent) -> void:
 			game.warp_random_biome()
 			accept_event()
 			return
+		if _wb_btn_rect().has_point(event.position):
+			close()
+			game.enter_world_boss_raid()
+			accept_event()
+			return
 		if tab == 0:
 			for i in _pins.size():
 				if event.position.distance_to(_pins[i]["ui"]) <= 18.0:
@@ -240,11 +253,11 @@ func _draw() -> void:
 	var th: Dictionary = game.dungeon.theme if game.dungeon != null else {}
 	var lay_s: String = game.dungeon.layout_name if game.dungeon != null else "Labyrinth"
 	var mod_s: String = String(game.cur_mod.get("name", "")) if game != null else ""
-	_t(Vector2(0, 34), "ASHFALL 10-REALM STORY ATLAS  &  FULL WORLD MAP", 23, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, false, true)
+	_t(Vector2(0, 34), "ASHFALL 14-REALM STORY ATLAS  &  FULL WORLD MAP", 23, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, false, true)
 	_t(Vector2(0, 56), "%s (%s)  ·  Layout: %s  ·  Modifier: %s  ·  Click any pin to Warp!" % [th.get("name", "Sanctuary"), th.get("biome", "Realm"), lay_s, mod_s], 11, Color(0.86, 0.84, 0.8), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x)
 
 	# Tabs + Reveal All button
-	var t_names: Array = ["1. Full Floor Map (See All)", "2. Story World Atlas (10 Realms)"]
+	var t_names: Array = ["1. Full Floor Map (See All)", "2. Story World Atlas (14 Realms)"]
 	for ti in 2:
 		var tr: Rect2 = _tab_rect(ti)
 		var active: bool = tab == ti
@@ -272,9 +285,15 @@ func _draw() -> void:
 	var rnh: bool = rnr.has_point(mp)
 	draw_rect(rnr, Color(0.22, 0.16, 0.06, 0.96) if rnh else Color(0.10, 0.08, 0.04, 0.94))
 	draw_rect(rnr, Color(1.0, 0.82, 0.34), false, 1.6)
-	_t(rnr.position + Vector2(0, 22), "Roll Random Biome Map!", 13, Color(1.0, 0.88, 0.44), HORIZONTAL_ALIGNMENT_CENTER, rnr.size.x, true)
+	_t(rnr.position + Vector2(0, 22), "Roll Random Realm!", 12, Color(1.0, 0.88, 0.44), HORIZONTAL_ALIGNMENT_CENTER, rnr.size.x, true)
 
-	_t(Vector2(290, PANEL.y - 26), "Tip: Press [M] to toggle Full Map  ·  Click any glowing icon to teleport directly", 11, Color(0.76, 0.74, 0.72), HORIZONTAL_ALIGNMENT_LEFT)
+	var wbr: Rect2 = _wb_btn_rect()
+	var wbh: bool = wbr.has_point(mp)
+	draw_rect(wbr, Color(0.32, 0.09, 0.06, 0.96) if wbh else Color(0.16, 0.05, 0.04, 0.94))
+	draw_rect(wbr, Color(1.0, 0.40, 0.20), false, 1.6)
+	_t(wbr.position + Vector2(0, 22), "[W] World Boss Raid Arena", 12, Color(1.0, 0.68, 0.42), HORIZONTAL_ALIGNMENT_CENTER, wbr.size.x, true)
+
+	_t(Vector2(520, PANEL.y - 26), "Click any glowing node to Warp", 11, Color(0.76, 0.74, 0.72), HORIZONTAL_ALIGNMENT_LEFT)
 
 	var cr: Rect2 = _close_rect()
 	var ch: bool = cr.has_point(mp)

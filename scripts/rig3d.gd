@@ -35,7 +35,10 @@ static var _pbr_ready: bool = false
 static var _pbr_tex: Dictionary = {}
 static var _pbr_norm: Dictionary = {}
 static var _feather_mesh: ArrayMesh = null
+static var _mesh_cache: Dictionary = {}
+static var _mat_cache: Dictionary = {}
 
+var _cast_shadows: bool = true
 var _meshes: Array = []
 var _base_mats: Array = []
 var _flash_mat: StandardMaterial3D
@@ -132,29 +135,39 @@ static func _ensure_pbr_tex() -> void:
 	_feather_mesh = st.commit()
 
 
-func _mat(col: Color, metallic: float = 0.15, rough: float = 0.62, emit: Color = Color.BLACK, emit_e: float = 0.0, pbr_kind: String = "") -> StandardMaterial3D:
+func _mat(col: Color, metallic: float = 0.15, rough: float = 0.62, emit: Color = Color.BLACK, emit_e: float = 0.0, pbr_kind: String = "", cull_off: bool = false) -> StandardMaterial3D:
 	_ensure_pbr_tex()
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.metallic = metallic
-	m.roughness = rough
 	var pk: String = pbr_kind
 	if pk == "" and emit_e <= 0.1:
 		if metallic >= 0.42:
 			pk = "metal"
 		elif rough >= 0.85:
 			pk = "cloth"
+	var key: String = "%d_%d_%d_%d_%d_%d_%d_%d_%d_%d_%s_%d" % [
+		int(roundf(col.r * 255.0)), int(roundf(col.g * 255.0)), int(roundf(col.b * 255.0)), int(roundf(col.a * 255.0)),
+		int(roundf(metallic * 100.0)), int(roundf(rough * 100.0)),
+		int(roundf(emit.r * 255.0)), int(roundf(emit.g * 255.0)), int(roundf(emit.b * 255.0)), int(roundf(emit_e * 100.0)),
+		pk, 1 if cull_off else 0,
+	]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.metallic = metallic
+	m.roughness = rough
 	if pk != "" and _pbr_tex.has(pk):
 		m.albedo_texture = _pbr_tex[pk]
 		m.normal_enabled = true
 		m.normal_texture = _pbr_norm[pk]
-		m.normal_scale = 1.15 if pk == "metal" else (0.95 if pk in ["cloth", "wood"] else 0.4)
-		m.uv1_triplanar = true
-		m.uv1_scale = Vector3(1.8, 1.8, 1.8) if pk != "wood" else Vector3(2.2, 0.9, 2.2)
+		m.normal_scale = 0.95 if pk == "metal" else (0.75 if pk in ["cloth", "wood"] else 0.35)
+		m.uv1_scale = Vector3(1.6, 1.6, 1.6) if pk != "wood" else Vector3(1.8, 1.0, 1.8)
 	if emit_e > 0.0:
 		m.emission_enabled = true
 		m.emission = emit
 		m.emission_energy_multiplier = emit_e
+	if cull_off:
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mat_cache[key] = m
 	return m
 
 
@@ -165,7 +178,8 @@ func _add_part(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, rot: Vec
 	mi.position = pos
 	mi.rotation = rot
 	mi.scale = scl
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var do_sh: bool = cast_sh and _cast_shadows
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if do_sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	_meshes.append(mi)
 	_base_mats.append(mat)
@@ -173,35 +187,51 @@ func _add_part(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, rot: Vec
 
 
 func _cap(r: float, h: float) -> CapsuleMesh:
+	var k: String = "cap_%d_%d" % [int(roundf(r * 1000.0)), int(roundf(h * 1000.0))]
+	if _mesh_cache.has(k):
+		return _mesh_cache[k]
 	var m := CapsuleMesh.new()
 	m.radius = r
 	m.height = h
-	m.radial_segments = 14
-	m.rings = 6
+	m.radial_segments = 12
+	m.rings = 5
+	_mesh_cache[k] = m
 	return m
 
 
 func _cyl(rt: float, rb: float, h: float) -> CylinderMesh:
+	var k: String = "cyl_%d_%d_%d" % [int(roundf(rt * 1000.0)), int(roundf(rb * 1000.0)), int(roundf(h * 1000.0))]
+	if _mesh_cache.has(k):
+		return _mesh_cache[k]
 	var m := CylinderMesh.new()
 	m.top_radius = rt
 	m.bottom_radius = rb
 	m.height = h
-	m.radial_segments = 14
+	m.radial_segments = 12
+	_mesh_cache[k] = m
 	return m
 
 
 func _sph(r: float) -> SphereMesh:
+	var k: String = "sph_%d" % int(roundf(r * 1000.0))
+	if _mesh_cache.has(k):
+		return _mesh_cache[k]
 	var m := SphereMesh.new()
 	m.radius = r
 	m.height = r * 2.0
-	m.radial_segments = 16
-	m.rings = 8
+	m.radial_segments = 14
+	m.rings = 7
+	_mesh_cache[k] = m
 	return m
 
 
 func _box(sz: Vector3) -> BoxMesh:
+	var k: String = "box_%d_%d_%d" % [int(roundf(sz.x * 1000.0)), int(roundf(sz.y * 1000.0)), int(roundf(sz.z * 1000.0))]
+	if _mesh_cache.has(k):
+		return _mesh_cache[k]
 	var m := BoxMesh.new()
 	m.size = sz
+	_mesh_cache[k] = m
 	return m
 
 
@@ -376,8 +406,7 @@ func _build_mount_node(md: Dictionary) -> Node3D:
 	# Celestial Pegasus feathered 3D wings!
 	if shape == "pegasus":
 		_ensure_pbr_tex()
-		var mw := _mat(Color(0.98, 0.95, 0.86), 0.16, 0.36, glow_c, 0.55, "cloth")
-		mw.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var mw := _mat(Color(0.98, 0.95, 0.86), 0.16, 0.36, glow_c, 0.55, "cloth", true)
 		for sd in [-1.0, 1.0]:
 			var wp := Node3D.new()
 			wp.position = Vector3(sd * 0.34, bh + 0.26, 0.18)
@@ -484,7 +513,8 @@ func animate_standalone_mount(delta: float) -> void:
 		_mount_tail.rotation.y = sin(_anim_t * 2.4) * 0.22
 
 
-func build_enemy(kind: String, scale_mult: float = 1.0, boss_col: Color = Color.WHITE, eye_col: Color = Color(1.0, 0.2, 0.15)) -> void:
+func build_enemy(kind: String, scale_mult: float = 1.0, boss_col: Color = Color.WHITE, eye_col: Color = Color(1.0, 0.2, 0.15), cast_shadows: bool = true) -> void:
+	_cast_shadows = cast_shadows
 	_kind = kind
 	_accent = eye_col
 	match kind:
@@ -698,7 +728,8 @@ func build_enemy(kind: String, scale_mult: float = 1.0, boss_col: Color = Color.
 			_init_skeleton(Color(0.4, 0.4, 0.45), Color(0.8, 0.75, 0.7), eye_col, scale_mult, false)
 
 
-func build_minion(kind: String) -> void:
+func build_minion(kind: String, cast_shadows: bool = true) -> void:
+	_cast_shadows = cast_shadows
 	_kind = kind
 	var def: Dictionary = Data.MINIONS[kind]
 	var col: Color = def["color"]
@@ -969,10 +1000,8 @@ func _apply_costume_details(cid: String, col: Color, trim_c: Color, glow_c: Colo
 		"archangel":
 			# Sculpted Curved Layered Feathered 3D Archangel Wings (animated!) + Filigreed Golden Halo!
 			_ensure_pbr_tex()
-			var m_wing := _mat(Color(0.96, 0.92, 0.82), 0.18, 0.42, glow_c.lerp(Color(1.0, 0.9, 0.68), 0.6), 0.48, "cloth")
-			m_wing.cull_mode = BaseMaterial3D.CULL_DISABLED
-			var m_wing_inner := _mat(Color(0.88, 0.76, 0.50), 0.45, 0.38, glow_c, 0.32, "cloth")
-			m_wing_inner.cull_mode = BaseMaterial3D.CULL_DISABLED
+			var m_wing := _mat(Color(0.96, 0.92, 0.82), 0.18, 0.42, glow_c.lerp(Color(1.0, 0.9, 0.68), 0.6), 0.48, "cloth", true)
+			var m_wing_inner := _mat(Color(0.88, 0.76, 0.50), 0.45, 0.38, glow_c, 0.32, "cloth", true)
 			wing_l = Node3D.new(); wing_l.position = Vector3(-0.14, 0.50, -0.22); torso.add_child(wing_l)
 			wing_r = Node3D.new(); wing_r.position = Vector3(0.14, 0.50, -0.22); torso.add_child(wing_r)
 			for wi in [[-1.0, wing_l], [1.0, wing_r]]:

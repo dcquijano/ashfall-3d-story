@@ -141,12 +141,12 @@ const LEVEL_STAT_POINTS: int = 5
 
 const STAT_ORDER: Array = ["str", "dex", "int", "vit", "will", "fort"]
 const STAT_DEFS: Dictionary = {
-	"str": {"name": "Strength", "tag": "STR", "col": Color(1.0, 0.42, 0.28), "desc": "+3% Damage  ·  +4 Armor per pt"},
-	"dex": {"name": "Dexterity", "tag": "DEX", "col": Color(0.45, 0.96, 0.58), "desc": "+1.2% Crit  ·  +2% Atk Spd  ·  +1.2% Move Spd"},
-	"int": {"name": "Intelligence", "tag": "INT", "col": Color(0.42, 0.78, 1.0), "desc": "+2.5% Dmg  ·  +3.5% Minion  ·  +3 Res & Regen"},
+	"str": {"name": "Strength", "tag": "STR", "col": Color(1.0, 0.42, 0.28), "desc": "+1.8% Damage  ·  +2.5 Armor per pt"},
+	"dex": {"name": "Dexterity", "tag": "DEX", "col": Color(0.45, 0.96, 0.58), "desc": "+0.75% Crit  ·  +1.1% Atk Spd  ·  +0.7% Move"},
+	"int": {"name": "Intelligence", "tag": "INT", "col": Color(0.42, 0.78, 1.0), "desc": "+1.5% Dmg  ·  +2% Minion  ·  +3 Res & Regen"},
 	"vit": {"name": "Vitality", "tag": "VIT", "col": Color(0.98, 0.26, 0.30), "desc": "+18 Max Life  ·  +0.6 Life on Kill per pt"},
-	"will": {"name": "Willpower", "tag": "WIL", "col": Color(0.84, 0.52, 1.0), "desc": "+4% Crit Damage  ·  -1.2% Skill Cooldown"},
-	"fort": {"name": "Fortitude", "tag": "FRT", "col": Color(1.0, 0.82, 0.34), "desc": "+8 Armor  ·  +12 Thorns  ·  +2% Gold & XP"},
+	"will": {"name": "Willpower", "tag": "WIL", "col": Color(0.84, 0.52, 1.0), "desc": "+2.2% Crit Damage  ·  -0.8% Skill Cooldown"},
+	"fort": {"name": "Fortitude", "tag": "FRT", "col": Color(1.0, 0.82, 0.34), "desc": "+5 Armor  ·  +7 Thorns  ·  +2% Gold & XP"},
 }
 
 const STAT_PRESETS: Array = [

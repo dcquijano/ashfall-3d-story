@@ -192,7 +192,7 @@ func _draw() -> void:
 			var hdr: String = "#%d  %s%s" % [i + 1, hname, "  ★" if is_act else ""]
 			_t(r.position + Vector2(84, 28), hdr, 15, GOLD_HI if is_act else Color(0.98, 0.94, 0.86), HORIZONTAL_ALIGNMENT_LEFT, 210.0, true)
 			_t(r.position + Vector2(84, 46), "%s  ·  %s" % [cls["name"], diff_d["short"]], 11, (diff_d["color"] as Color).lightened(0.18), HORIZONTAL_ALIGNMENT_LEFT, 210.0, true)
-			_t(r.position + Vector2(84, 65), "Floor %d  ·  %dG  ·  %d/10 Acts" % [fl, gld, acts_n], 11, Color(0.84, 0.82, 0.78), HORIZONTAL_ALIGNMENT_LEFT, 210.0)
+			_t(r.position + Vector2(84, 65), "Floor %d  ·  %dG  ·  %d/14 Acts" % [fl, gld, acts_n], 11, Color(0.84, 0.82, 0.78), HORIZONTAL_ALIGNMENT_LEFT, 210.0)
 			# Play & Delete buttons
 			var pbr: Rect2 = _play_btn_rect(i)
 			var pbh: bool = pbr.has_point(mp)

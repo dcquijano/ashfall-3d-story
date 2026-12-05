@@ -482,9 +482,8 @@ class SanctuaryNpc3D extends Node3D:
 			m.albedo_texture = Rig3D._pbr_tex[pbr]
 			m.normal_enabled = true
 			m.normal_texture = Rig3D._pbr_norm[pbr]
-			m.normal_scale = 1.25 if pbr == "metal" else 1.05
-			m.uv1_triplanar = true
-			m.uv1_scale = Vector3(0.85, 0.85, 0.85)
+			m.normal_scale = 0.95 if pbr == "metal" else 0.80
+			m.uv1_scale = Vector3(1.5, 1.5, 1.5)
 		if eme > 0.0:
 			m.emission_enabled = true
 			m.emission = em
@@ -895,8 +894,10 @@ class SanctuaryNpc3D extends Node3D:
 			var dx: float = p.position.x - position.x
 			var dz: float = p.position.z - position.z
 			var d2: float = dx * dx + dz * dz
-			if d2 > 625.0: # Skip off-screen Town NPC animation when player is deep in the dungeon!
+			if d2 > 784.0: # Hide & sleep entire Town NPC + house rig beyond 28m for high dungeon FPS!
+				visible = false
 				return
+			visible = true
 			t += delta
 			rig.animate(delta, "idle")
 			if stable_mount != null:
@@ -1064,7 +1065,7 @@ class TownGuard3D extends Node3D:
 		mode = guard_mode
 		_sync_labels()
 		rig = Rig3D.new()
-		rig.build_minion("guard")
+		rig.build_minion("guard", false)
 		rig.rotation.y = yaw
 		add_child(rig)
 		var ring := Vfx3D.Aura3D.new()
@@ -1104,8 +1105,10 @@ class TownGuard3D extends Node3D:
 		if p == null or game.state != "playing":
 			return
 		var d2_p: float = (p.position.x - position.x) * (p.position.x - position.x) + (p.position.z - position.z) * (p.position.z - position.z)
-		if d2_p > 900.0: # Sleep when player is deep in dungeon (> 30m away)
+		if d2_p > 784.0: # Hide & sleep Town Guards when player is deep in dungeon (> 28m away)
+			visible = false
 			return
+		visible = true
 		atk_cd = maxf(0.0, atk_cd - delta)
 		swing_t = maxf(0.0, swing_t - delta)
 

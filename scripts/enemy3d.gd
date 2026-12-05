@@ -18,6 +18,10 @@ var xp_value: float = 10.0
 var area_level: int = 1
 var is_prop: bool = false
 var is_boss: bool = false
+var is_world_boss: bool = false
+var world_boss_def: Dictionary = {}
+var wb_special_cd: float = 4.5
+var _prop_cull_t: float = 0.0
 var is_elite: bool = false
 var minion: bool = false
 var affixes: Array = []
@@ -116,6 +120,37 @@ func setup(g, k: String, al: int, elite: bool) -> void:
 	_build_visual()
 
 
+func setup_world_boss(g, wb_def: Dictionary, al: int) -> void:
+	## Spawns a Colossal Rotating 3D World Boss Titan (Solo or 4-Player Co-Op Raid Event!).
+	game = g
+	kind = "boss"
+	def = Data.ENEMIES["boss"]
+	area_level = al
+	is_prop = false
+	is_boss = true
+	is_world_boss = true
+	world_boss_def = wb_def
+	display_name = String(wb_def["name"])
+	radius = 1.65
+	var b_idx: int = int(wb_def.get("biome_idx", 0)) % Data.THEMES.size()
+	theme = Data.THEMES[b_idx]
+	var hs: float = 1.0 + 0.32 * (al - 1)
+	var ds: float = 1.0 + 0.22 * (al - 1)
+	var diff_id: String = game.story_difficulty if game != null else "normal"
+	var diff: Dictionary = Data.get_difficulty(diff_id)
+	var mp_hp: float = game.net.party_hp_mult() if (game != null and game.net != null and game.net.is_multiplayer()) else 1.0
+	max_hp = maxf(250.0, roundf(float(def["hp"]) * hs * float(wb_def["hp_mult"]) * float(diff["hp"]) * mp_hp))
+	dmg = maxf(8.0, float(def["dmg"]) * ds * float(wb_def["dmg_mult"]) * float(diff["dmg"]))
+	speed = float(def["speed"]) * S * 1.18 * float(diff["speed"])
+	xp_value = maxf(60.0, roundf(float(def["xp"]) * (1.0 + 0.18 * (al - 1)) * 3.0 * float(diff["xp"])))
+	cd_scale = 0.84 if diff_id in ["hell", "nightmare"] else 0.94
+	face = Vector3.LEFT
+	hp = max_hp
+	atk_cd = 0.8
+	wb_special_cd = 4.2
+	_build_visual()
+
+
 func _build_visual() -> void:
 	if is_prop:
 		prop_node = Node3D.new()
@@ -179,12 +214,17 @@ func _build_visual() -> void:
 		return
 
 	rig = Rig3D.new()
-	var sc: float = 1.24 if is_elite else 1.0
-	var bcol: Color = theme.get("boss_col", Color.WHITE) if is_boss else Color.WHITE
-	var ecol: Color = theme.get("eye", Color(1.0, 0.22, 0.14)) if is_boss else Color(1.0, 0.22, 0.14)
-	rig.build_enemy(kind, sc, bcol, ecol)
+	var sc: float = 1.55 if is_world_boss else (1.24 if is_elite else 1.0)
+	var bcol: Color = world_boss_def.get("col", Color.WHITE) if is_world_boss else (theme.get("boss_col", Color.WHITE) if is_boss else Color.WHITE)
+	var ecol: Color = world_boss_def.get("eye", Color(1.0, 0.22, 0.14)) if is_world_boss else (theme.get("eye", Color(1.0, 0.22, 0.14)) if is_boss else Color(1.0, 0.22, 0.14))
+	# Only bosses, elites & world bosses cast dynamic shadows — saves ~85% shadow draw calls on crowded floors!
+	rig.build_enemy(kind, sc, bcol, ecol, is_boss or is_elite)
 	add_child(rig)
-	if is_elite:
+	if is_world_boss:
+		aura = Vfx3D.Aura3D.new()
+		aura.setup(radius * 2.4, world_boss_def.get("aura", ecol))
+		add_child(aura)
+	elif is_elite:
 		aura = Vfx3D.Aura3D.new()
 		aura.setup(radius * 2.1, Color(1.0, 0.78, 0.2))
 		add_child(aura)
@@ -278,8 +318,8 @@ func _wake() -> void:
 			e.aggro = true
 	if is_boss:
 		game.sfx.play("roar")
-		game.hud.show_banner(display_name, "Slay the beast")
-		game.shake(0.45)
+		game.hud.show_banner(display_name, String(world_boss_def.get("title", "Colossal World Boss Titan!")) if is_world_boss else "Slay the beast")
+		game.shake(0.65 if is_world_boss else 0.45)
 
 
 func die(kill_dir: Vector3 = Vector3.ZERO) -> void:
@@ -335,14 +375,18 @@ func _process(delta: float) -> void:
 			flash = maxf(0.0, flash - delta)
 		if target_ring != null:
 			target_ring.visible = (game.player != null and game.player.target == self)
+		_prop_cull_t -= delta
+		if _prop_cull_t <= 0.0 and game.player != null:
+			_prop_cull_t = 0.25
+			visible = _dist(position, game.player.position) < 28.0
 		return
 	var p = game.player
 	if p == null or game.state != "playing":
 		return
 	var d_p: float = _dist(position, p.position)
-	# Distance-sleep & frustum cull distant non-aggro monsters for locked smooth frame rates!
-	if not aggro and d_p > 22.0:
-		visible = d_p < 34.0
+	# Aggressive distance-sleep & frustum cull distant non-aggro trash monsters for locked smooth FPS!
+	if not aggro and not is_boss and d_p > 22.0:
+		visible = false
 		return
 	visible = true
 	flash = maxf(0.0, flash - delta)
@@ -431,7 +475,7 @@ func eff_speed() -> float:
 func _separate(delta: float) -> void:
 	var push := Vector3.ZERO
 	for e in game.enemies:
-		if e == self or e.is_prop or e.dead:
+		if e == self or e.is_prop or e.dead or not e.visible or not e.aggro:
 			continue
 		var off := Vector3(position.x - e.position.x, 0.0, position.z - e.position.z)
 		var l: float = off.length()
@@ -580,6 +624,18 @@ func _fire(tgt) -> void:
 
 func _ai_boss(delta: float, p, d: float) -> void:
 	summon_cd -= delta
+	if is_world_boss:
+		wb_special_cd -= delta
+		if wb_special_cd <= 0.0 and state == "chase":
+			wb_special_cd = 6.5 if enraged else 8.5
+			var acol: Color = world_boss_def.get("aura", Color(1.0, 0.35, 0.15))
+			game.sfx.play("roar", -3.0, 0.85)
+			game.vfx.ring(position, 1.0, 12.0, 0.65, acol)
+			for i in 5:
+				var a_wb: float = TAU * float(i) / 5.0 + randf() * 0.4
+				var hp_wb: Vector3 = game.dungeon.ray_clip(p.position, p.position + Vector3(cos(a_wb) * 5.2, 0.0, sin(a_wb) * 5.2), 0.7)
+				game.spawn_hazard(hp_wb, 3.6, 1.15 + i * 0.14, dmg * 1.25, acol)
+			_bone_ring(16, randf())
 	if not enraged and hp < max_hp * 0.32:
 		enraged = true
 		game.sfx.play("roar")

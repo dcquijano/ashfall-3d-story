@@ -11,7 +11,7 @@ var hover_right: int = -1
 var left_entries: Array = []
 var right_entries: Array = []
 
-const PANEL := Vector2(920, 624)
+const PANEL := Vector2(948, 648)
 const IRON_DARK := Color(0.045, 0.042, 0.058, 0.98)
 const GOLD_DIM := Color(0.48, 0.38, 0.22, 0.94)
 const GOLD_HI := Color(0.90, 0.76, 0.44, 0.98)
@@ -116,15 +116,23 @@ func _rebuild_entries() -> void:
 			"kind": "pos",
 			"pos": game.dungeon.ray_clip(tc, tc + Vector3(0, 0, 2.4), 0.7),
 		})
+	var wb: Dictionary = game.active_world_boss()
+	left_entries.append({
+		"title": "WORLD BOSS RAID · %s" % wb["name"],
+		"sub": "Colossal 3D Titan Arena · Solo/Co-Op · +12%% Dmg Buff & Rare Loot! (Kills: %d)" % game.world_boss_kills,
+		"tag": "TITAN",
+		"col": Color(1.0, 0.34, 0.18),
+		"kind": "world_boss",
+	})
 	left_entries.append({
 		"title": "Roll Random Realm & Dungeon!",
-		"sub": "Randomize from all 10 Biomes + 4 Layouts + Modifiers!",
+		"sub": "Randomize from all 14 Biomes + 7 Layouts + 8 Modifiers!",
 		"tag": "RANDOM",
 		"col": Color(0.98, 0.78, 0.28),
 		"kind": "random_biome",
 	})
 
-	# Right Column: All 10 Campaign Story Realms + Endless Nightmare Rift
+	# Right Column: All 14 Campaign Story Realms + Endless Nightmare Rift
 	var act_list: Array = [
 		[1, 0, "Act I · The Sunken Crypt", "Malgrath, the Bone Lord", Color(0.76, 0.84, 1.0)],
 		[2, 1, "Act II · Emerald Ruin Jungle", "Xolthar, the Verdant Maw", Color(0.36, 0.96, 0.56)],
@@ -136,14 +144,18 @@ func _rebuild_entries() -> void:
 		[8, 7, "Act VIII · Astral Void Spire", "Xal'korath, Void Weaver", Color(0.78, 0.44, 1.0)],
 		[9, 8, "Act IX · Crimson Blood Citadel", "Lord Valerius, Blood Sovereign", Color(1.0, 0.28, 0.32)],
 		[10, 9, "Act X · Golden Sky Sanctum", "Aurelion, Fallen Archon", Color(1.0, 0.88, 0.38)],
-		[11, -1, "Endless Nightmare Rift · Random", "High-Loot Randomized 10-Biome Rift", Color(0.88, 0.52, 1.0)],
+		[11, 10, "Act XI · Obsidian Ash Wastes", "Ignis-Vael, Ember Sovereign", Color(1.0, 0.54, 0.20)],
+		[12, 11, "Act XII · Emerald Witchwood Bog", "Morvanna, Mire Matriarch", Color(0.34, 0.98, 0.62)],
+		[13, 12, "Act XIII · Clockwork Brass Bastion", "Chronos-IX, Automaton Warden", Color(0.96, 0.78, 0.34)],
+		[14, 13, "Act XIV · Eclipse Throne of Eternity", "Nyxarion, the Eclipse God", Color(0.86, 0.62, 1.0)],
+		[15, -1, "Endless Nightmare Rift · Random", "High-Loot Randomized 14-Biome Rift", Color(0.96, 0.52, 0.98)],
 	]
 	for a in act_list:
 		var fn: int = int(a[0])
 		var bi: int = int(a[1])
-		var is_cur: bool = (game.floor_n == fn and (bi < 0 or game.dungeon.theme_idx == bi))
-		var is_done: bool = fn <= 10 and (game.completed_acts.has(fn) or (is_cur and game.boss_slain))
-		var tag_s: String = "DONE ✓" if is_done else ("HERE" if is_cur else ("ACT %d" % fn if fn <= 10 else "RIFT"))
+		var is_cur: bool = (not game.world_boss_mode and game.floor_n == fn and (bi < 0 or game.dungeon.theme_idx == bi))
+		var is_done: bool = fn <= Story.ACTS.size() and (game.completed_acts.has(fn) or (is_cur and game.boss_slain))
+		var tag_s: String = "DONE ✓" if is_done else ("HERE" if is_cur else ("ACT %d" % fn if fn <= Story.ACTS.size() else "RIFT"))
 		var row_title: String = ("%s  ✓" % a[2]) if is_done else String(a[2])
 		var row_sub: String = ("%s · Boss Defeated ✓ (Here)" % a[3]) if (is_done and is_cur) else (("%s · Boss Defeated ✓" % a[3]) if is_done else String(a[3]))
 		var row_col: Color = Color(0.32, 1.0, 0.56) if is_done else a[4]
@@ -159,15 +171,15 @@ func _rebuild_entries() -> void:
 
 
 func _left_rect(i: int) -> Rect2:
-	return Rect2(24.0, 128.0 + i * 54.0, 420.0, 46.0)
+	return Rect2(24.0, 126.0 + i * 50.0, 434.0, 44.0)
 
 
 func _right_rect(i: int) -> Rect2:
-	return Rect2(464.0, 126.0 + i * 39.5, 432.0, 35.0)
+	return Rect2(478.0, 124.0 + i * 30.8, 446.0, 28.0)
 
 
 func _close_rect() -> Rect2:
-	return Rect2(PANEL.x * 0.5 - 115.0, PANEL.y - 46.0, 230.0, 34.0)
+	return Rect2(PANEL.x * 0.5 - 115.0, PANEL.y - 44.0, 230.0, 34.0)
 
 
 func _process(_delta: float) -> void:
@@ -182,10 +194,10 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		hover_left = -1
 		hover_right = -1
-		for i in mini(8, left_entries.size()):
+		for i in mini(9, left_entries.size()):
 			if _left_rect(i).has_point(event.position):
 				hover_left = i
-		for i in mini(11, right_entries.size()):
+		for i in mini(15, right_entries.size()):
 			if _right_rect(i).has_point(event.position):
 				hover_right = i
 		queue_redraw()
@@ -194,17 +206,19 @@ func _gui_input(event: InputEvent) -> void:
 			close()
 			accept_event()
 			return
-		for i in mini(8, left_entries.size()):
+		for i in mini(9, left_entries.size()):
 			if _left_rect(i).has_point(event.position):
 				var e: Dictionary = left_entries[i]
 				close()
 				if e["kind"] == "pos":
 					game.teleport_player_to(e["pos"], e["title"])
+				elif e["kind"] == "world_boss":
+					game.enter_world_boss_raid()
 				elif e["kind"] == "random_biome":
 					game.warp_random_biome()
 				accept_event()
 				return
-		for i in mini(11, right_entries.size()):
+		for i in mini(15, right_entries.size()):
 			if _right_rect(i).has_point(event.position):
 				var e2: Dictionary = right_entries[i]
 				close()
@@ -226,13 +240,13 @@ func _draw_row(r: Rect2, e: Dictionary, hov: bool, compact: bool = false) -> voi
 	draw_rect(r, Color(0.14, 0.17, 0.22, 0.96) if hov else Color(0.07, 0.072, 0.098, 0.94))
 	draw_rect(Rect2(r.position, Vector2(5.0, r.size.y)), col)
 	draw_rect(r, col if hov else Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, 0.65), false, 1.8 if hov else 1.2)
-	_t(r.position + Vector2(12, 14 if compact else 18), e["title"], 11 if compact else 13, Color(1, 0.98, 0.92) if hov else col.lightened(0.18), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 90, true)
-	_t(r.position + Vector2(12, 28 if compact else 35), e["sub"], 9 if compact else 10, Color(0.76, 0.78, 0.82), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 90)
-	var th_b: float = 20.0 if compact else 22.0
-	var tr := Rect2(r.end.x - 74.0, r.position.y + (r.size.y - th_b) * 0.5, 66.0, th_b)
+	_t(r.position + Vector2(12, 12 if compact else 18), e["title"], 10 if compact else 12, Color(1, 0.98, 0.92) if hov else col.lightened(0.18), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 86, true)
+	_t(r.position + Vector2(12, 23 if compact else 34), e["sub"], 9 if compact else 10, Color(0.76, 0.78, 0.82), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 86)
+	var th_b: float = 18.0 if compact else 22.0
+	var tr := Rect2(r.end.x - 72.0, r.position.y + (r.size.y - th_b) * 0.5, 64.0, th_b)
 	draw_rect(tr, Color(0.04, 0.05, 0.07, 0.94))
 	draw_rect(tr, col, false, 1.1)
-	_t(tr.position + Vector2(0, 14 if compact else 15), e["tag"], 9 if compact else 10, col, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, true)
+	_t(tr.position + Vector2(0, 13 if compact else 15), e["tag"], 9 if compact else 10, col, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, true)
 
 
 func _draw() -> void:
@@ -246,18 +260,18 @@ func _draw() -> void:
 	draw_rect(Rect2(6, 6, PANEL.x - 12, PANEL.y - 12), Color(CYAN_WP.r, CYAN_WP.g, CYAN_WP.b, 0.24), false, 1.0)
 	draw_line(Vector2(18, 96), Vector2(PANEL.x - 18, 96), GOLD_DIM, 1.4)
 
-	_t(Vector2(0, 36), "ASHFALL 10-REALM WAYPOINT & EXPEDITION MAP", 24, CYAN_WP, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, false, true)
-	_t(Vector2(0, 59), "Warp across all 10 Story Realms (Crypt, Jungle, Desert, Frost, Hellfire, Abyssal Reef, Void Spire, Blood Citadel & Sky Sanctum)!", 11, Color(0.84, 0.86, 0.9), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x)
+	_t(Vector2(0, 36), "ASHFALL 14-REALM WAYPOINT & WORLD BOSS MAP", 24, CYAN_WP, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, false, true)
+	_t(Vector2(0, 59), "Warp across all 14 Story Realms, 7 Dungeon Layouts, or launch a Colossal 3D World Boss Titan Raid!", 11, Color(0.84, 0.86, 0.9), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x)
 	var mod_lbl: String = String(game.cur_mod.get("name", "")) if game != null else ""
 	var diff_lbl: String = String(Data.get_difficulty(game.story_difficulty)["short"]) if game != null else "NORMAL"
-	_t(Vector2(0, 80), "Floor %d · %s · %s · Cleared: %d/10 Acts · Mod: %s" % [game.floor_n, game.cur_act.get("zone", "Sanctuary"), diff_lbl, game.completed_acts.size(), mod_lbl], 11, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, true)
+	_t(Vector2(0, 80), "Floor %d · %s · %s · Cleared: %d/14 Acts · World Bosses: %d · Mod: %s" % [game.floor_n, game.cur_act.get("zone", "Sanctuary"), diff_lbl, game.completed_acts.size(), game.world_boss_kills, mod_lbl], 11, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, true)
 
-	_t(Vector2(26, 118), "LOCAL FAST-TRAVEL, VAULT & RANDOMIZER", 11, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
-	_t(Vector2(466, 118), "10 CAMPAIGN STORY REALMS & ENDLESS RIFTS", 11, CYAN_WP, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+	_t(Vector2(26, 116), "LOCAL FAST-TRAVEL, WORLD BOSS & RANDOMIZER", 11, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+	_t(Vector2(480, 116), "14 CAMPAIGN STORY REALMS & ENDLESS RIFTS", 11, CYAN_WP, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
 
-	for i in mini(8, left_entries.size()):
+	for i in mini(9, left_entries.size()):
 		_draw_row(_left_rect(i), left_entries[i], hover_left == i, false)
-	for i in mini(11, right_entries.size()):
+	for i in mini(15, right_entries.size()):
 		_draw_row(_right_rect(i), right_entries[i], hover_right == i, true)
 
 	var cr: Rect2 = _close_rect()

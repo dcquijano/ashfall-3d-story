@@ -155,7 +155,7 @@ func _draw() -> void:
 	draw_line(Vector2(18, 96), Vector2(PANEL.x - 18, 96), GOLD_DIM, 1.5)
 
 	_t(Vector2(0, 36), "SKILL BOOK  &  SKILL POINTS", 26, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, false, true)
-	_t(Vector2(0, 58), "%s  ·  %s  ·  Each Rank adds +18%% Skill Damage, -5%% Cooldown & -5%% Cost" % [p.hero_name, p.cls["name"]], 12, Color(0.84, 0.82, 0.78), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x)
+	_t(Vector2(0, 58), "%s  ·  %s  ·  Each Rank adds +10%% Skill Damage, -3%% Cooldown & -3%% Cost" % [p.hero_name, p.cls["name"]], 12, Color(0.84, 0.82, 0.78), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x)
 	var sp_col: Color = Color(1.0, 0.86, 0.32) if p.skill_points > 0 else Color(0.75, 0.74, 0.76)
 	_t(Vector2(0, 82), "Available Skill Points: %d     ·     Earn +1 Skill Point every Level Up" % p.skill_points, 14, sp_col, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, true)
 
@@ -171,7 +171,7 @@ func _draw() -> void:
 		if itex != null:
 			draw_texture_rect(itex, Rect2(sr.position + Vector2(5, 5), Vector2(28, 28)), false)
 		_t(sr.position + Vector2(40, 17), "[%s]  %s" % [SLOT_KEYS[s], sk_eq["name"]], 11, sk_eq["color"].lightened(0.18), HORIZONTAL_ALIGNMENT_LEFT, slot_w - 46, true)
-		_t(sr.position + Vector2(40, 31), "Rank %d/5  ·  +%d%% Dmg" % [p.skill_rank(sid_eq), (p.skill_rank(sid_eq) - 1) * 18], 10, Color(0.84, 0.82, 0.78))
+		_t(sr.position + Vector2(40, 31), "Rank %d/5  ·  +%d%% Dmg" % [p.skill_rank(sid_eq), (p.skill_rank(sid_eq) - 1) * 10], 10, Color(0.84, 0.82, 0.78))
 
 	# All 7-8 Selectable Class Skills
 	var pool: Array = _pool()
@@ -197,7 +197,7 @@ func _draw() -> void:
 		_t(r.position + Vector2(64, 24), sk["name"], 14, col.lightened(0.2), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
 		var cost_v: int = int(roundf(float(sk.get("cost", 0.0)) * p.skill_cost_mult(sid)))
 		var cd_v: float = float(sk.get("cd", 0.0)) * p.cd_mult() * p.skill_cd_mult(sid)
-		var meta_s: String = "Cost %d  ·  CD %.1fs  ·  +%d%% Dmg" % [cost_v, cd_v, (rk - 1) * 18]
+		var meta_s: String = "Cost %d  ·  CD %.1fs  ·  +%d%% Dmg" % [cost_v, cd_v, (rk - 1) * 10]
 		_t(r.position + Vector2(64, 40), meta_s, 10, Color(0.9, 0.85, 0.72), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
 		draw_multiline_string(Art.font_ui, r.position + Vector2(64, 55), sk["desc"], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 74, 10, 2, Color(0.8, 0.8, 0.82))
 

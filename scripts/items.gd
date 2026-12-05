@@ -83,15 +83,16 @@ static func generate(ilvl: int, boost: float = 0.0, force_rarity: int = -1, forc
 	if slot == "":
 		slot = SLOTS[randi() % SLOTS.size()]
 	var item: Dictionary = {"slot": slot, "rarity": rarity, "ilvl": ilvl, "affixes": [], "aspect": ""}
-	var sc: float = 1.0 + (ilvl - 1) * 0.09
-	var rar_mult: float = 1.0 + rarity * 0.14
-	var roll_var: float = randf_range(0.88, 1.15)
+	# Fair tapered endgame scaling curve (prevents Floor 25+ gear from becoming absurdly OP!)
+	var sc: float = 1.0 + minf(float(ilvl - 1), 12.0) * 0.055 + sqrt(maxf(0.0, float(ilvl - 13))) * 0.14
+	var rar_mult: float = 1.0 + rarity * 0.11
+	var roll_var: float = randf_range(0.90, 1.12)
 	if slot == "weapon":
-		var avg: float = (6.0 + ilvl * 1.7) * rar_mult * roll_var
-		item["dmin"] = roundf(avg * 0.8)
-		item["dmax"] = roundf(avg * 1.2)
+		var avg: float = (5.5 + minf(float(ilvl), 14.0) * 1.15 + sqrt(maxf(0.0, float(ilvl - 14))) * 3.4) * rar_mult * roll_var
+		item["dmin"] = roundf(avg * 0.82)
+		item["dmax"] = roundf(avg * 1.18)
 	else:
-		var base_armor: float = {"helm": 8.0, "chest": 16.0, "boots": 6.0, "ring": 0.0, "amulet": 0.0}[slot]
+		var base_armor: float = {"helm": 7.0, "chest": 14.0, "boots": 5.0, "ring": 0.0, "amulet": 0.0}[slot]
 		item["armor"] = roundf(base_armor * sc * rar_mult * roll_var)
 	var n_aff: int = 0
 	match rarity:
@@ -109,7 +110,7 @@ static func generate(ilvl: int, boost: float = 0.0, force_rarity: int = -1, forc
 	for i in n_aff:
 		var id: String = ids[i]
 		var d: Dictionary = AFFIXES[id]
-		var v: float = randf_range(d["lo"], d["hi"]) * sc * (1.0 + rarity * 0.06)
+		var v: float = randf_range(d["lo"], d["hi"]) * (0.78 * sc) * (1.0 + rarity * 0.05)
 		if d["dec"]:
 			v = snappedf(v, 0.1)
 		else:
@@ -139,7 +140,7 @@ static func reroll_affixes(item: Dictionary) -> Dictionary:
 	var slot: String = String(item.get("slot", "weapon"))
 	var rarity: int = clampi(int(item.get("rarity", 1)), 1, 3)
 	var ilvl: int = maxi(1, int(item.get("ilvl", 1)))
-	var sc: float = (1.0 + (ilvl - 1) * 0.09) * 1.12
+	var sc: float = (1.0 + minf(float(ilvl - 1), 12.0) * 0.055 + sqrt(maxf(0.0, float(ilvl - 13))) * 0.14) * 1.08
 	var n_aff: int = maxi(2, (item.get("affixes", []) as Array).size())
 	if rarity >= 2:
 		n_aff = maxi(3, n_aff)
@@ -153,7 +154,7 @@ static func reroll_affixes(item: Dictionary) -> Dictionary:
 	for i in mini(n_aff, ids.size()):
 		var id: String = ids[i]
 		var d: Dictionary = AFFIXES[id]
-		var v: float = randf_range(d["lo"], d["hi"]) * sc * (1.0 + rarity * 0.08)
+		var v: float = randf_range(d["lo"], d["hi"]) * (0.78 * sc) * (1.0 + rarity * 0.06)
 		v = snappedf(v, 0.1) if d["dec"] else roundf(v)
 		out_aff.append({"id": id, "val": maxf(v, 0.1 if d["dec"] else 1.0)})
 	item["affixes"] = out_aff

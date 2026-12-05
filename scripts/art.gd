@@ -100,6 +100,10 @@ static func ensure_loaded() -> void:
 		_make_canvas_tex("res://assets/textures/floor_void.png", "res://assets/textures/floor_void_n.png"),
 		_make_canvas_tex("res://assets/textures/floor_crimson.png", "res://assets/textures/floor_crimson_n.png"),
 		_make_canvas_tex("res://assets/textures/floor_celestial.png", "res://assets/textures/floor_celestial_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_obsidian.png", "res://assets/textures/floor_obsidian_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_witchwood.png", "res://assets/textures/floor_witchwood_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_clockwork.png", "res://assets/textures/floor_clockwork_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_eclipse.png", "res://assets/textures/floor_eclipse_n.png"),
 	]
 	wall_tex = _make_canvas_tex("res://assets/textures/wall_stone.png", "res://assets/textures/wall_stone_n.png")
 	for cid in Data.CLASS_ORDER:

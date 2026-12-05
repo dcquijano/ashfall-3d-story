@@ -286,6 +286,8 @@ func broadcast_realm_sync(target_peer: int = 0) -> void:
 		"mod_idx": game.cur_mod_idx,
 		"shrines_done": game.shrines_done,
 		"boss_slain": game.boss_slain,
+		"world_boss_mode": game.world_boss_mode,
+		"world_boss_idx": game.world_boss_idx,
 	}
 	if target_peer > 0:
 		rpc_realm_sync.rpc_id(target_peer, payload)

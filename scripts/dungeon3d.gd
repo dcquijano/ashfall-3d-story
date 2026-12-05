@@ -28,6 +28,7 @@ var last_seed: int = 0
 var theme: Dictionary = {}
 var theme_idx: int = 0
 var _braziers: Array = []
+var walls_mesh: MultiMeshInstance3D = null
 var town_gates: Array = [] # Array of {pos: Vector3, yaw: float, span: float}
 
 
@@ -221,7 +222,7 @@ func _connect(a: int, b: int) -> void:
 	_carve_corr(x, y)
 
 
-func generate(floor_n: int, biome_override: int = -1, fixed_seed: int = -1) -> void:
+func generate(floor_n: int, biome_override: int = -1, fixed_seed: int = -1, world_boss_arena: bool = false) -> void:
 	Art.ensure_loaded()
 	last_seed = fixed_seed if fixed_seed >= 0 else int((Time.get_ticks_usec() ^ randi()) & 0x7FFFFFFF)
 	seed(last_seed)
@@ -231,7 +232,7 @@ func generate(floor_n: int, biome_override: int = -1, fixed_seed: int = -1) -> v
 	elif floor_n <= Data.THEMES.size():
 		theme_idx = (floor_n - 1) % Data.THEMES.size()
 	else:
-		# Nightmare / endless expeditions roll a random biome (Jungle, Desert, Frost, Crypt, Catacombs, Hellfire)
+		# Endless expeditions roll across all 14 Realms!
 		theme_idx = randi() % Data.THEMES.size()
 	theme = Data.THEMES[theme_idx]
 	for c in get_children():
@@ -242,12 +243,42 @@ func generate(floor_n: int, biome_override: int = -1, fixed_seed: int = -1) -> v
 	shrine_rooms.clear()
 	treasure_room = -1
 	_braziers.clear()
+	walls_mesh = null
 	town_gates.clear()
 	_last_reveal_tile = Vector2i(-999, -999)
 	minimap_rev += 1
-	# Roll 1 of 4 distinct procedural dungeon floor layouts every floor/expedition!
-	var layout_roll: int = randi() % 4
-	var layout_names: Array = ["Grand Labyrinth", "Crossroads Fortress", "Twin-Wing Cathedral", "Catacomb Spiral"]
+	if world_boss_arena:
+		# Colossal Open World Boss Colosseum linked directly to Ashfall Sanctuary Town!
+		layout_name = "World Boss Colosseum"
+		var camp_r := Rect2i(4, H / 2 - 7, 18, 14)
+		var arena_r := Rect2i(26, H / 2 - 12, 24, 24)
+		rooms.append(camp_r); _carve_rect(camp_r)
+		rooms.append(arena_r); _carve_rect(arena_r)
+		_connect(0, 1)
+		# Add 2 side shrine alcoves around the Colosseum
+		for alc in [Rect2i(32, 4, 10, 8), Rect2i(32, H - 12, 10, 8)]:
+			rooms.append(alc); _carve_rect(alc)
+			_connect(1, rooms.size() - 1)
+		start_room = 0
+		boss_room = 1
+		shrine_rooms = [2, 3]
+		treasure_room = -1
+		_build_astar()
+		_build_3d_geometry()
+		explored.resize(W * H)
+		explored.fill(0)
+		minimap_img = Image.create(W + MM_PAD * 2, H + MM_PAD * 2, false, Image.FORMAT_RGBA8)
+		minimap_img.fill(Color(0, 0, 0, 0))
+		minimap_tex = ImageTexture.create_from_image(minimap_img)
+		minimap_dirty = false
+		randomize()
+		return
+	# Roll 1 of 7 distinct procedural dungeon floor layouts every floor/expedition!
+	var layout_roll: int = randi() % 7
+	var layout_names: Array = [
+		"Grand Labyrinth", "Crossroads Fortress", "Twin-Wing Cathedral", "Catacomb Spiral",
+		"Colosseum Arena", "Sunken Ruin Citadel", "Obsidian Gauntlet",
+	]
 	layout_name = layout_names[layout_roll]
 	if layout_roll == 1:
 		var c0 := Rect2i(W / 2 - 9, H / 2 - 7, 18, 14)
@@ -267,6 +298,28 @@ func generate(floor_n: int, biome_override: int = -1, fixed_seed: int = -1) -> v
 	elif layout_roll == 2:
 		var c0 := Rect2i(3, H / 2 - 7, 18, 14)
 		rooms.append(c0); _carve_rect(c0)
+	elif layout_roll == 4:
+		# Colosseum Arena: Grand central battle ring flanked by Sanctuary Town & Boss Arena
+		var c0 := Rect2i(3, 3, 18, 14)
+		var mid := Rect2i(W / 2 - 8, H / 2 - 8, 16, 16)
+		rooms.append(c0); _carve_rect(c0)
+		rooms.append(mid); _carve_rect(mid)
+	elif layout_roll == 5:
+		# Sunken Ruin Citadel: 4 corner bastions around a ruined nave
+		var c0 := Rect2i(3, H - 17, 18, 14)
+		rooms.append(c0); _carve_rect(c0)
+		for br in [Rect2i(W - 14, 3, 11, 10), Rect2i(3, 3, 10, 9), Rect2i(W - 13, H - 13, 10, 10)]:
+			rooms.append(br); _carve_rect(br)
+	elif layout_roll == 6:
+		# Obsidian Gauntlet: Linear war-corridor of battle halls leading to Boss Sanctum
+		var c0 := Rect2i(3, 3, 18, 14)
+		rooms.append(c0); _carve_rect(c0)
+		for gx in [25, 40]:
+			var gr := Rect2i(gx, 6, 11, 10)
+			rooms.append(gr); _carve_rect(gr)
+		for gx2 in [38, 22, 6]:
+			var gr2 := Rect2i(gx2, 34, 11, 11)
+			rooms.append(gr2); _carve_rect(gr2)
 	var attempts: int = 0
 	var target: int = 10 + mini(floor_n, 4)
 	while rooms.size() < target and attempts < 900:
@@ -388,9 +441,8 @@ func _build_3d_geometry() -> void:
 		if Art.wall_tex.normal_texture != null:
 			wmat.normal_enabled = true
 			wmat.normal_texture = Art.wall_tex.normal_texture
-			wmat.normal_scale = 1.9
-		wmat.uv1_triplanar = true
-		wmat.uv1_scale = Vector3(0.32, 0.32, 0.32)
+			wmat.normal_scale = 1.4
+		wmat.uv1_scale = Vector3(1.4, 1.0, 1.4)
 	var tint: Color = theme.get("wall_tint", Color(0.88, 0.86, 0.85))
 	wmat.albedo_color = tint
 	wmat.roughness = 0.82
@@ -408,7 +460,8 @@ func _build_3d_geometry() -> void:
 		mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, Vector3((c.x + 0.5) * TILE, 1.25, (c.y + 0.5) * TILE)))
 	mm_walls.multimesh = mm
 	mm_walls.material_override = wmat
-	mm_walls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mm_walls.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if int(Settings.data.get("shadows", 2)) >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	walls_mesh = mm_walls
 	add_child(mm_walls)
 
 	# Dark gothic stone cornice trim along tops of walls
@@ -446,7 +499,7 @@ func _build_3d_geometry() -> void:
 			Vector3((r.end.x - 1.0) * TILE, 0.0, (r.end.y - 1.0) * TILE),
 		]
 		spots.shuffle()
-		var n: int = 3 if i == boss_room else 2
+		var n: int = 2 if i == boss_room else 1
 		for k in n:
 			var b := Brazier3D.new()
 			b.setup(tc, i == boss_room and k == 0, false)
@@ -528,6 +581,26 @@ func _build_mountain_horizon() -> void:
 			c_mid = Color(0.58, 0.52, 0.42)
 			c_hi = Color(0.84, 0.78, 0.62)
 			c_cap = Color(1.0, 0.96, 0.80) # golden sunlit sky-sanctum alpine peaks
+		"obsidian":
+			c_low = Color(0.08, 0.06, 0.09)
+			c_mid = Color(0.18, 0.11, 0.12)
+			c_hi = Color(0.42, 0.18, 0.08)
+			c_cap = Color(1.0, 0.54, 0.16) # charred obsidian volcanic ridges
+		"witchwood":
+			c_low = Color(0.05, 0.14, 0.09)
+			c_mid = Color(0.10, 0.24, 0.15)
+			c_hi = Color(0.18, 0.42, 0.26)
+			c_cap = Color(0.36, 0.82, 0.54) # emerald misty witchwood peaks
+		"clockwork":
+			c_low = Color(0.18, 0.14, 0.10)
+			c_mid = Color(0.36, 0.27, 0.16)
+			c_hi = Color(0.62, 0.48, 0.26)
+			c_cap = Color(0.92, 0.76, 0.36) # gilded bronze foundry spires
+		"eclipse":
+			c_low = Color(0.07, 0.05, 0.13)
+			c_mid = Color(0.16, 0.12, 0.28)
+			c_hi = Color(0.42, 0.32, 0.56)
+			c_cap = Color(1.0, 0.84, 0.36) # onyx & golden eclipse peaks
 		_:
 			c_low = Color(0.13, 0.14, 0.18)
 			c_mid = Color(0.24, 0.25, 0.31)
@@ -774,6 +847,47 @@ func _build_biome_scenery() -> void:
 					var st_t := TorusMesh.new(); st_t.inner_radius = 0.48; st_t.outer_radius = 0.60
 					sr_m.mesh = st_t; sr_m.position.y = 3.72; sr_m.rotation = Vector3(PI * 0.5, 0, 0); sr_m.material_override = sun_m; sr_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					prop.add_child(sr_m)
+				"obsidian":
+					# Volcanic Obsidian Spire with Glowing Amber Magma Core
+					var obs_m := _tmat(Color(0.12, 0.10, 0.14), 0.45, 0.32)
+					var mag_m := _tmat(Color(1.0, 0.45, 0.12), 0.2, 0.2, Color(1.0, 0.42, 0.10), 2.1)
+					var sp_o := MeshInstance3D.new()
+					sp_o.mesh = _cyl_s.call(0.14, 0.52, 3.3, 6); sp_o.position.y = 1.65; sp_o.material_override = obs_m; sp_o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(sp_o)
+					var core_o := MeshInstance3D.new()
+					core_o.mesh = _sph_s.call(0.24); core_o.position.y = 3.45; core_o.material_override = mag_m; core_o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(core_o)
+				"witchwood":
+					# Bioluminescent Bog Totem & Glowing Emerald Mushroom Cluster
+					var bog_m := _tmat(Color(0.18, 0.26, 0.18), 0.06, 0.88)
+					var em_m := _tmat(Color(0.28, 0.96, 0.60), 0.15, 0.25, Color(0.28, 0.96, 0.60), 1.8)
+					var trk := MeshInstance3D.new()
+					trk.mesh = _cyl_s.call(0.22, 0.36, 2.8, 7); trk.position.y = 1.4; trk.material_override = bog_m; trk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(trk)
+					var cap_w := MeshInstance3D.new()
+					cap_w.mesh = _sph_s.call(0.62); cap_w.scale = Vector3(1.0, 0.42, 1.0); cap_w.position.y = 2.85; cap_w.material_override = em_m; cap_w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(cap_w)
+				"clockwork":
+					# Brass Gear Pylon & Rotating Bronze Wheel Monolith
+					var brs_m := _tmat(Color(0.74, 0.56, 0.24), 0.88, 0.28)
+					var c_gl := _tmat(Color(0.38, 0.90, 1.0), 0.3, 0.2, Color(0.38, 0.90, 1.0), 1.8)
+					_tbox(prop, Vector3(0.95, 2.6, 0.95), brs_m, Vector3(0, 1.3, 0))
+					var gr_m := MeshInstance3D.new()
+					var gt_t := TorusMesh.new(); gt_t.inner_radius = 0.45; gt_t.outer_radius = 0.68
+					gr_m.mesh = gt_t; gr_m.position.y = 2.95; gr_m.material_override = brs_m; gr_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(gr_m)
+					var orb_c := MeshInstance3D.new()
+					orb_c.mesh = _sph_s.call(0.22); orb_c.position.y = 2.95; orb_c.material_override = c_gl; orb_c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(orb_c)
+				"eclipse":
+					# Onyx Eclipse Obelisk & Floating Solar-Void Halo
+					var onx_m := _tmat(Color(0.10, 0.08, 0.16), 0.65, 0.24)
+					var ecl_m := _tmat(Color(1.0, 0.82, 0.28), 0.4, 0.2, Color(1.0, 0.80, 0.26), 2.1)
+					_tbox(prop, Vector3(0.82, 3.3, 0.82), onx_m, Vector3(0, 1.65, 0))
+					var er_m := MeshInstance3D.new()
+					var et_t := TorusMesh.new(); et_t.inner_radius = 0.52; et_t.outer_radius = 0.64
+					er_m.mesh = et_t; er_m.position.y = 3.65; er_m.rotation = Vector3(PI * 0.5, 0, 0); er_m.material_override = ecl_m; er_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(er_m)
 				_:
 					# Gothic Broken Ruin Column + Ancient Stone Warrior Statue / Fallen War Banner!
 					if k == 0 and i % 2 == 0:
@@ -986,17 +1100,23 @@ func apply_shadow_quality(mode: int) -> void:
 	for b in _braziers:
 		if is_instance_valid(b) and b.light != null:
 			b.light.shadow_enabled = b.is_important and mode >= 2
+	if walls_mesh != null and is_instance_valid(walls_mesh):
+		walls_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if mode >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func update_light_culling(focus_pos: Vector3) -> void:
-	# Distance-cull far OmniLight3D braziers for crisp frame rates on GTX and Dell integrated GPUs
-	var max_d2: float = 24.0 * 24.0
+	# Distance-cull BOTH OmniLight3D and flame shader quads on far braziers for crisp high FPS!
+	var max_d2: float = 16.0 * 16.0
+	var max_vis2: float = 23.0 * 23.0
 	for b in _braziers:
-		if not is_instance_valid(b) or b.light == null:
+		if not is_instance_valid(b):
 			continue
 		var dx: float = b.position.x - focus_pos.x
 		var dz: float = b.position.z - focus_pos.z
-		b.light.visible = (dx * dx + dz * dz) < max_d2
+		var d2: float = dx * dx + dz * dz
+		b.visible = d2 < max_vis2
+		if b.light != null:
+			b.light.visible = d2 < max_d2
 
 
 func room_center_3d(i: int) -> Vector3:

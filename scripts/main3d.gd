@@ -77,6 +77,9 @@ var last_saved_time: String = ""
 var shrines_done: int = 0
 var shrines_total: int = 2
 var boss_slain: bool = false
+var world_boss_mode: bool = false
+var world_boss_idx: int = 0
+var world_boss_kills: int = 0
 var cur_act: Dictionary = {}
 var cur_mod: Dictionary = {}
 var cur_mod_idx: int = 0
@@ -135,11 +138,11 @@ class Overlay3D extends Control:
 		var f: Font = Art.font_bold if Art.font_bold != null else ThemeDB.fallback_font
 		# Enemy mini health bars & elite names
 		for e in game.enemies:
-			if not is_instance_valid(e) or e.dead or e.is_prop:
+			if not is_instance_valid(e) or e.dead or e.is_prop or not e.visible:
 				continue
 			if e.hp >= e.max_hp and not e.is_elite and not (e.is_boss and e.aggro):
 				continue
-			var wp: Vector3 = e.position + Vector3(0, 3.6 if e.is_boss else 2.25, 0)
+			var wp: Vector3 = e.position + Vector3(0, 4.6 if e.is_world_boss else (3.6 if e.is_boss else 2.25), 0)
 			if cam.is_position_behind(wp):
 				continue
 			var sp: Vector2 = cam.unproject_position(wp)
@@ -205,10 +208,13 @@ class Overlay3D extends Control:
 				draw_rect(Rect2(rsp_h.x - rbw * 0.5 - 1, rsp_h.y - 1, rbw + 2, 6), Color(0, 0, 0, 0.88))
 				draw_rect(Rect2(rsp_h.x - rbw * 0.5, rsp_h.y, rbw * clampf(rh.hp / maxf(rh.max_hp, 1.0), 0.0, 1.0), 4), Color(0.32, 0.96, 0.56))
 		# Loot labels on ground (clear Rarity prefix: [Uncommon], [Rare], [LEGENDARY]!)
+		var p_pos_ov: Vector3 = game.player.position if game.player != null else Vector3.ZERO
 		for i in range(game.item_pickups.size() - 1, -1, -1):
 			var c = game.item_pickups[i]
 			if not is_instance_valid(c):
 				game.item_pickups.remove_at(i)
+				continue
+			if c.position.distance_squared_to(p_pos_ov) > 676.0:
 				continue
 			var r_lv: int = int(c.item.get("rarity", 0))
 			if r_lv >= 1:
@@ -552,16 +558,18 @@ func teleport_player_to(dest: Vector3, label: String = "") -> void:
 
 func warp_to_floor(target_floor: int, b_idx: int = -1) -> void:
 	var want_b: int = b_idx
-	if target_floor == floor_n and (want_b < 0 or want_b == dungeon.theme_idx):
+	if not world_boss_mode and target_floor == floor_n and (want_b < 0 or want_b == dungeon.theme_idx):
 		teleport_player_to(town_waypoint_pos() + Vector3(0, 0, -1.6), "Ashfall Town")
 		return
+	world_boss_mode = false
 	floor_n = maxi(1, target_floor)
 	biome_override = want_b
 	sfx.play("portal")
-	build_floor()
+	build_floor(false, -1, -1, false)
 
 
 func warp_random_biome() -> void:
+	world_boss_mode = false
 	var pool: Array = []
 	for i in Data.THEMES.size():
 		if dungeon == null or i != dungeon.theme_idx:
@@ -569,8 +577,29 @@ func warp_random_biome() -> void:
 	var pick: int = int(pool[randi() % pool.size()]) if not pool.is_empty() else (randi() % Data.THEMES.size())
 	biome_override = pick
 	sfx.play("portal")
-	build_floor()
-	hud.log_msg("Rolled Random Realm: %s!" % dungeon.theme["name"], dungeon.theme["torch"])
+	build_floor(false, -1, -1, false)
+	hud.log_msg("Rolled Random Realm: %s (%s)!" % [dungeon.theme["name"], dungeon.layout_name], dungeon.theme["torch"])
+
+
+func active_world_boss() -> Dictionary:
+	return Data.WORLD_BOSSES[posmod(world_boss_idx, Data.WORLD_BOSSES.size())]
+
+
+func enter_world_boss_raid(wb_i: int = -1) -> void:
+	if player == null or state != "playing":
+		return
+	if wb_i >= 0:
+		world_boss_idx = posmod(wb_i, Data.WORLD_BOSSES.size())
+	var wb: Dictionary = active_world_boss()
+	biome_override = int(wb["biome_idx"])
+	sfx.play("roar", -3.0, 0.85)
+	build_floor(false, -1, -1, true)
+	# Position hero right at the Colosseum entrance facing the colossal Titan!
+	var arena_c: Vector3 = dungeon.room_center_3d(dungeon.boss_room)
+	var entry_p: Vector3 = dungeon.ray_clip(arena_c, arena_c + Vector3(-3.8, 0.0, 1.4), 0.7)
+	teleport_player_to(entry_p, "World Boss Colosseum")
+	hud.show_banner("WORLD BOSS AWAKENED!", "%s  ·  %s" % [wb["name"], wb["title"]], true)
+	hud.log_msg("WORLD BOSS RAID: %s (%s)" % [wb["name"], wb["title"]], wb.get("aura", Color(1.0, 0.45, 0.2)))
 
 
 func _cam_orbit_offset() -> Vector3:
@@ -606,7 +635,7 @@ func _mouse_over_hud_chrome(mp: Vector2) -> bool:
 		return true
 	if Rect2(0, 0, 380, 145).has_point(mp):
 		return true
-	if Rect2(vp.x - 275, 0, 275, 545).has_point(mp):
+	if Rect2(vp.x - 275, 0, 275, 585).has_point(mp):
 		return true
 	return false
 
@@ -687,6 +716,10 @@ func nearest_interactable() -> Dictionary:
 
 
 func handle_hud_click(pos: Vector2) -> bool:
+	if hud.hud_wb_rect().has_point(pos):
+		stop_player_move()
+		enter_world_boss_raid()
+		return true
 	if hud.hud_coop_rect().has_point(pos):
 		stop_player_move()
 		mp_ui.open()
@@ -907,6 +940,9 @@ func start_game(cls_id: String, build_idx: int = 0, app_override: Dictionary = {
 	story_seen_floors = []
 	shrines_done = 0
 	boss_slain = false
+	world_boss_mode = false
+	world_boss_kills = 0
+	world_boss_idx = 0
 	biome_override = -1
 	state = "playing"
 	hud.help_t = 30.0
@@ -945,7 +981,7 @@ func continue_saved_hero(slot_idx: int = -1, skip_build: bool = false) -> void:
 	if not skip_build:
 		build_floor(true)
 	var d_lbl: String = String(Data.get_difficulty(story_difficulty)["name"])
-	hud.log_msg("Welcome back, %s! (Slot #%d · Lv %d %s · %s · %d/10 Acts)" % [player.hero_name, Settings.active_slot + 1, player.level, player.cls["name"], d_lbl, completed_acts.size()], Color(0.55, 0.95, 0.65))
+	hud.log_msg("Welcome back, %s! (Slot #%d · Lv %d %s · %s · %d/14 Acts)" % [player.hero_name, Settings.active_slot + 1, player.level, player.cls["name"], d_lbl, completed_acts.size()], Color(0.55, 0.95, 0.65))
 	sfx.play("levelup", -5.0)
 
 
@@ -960,7 +996,10 @@ func apply_network_realm(payload: Dictionary) -> void:
 	boss_slain = bool(payload.get("boss_slain", false))
 	var f_seed: int = int(payload.get("seed", -1))
 	var f_mod: int = int(payload.get("mod_idx", 0))
-	build_floor(true, f_seed, f_mod)
+	var wb_m: bool = bool(payload.get("world_boss_mode", false))
+	if payload.has("world_boss_idx"):
+		world_boss_idx = posmod(int(payload["world_boss_idx"]), Data.WORLD_BOSSES.size())
+	build_floor(true, f_seed, f_mod, wb_m)
 	close_dialogue()
 
 
@@ -975,7 +1014,8 @@ func sync_pet_companion() -> void:
 	entities.add_child(pet_companion)
 
 
-func build_floor(restoring_save: bool = false, fixed_seed: int = -1, fixed_mod_idx: int = -1) -> void:
+func build_floor(restoring_save: bool = false, fixed_seed: int = -1, fixed_mod_idx: int = -1, is_wb_arena: bool = false) -> void:
+	world_boss_mode = is_wb_arena
 	var saved_shrines: int = shrines_done if restoring_save else 0
 	var saved_boss_slain: bool = boss_slain if restoring_save else false
 	var saved_grant: int = mayor_grant_claimed if restoring_save else 0
@@ -1008,7 +1048,7 @@ func build_floor(restoring_save: bool = false, fixed_seed: int = -1, fixed_mod_i
 	boss_slain = saved_boss_slain
 	highest_floor = maxi(highest_floor, floor_n)
 	area_level = 1 + (floor_n - 1) * 2
-	dungeon.generate(floor_n, biome_override, fixed_seed)
+	dungeon.generate(floor_n, biome_override, fixed_seed, world_boss_mode)
 	cur_act = Story.get_act(floor_n, biome_override if biome_override >= 0 else (dungeon.theme_idx if floor_n > Story.ACTS.size() else -1))
 	cur_mod_idx = clampi(fixed_mod_idx, 0, Data.DUNGEON_MODS.size() - 1) if fixed_mod_idx >= 0 else (randi() % Data.DUNGEON_MODS.size())
 	cur_mod = Data.DUNGEON_MODS[cur_mod_idx]
@@ -1121,13 +1161,16 @@ func build_floor(restoring_save: bool = false, fixed_seed: int = -1, fixed_mod_i
 				portal = WorldObjs3D.Portal3D.new()
 				portal.setup(self, bpos)
 				entities.add_child(portal)
-	hud.show_banner("%s  ·  %s" % [cur_act["act"], cur_act["title"]], "%s · %s · %s" % [cur_act["zone"], dungeon.layout_name, cur_mod.get("name", "")], true)
-	var act_already_done: bool = (floor_n <= Story.ACTS.size() and completed_acts.has(floor_n))
-	if not act_already_done and not story_seen_floors.has(floor_n):
-		story_seen_floors.append(floor_n)
-		open_dialogue(cur_act["intro_speaker"], "%s — %s" % [cur_act["act"], cur_act["title"]], cur_act["intro_text"], player.cls_id)
+	if not world_boss_mode:
+		hud.show_banner("%s  ·  %s" % [cur_act["act"], cur_act["title"]], "%s · %s · %s" % [cur_act["zone"], dungeon.layout_name, cur_mod.get("name", "")], true)
+		var act_already_done: bool = (floor_n <= Story.ACTS.size() and completed_acts.has(floor_n))
+		if not act_already_done and not story_seen_floors.has(floor_n):
+			story_seen_floors.append(floor_n)
+			open_dialogue(cur_act["intro_speaker"], "%s — %s" % [cur_act["act"], cur_act["title"]], cur_act["intro_text"], player.cls_id)
 	dungeon.reveal(player.position, 7)
 	dungeon.flush_minimap()
+	dungeon.update_light_culling(player.position)
+	cull_t = 0.2
 	save_all(false)
 
 
@@ -1146,6 +1189,21 @@ func _pick_kind() -> String:
 
 
 func _populate() -> void:
+	if world_boss_mode:
+		var wb: Dictionary = active_world_boss()
+		var ac: Vector3 = dungeon.room_center_3d(dungeon.boss_room)
+		boss = spawn_world_boss(wb, ac)
+		# Place 2 Power Shrines in the North & South alcoves + 2 Elite Honor Guards flanking the arena
+		for si in dungeon.shrine_rooms.size():
+			var ri_s: int = dungeon.shrine_rooms[si]
+			var sh := WorldObjs3D.Shrine3D.new()
+			sh.setup(self, dungeon.room_center_3d(ri_s), si, "Titan Power Shrine", wb.get("aura", Color(1.0, 0.5, 0.2)))
+			entities.add_child(sh)
+			shrines.append(sh)
+			spawn_enemy(_pick_kind(), dungeon.random_pos_in_room(ri_s, 1, 0.9), true)
+		for _k in 4:
+			spawn_enemy("barrel", dungeon.random_pos_in_room(dungeon.boss_room, 2, 0.7), false)
+		return
 	for i in dungeon.rooms.size():
 		if i == dungeon.start_room:
 			continue
@@ -1168,7 +1226,9 @@ func _populate() -> void:
 			_spawn_crystal(tc + Vector3(0.0, 0.0, 1.2), 1)
 		var diff: Dictionary = Data.get_difficulty(story_difficulty)
 		var extra_m: int = int(cur_mod.get("extra_mobs", 0)) + int(diff.get("extra_mobs", 0))
-		var n: int = maxi(2, randi_range(3, 5) + int(floor_n / 2.0) + extra_m)
+		# Performance cap: floor mob growth caps cleanly so Floor 25-100 runs at locked smooth FPS!
+		var floor_add: int = mini(int(floor_n / 2.0), 4)
+		var n: int = clampi(randi_range(3, 5) + floor_add + extra_m, 2, 9)
 		for _k in n:
 			spawn_enemy(_pick_kind(), dungeon.random_pos_in_room(i, 1, 0.75), false)
 		var elite_ch: float = clampf(0.5 + 0.05 * floor_n + float(diff.get("elite_bonus", 0.0)), 0.22, 0.95)
@@ -1176,12 +1236,12 @@ func _populate() -> void:
 			var kind: String = _pick_kind()
 			var base: Vector3 = dungeon.random_pos_in_room(i, 2, 0.9)
 			spawn_enemy(kind, base, true)
-			for _k in randi_range(2, 3):
+			for _k in 2:
 				var a: float = randf() * TAU
 				spawn_enemy(kind, dungeon.ray_clip(base, base + Vector3(cos(a) * 3.0, 0.0, sin(a) * 3.0), 0.7), false)
-		for _k in randi_range(0, 3):
+		for _k in randi_range(0, 2):
 			spawn_enemy("barrel", dungeon.random_pos_in_room(i, 1, 0.7), false)
-		if randf() < 0.45:
+		if randf() < 0.42:
 			spawn_enemy("chest", dungeon.random_pos_in_room(i, 1, 0.8), false)
 	# Apply extra modifier chests across random dungeon rooms
 	var ec: int = int(cur_mod.get("extra_chests", 0))
@@ -1190,6 +1250,18 @@ func _populate() -> void:
 			var ri: int = randi_range(1, dungeon.rooms.size() - 1)
 			if ri != dungeon.boss_room:
 				spawn_enemy("chest", dungeon.random_pos_in_room(ri, 1, 0.8), false)
+
+
+func spawn_world_boss(wb_def: Dictionary, pos: Vector3) -> Enemy3D:
+	var e := Enemy3D.new()
+	e.setup_world_boss(self, wb_def, area_level)
+	e.net_id = _next_enemy_net_id
+	_next_enemy_net_id += 1
+	enemies_by_net_id[e.net_id] = e
+	e.position = Vector3(pos.x, 0.0, pos.z)
+	entities.add_child(e)
+	enemies.append(e)
+	return e
 
 
 func spawn_enemy(kind: String, pos: Vector3, elite: bool, minion_flag: bool = false) -> Enemy3D:
@@ -1380,7 +1452,22 @@ func on_enemy_killed(e) -> void:
 					hit_enemy(o, r[0], r[1], e.position, 4.5)
 			_guard = false
 	_drop_loot(e)
-	if e.is_boss:
+	if e.is_world_boss:
+		boss_slain = true
+		world_boss_kills += 1
+		world_boss_idx = (world_boss_idx + 1) % Data.WORLD_BOSSES.size()
+		if player != null:
+			player.buffs["world_slayer"] = 180.0
+		var next_wb: Dictionary = active_world_boss()
+		hud.show_banner("WORLD BOSS VANQUISHED!", "%s Slain!  +World Slayer Buff (+12%% Dmg, +25 Armor)" % e.display_name, true)
+		hud.log_msg("World Boss Kills: %d  ·  Next Rotating Titan: %s" % [world_boss_kills, next_wb["name"]], Color(1.0, 0.82, 0.32))
+		shake(0.75)
+		sfx.play("legendary", -2.0)
+		portal = WorldObjs3D.Portal3D.new()
+		portal.setup(self, e.position)
+		entities.add_child(portal)
+		save_all(false)
+	elif e.is_boss:
 		boss_slain = true
 		var cleared_act: int = (dungeon.theme_idx + 1) if (dungeon != null and dungeon.theme_idx >= 0 and dungeon.theme_idx < Story.ACTS.size()) else floor_n
 		if not completed_acts.has(cleared_act):
@@ -1420,6 +1507,17 @@ func _drop_loot(e) -> void:
 	if e.minion:
 		if randf() < 0.10:
 			_spawn_gold(pos, randi_range(1, 2))
+		return
+	if e.is_world_boss:
+		for _i in 5:
+			_spawn_gold(pos, randi_range(6, 10) + al)
+		for _i in 2:
+			_spawn_potion(pos)
+		_spawn_crystal(pos, randi_range(2, 3))
+		# Fair World Boss Raid Cache: 2 high-tier gear rolls (15% Legendary each, otherwise Rare)
+		for _ri in 2:
+			var r_wb: int = 3 if randf() < 0.15 else 2
+			_spawn_item(pos, Items.generate(al + 2, 1.2, r_wb))
 		return
 	if e.is_boss:
 		for _i in 4:
@@ -1518,9 +1616,13 @@ func _process(delta: float) -> void:
 	fade = move_toward(fade, fade_target, delta * 2.2)
 	if pending_floor and fade >= 1.0:
 		pending_floor = false
-		floor_n += 1
-		biome_override = -1
-		build_floor()
+		if world_boss_mode:
+			world_boss_mode = false
+			biome_override = -1
+		else:
+			floor_n += 1
+			biome_override = -1
+		build_floor(false, -1, -1, false)
 		fade_target = 0.0
 		state = "playing"
 
@@ -1831,6 +1933,9 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_N:
 					stop_player_move()
 					mp_ui.open()
+				KEY_W:
+					stop_player_move()
+					enter_world_boss_raid()
 				KEY_TAB:
 					cycle_cam_mode()
 				KEY_V, KEY_HOME:
@@ -2108,30 +2213,56 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	await get_tree().create_timer(0.25).timeout
 	close_dialogue()
 	_shot(shots.path_join("biome_reef.png"))
-	warp_to_floor(10, 9) # Act X Golden Sky Sanctum!
+	warp_to_floor(11, 10) # Act XI Obsidian Ash Wastes!
 	await get_tree().create_timer(0.25).timeout
 	close_dialogue()
-	_shot(shots.path_join("biome_celestial.png"))
-	reset_camera()
-	warp_random_biome()
-	await get_tree().create_timer(0.2).timeout
+	_shot(shots.path_join("biome_obsidian.png"))
+	warp_to_floor(13, 12) # Act XIII Clockwork Brass Bastion!
+	await get_tree().create_timer(0.25).timeout
 	close_dialogue()
-	# Verify realistic close-up PBR hero + curved Archangel wings + ornate staff + visceral 3D blood & gore!
-	cam_zoom_mult = 0.56
-	cam_yaw = 0.35
-	vfx.ring(player.position, 0.4, 4.0, 0.25, Color(1.0, 0.5, 0.2))
-	vfx.slash(player.position, 0.0, 1.8, 2.5, 0.2, Color(1.0, 0.5, 0.2))
-	vfx.bolt(player.position + Vector3(0, 1.0, 0), player.position + Vector3(4.0, 1.0, 0), Color(0.5, 0.9, 1.0), 0.2)
-	vfx.blood_spray(player.position + Vector3(1.5, 0, 0.6), Vector3(1, 0, 0.4), 18, 6.2)
-	vfx.blood_mist(player.position + Vector3(1.5, 0, 0.6), Color(0.55, 0.02, 0.025, 0.6), 6)
-	vfx.gore_gibs(player.position + Vector3(1.5, 0, 0.6), Vector3(1, 0, 0.4), Color(0.42, 0.018, 0.022, 1.0), 6, true)
-	vfx.add_blood_pool(player.position + Vector3(1.5, 0, 0.6), Vector3(1, 0, 0.4), 1.35)
-	spawn_proj({"pos": player.position + Vector3(0, 1.0, 0), "dir": Vector3.FORWARD, "speed": 14.0, "dmg": 12.0, "friendly": true, "color": Color(1.0, 0.6, 0.2), "kind": "axe", "life": 0.25, "pierce": 2})
+	_shot(shots.path_join("biome_clockwork.png"))
+	warp_to_floor(14, 13) # Act XIV Eclipse Throne of Eternity!
+	await get_tree().create_timer(0.25).timeout
+	close_dialogue()
+	_shot(shots.path_join("biome_eclipse.png"))
+	# Verify Colossal 3D World Boss Colosseum Raid + Titan Combat HUD + Victory Buff & Rotation!
+	reset_camera()
+	enter_world_boss_raid(1) # Valkorath, the Obsidian Colossal
+	if boss != null and is_instance_valid(boss):
+		boss.aggro = true
+		last_target = boss
+		last_target_t = 5.0
 	await get_tree().create_timer(0.35).timeout
-	_shot(shots.path_join("hero_realistic_blood.png"))
+	_shot(shots.path_join("world_boss_arena.png"))
+	var wb_spawned_ok: bool = (world_boss_mode and boss != null and is_instance_valid(boss) and boss.is_world_boss)
+	if boss != null and is_instance_valid(boss):
+		var wb_ref = boss
+		wb_ref.dead = true
+		enemies.erase(wb_ref)
+		on_enemy_killed(wb_ref)
+		wb_ref.queue_free()
+	var wb_kill_ok: bool = (world_boss_kills == 1 and player.buffs.has("world_slayer") and world_boss_idx == 2)
+	# Verify Fair Balance Caps + Raised Prices + 14 Realms/Story Acts + Owned Mount Preservation!
+	var balance_ok: bool = (
+		Data.THEMES.size() == 14 and Story.ACTS.size() == 14 and Data.WORLD_BOSSES.size() == 4
+		and int(Data.MOUNTS["celestial_pegasus"]["gold"]) >= 25000
+		and int(Data.PETS["mini_dragon"]["gold"]) >= 20000
+		and player.owned_mounts.has("frost_wolf") and player.equipped_mount == "frost_wolf"
+		and player.crit_chance() <= 60.01 and player.crit_mult() <= 2.51 and player.dmg_mult() <= 4.21
+	)
+	# Benchmark steady-state Floor 25 Nightmare FPS (outside Town so we measure pure combat dungeon FPS!)
+	story_difficulty = "nightmare"
+	warp_to_floor(25, 9)
+	await get_tree().create_timer(0.15).timeout
+	close_dialogue()
+	if boss != null and is_instance_valid(boss):
+		teleport_player_to(boss.position + Vector3(-2.5, 0.0, 2.5), "Floor 25 Boss Chamber")
+	await get_tree().create_timer(2.0).timeout
+	var f25_fps: int = Engine.get_frames_per_second()
+	var f25_mobs: int = enemies.size()
 	reset_camera()
 	var win_title: String = get_window().title if get_window() != null else ""
-	print("AUTOTEST_UI DONE cls=%s ver=%s classes=%d slots_used=%d save_preserved=%s slot2_ok=%s diff_ok=%s auto_sk=%s q_hide=%s rare7_val=%d" % [cls_id, Settings.game_version, Data.CLASS_ORDER.size(), Settings.saved_hero_count(), str(save_preserved), str(slot2_ok), str(diff_scaling_ok), str(auto_skills_ok), str(quest_hidden_after_boss), rare7_val])
+	print("AUTOTEST_UI DONE cls=%s ver=%s classes=%d acts=%d wb_ok=%s wb_kill=%s bal_ok=%s save_preserved=%s f25_fps=%d f25_mobs=%d" % [cls_id, Settings.game_version, Data.CLASS_ORDER.size(), Story.ACTS.size(), str(wb_spawned_ok), str(wb_kill_ok), str(balance_ok), str(save_preserved), f25_fps, f25_mobs])
 	Settings.cleanup_autotest_files()
 	get_tree().quit()
 

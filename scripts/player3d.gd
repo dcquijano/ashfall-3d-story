@@ -192,8 +192,15 @@ func _b(key: String) -> float:
 	return float(b.get(key, 0.0))
 
 
+func _soft_stat(pts: float) -> float:
+	## Smooth diminishing returns past 25 allocated stat points so Lv 50-100 endgame stays fair & tactical!
+	if pts <= 25.0:
+		return pts
+	return 25.0 + sqrt(pts - 25.0) * 5.0
+
+
 func _cs(key: String) -> float:
-	return float(custom_stats.get(key, 0))
+	return _soft_stat(float(custom_stats.get(key, 0)))
 
 
 func _extra_stat(key: String) -> float:
@@ -343,15 +350,15 @@ func skill_rank(sid: String) -> int:
 
 
 func skill_dmg_mult(sid: String) -> float:
-	return 1.0 + float(skill_rank(sid) - 1) * 0.18
+	return 1.0 + float(skill_rank(sid) - 1) * 0.10
 
 
 func skill_cd_mult(sid: String) -> float:
-	return 1.0 - float(skill_rank(sid) - 1) * 0.05
+	return 1.0 - float(skill_rank(sid) - 1) * 0.03
 
 
 func skill_cost_mult(sid: String) -> float:
-	return 1.0 - float(skill_rank(sid) - 1) * 0.05
+	return 1.0 - float(skill_rank(sid) - 1) * 0.03
 
 
 func upgrade_skill(sid: String) -> bool:
@@ -449,28 +456,31 @@ func has_aspect(id: String) -> bool:
 func avg_damage() -> float:
 	var wmin: float = float(stats["wmin"]) if float(stats["wmin"]) > 0.0 else float(cls["dmin"])
 	var wmax: float = float(stats["wmax"]) if float(stats["wmax"]) > 0.0 else float(cls["dmax"])
-	return ((wmin + wmax) * 0.5 + level * 1.45) * dmg_mult()
+	return ((wmin + wmax) * 0.5 + minf(float(level), 25.0) * 0.85 + sqrt(maxf(0.0, float(level - 25))) * 2.4) * dmg_mult()
 
 
 func dmg_mult() -> float:
-	var m: float = 1.0 + (float(stats["dmg"]) + _b("dmg") + _cs("str") * 3.0 + _cs("int") * 2.5 + _extra_stat("dmg")) / 100.0
+	var raw_pct: float = float(stats["dmg"]) + _b("dmg") + _cs("str") * 1.8 + _cs("int") * 1.5 + _extra_stat("dmg")
+	var m: float = 1.0 + minf(raw_pct, 220.0) / 100.0
 	if has_aspect("gravitational"):
-		m *= 1.2
+		m *= 1.12
 	if buffs.has("warcry"):
-		m *= 1.35
+		m *= 1.22
 	if buffs.has("bulwark"):
-		m *= 1.2
+		m *= 1.14
 	if buffs.has("elixir_fury"):
-		m *= 1.25
+		m *= 1.16
+	if buffs.has("world_slayer"):
+		m *= 1.12
 	if game != null and game.town_rank > 1:
-		m *= 1.0 + float(game.town_rank - 1) * 0.05
-	return m
+		m *= 1.0 + float(game.town_rank - 1) * 0.035
+	return minf(m, 4.2)
 
 
 func minion_dmg_mult() -> float:
-	var m: float = 1.0 + (float(stats["minion"]) + _b("minion") + _cs("int") * 3.5 + _extra_stat("minion")) / 100.0
+	var m: float = 1.0 + minf(float(stats["minion"]) + _b("minion") + _cs("int") * 2.0 + _extra_stat("minion"), 180.0) / 100.0
 	if has_aspect("mortacrux"):
-		m *= 1.5
+		m *= 1.28
 	return m
 
 
@@ -479,73 +489,75 @@ func max_minion_bonus() -> int:
 
 
 func crit_chance() -> float:
-	return minf(85.0, 5.0 + float(stats["crit"]) + _b("crit") + _cs("dex") * 1.2 + _extra_stat("crit"))
+	return minf(60.0, 5.0 + float(stats["crit"]) + _b("crit") + _cs("dex") * 0.75 + _extra_stat("crit"))
 
 
 func crit_mult() -> float:
-	var cm: float = 1.5 + (float(stats["critdmg"]) + _b("critdmg") + _cs("will") * 4.0 + _extra_stat("critdmg")) / 100.0
+	var cm: float = 1.45 + (float(stats["critdmg"]) + _b("critdmg") + _cs("will") * 2.2 + _extra_stat("critdmg")) / 100.0
 	if has_aspect("trampled"):
-		cm += 0.3
-	return cm
+		cm += 0.2
+	return minf(cm, 2.50)
 
 
 func armor() -> float:
-	var a: float = float(stats["armor"]) + _b("armor") + level * 2.0 + _cs("str") * 4.0 + _cs("fort") * 8.0 + _extra_stat("armor")
+	var a: float = float(stats["armor"]) + _b("armor") + level * 1.5 + _cs("str") * 2.5 + _cs("fort") * 5.0 + _extra_stat("armor")
 	if buffs.has("warcry"):
-		a += 40.0
+		a += 30.0
 	if buffs.has("bulwark"):
-		a += 60.0
+		a += 42.0
 	if buffs.has("retribution"):
-		a += 60.0
+		a += 45.0
 	if buffs.has("gorilla"):
-		a += 70.0
+		a += 50.0
 	if buffs.has("elixir_iron"):
-		a += 55.0
-	if buffs.has("town_watch"):
 		a += 40.0
+	if buffs.has("town_watch"):
+		a += 30.0
+	if buffs.has("world_slayer"):
+		a += 25.0
 	return a
 
 
 func thorns() -> float:
-	var t: float = float(stats["thorns"]) + _b("thorns") + level * 2.0 + _cs("fort") * 12.0
+	var t: float = float(stats["thorns"]) + _b("thorns") + level * 1.5 + _cs("fort") * 7.0
 	if has_aspect("retribution"):
-		t += 120.0
+		t += 75.0
 	if buffs.has("retribution"):
-		t += 140.0 + level * 14.0
+		t += 90.0 + level * 6.0
 	if buffs.has("gorilla"):
-		t += 120.0 + level * 10.0
+		t += 80.0 + level * 5.0
 	return t
 
 
 func cd_mult() -> float:
-	var base: float = 0.82 if has_aspect("gravitational") else 1.0
-	return maxf(0.55, base * (1.0 - _cs("will") * 0.012))
+	var base: float = 0.88 if has_aspect("gravitational") else 1.0
+	return maxf(0.55, base * (1.0 - _cs("will") * 0.008))
 
 
 func aspd_mult() -> float:
-	var m: float = 1.0 + (float(stats["aspd"]) + _b("aspd") + _cs("dex") * 2.0 + _extra_stat("aspd")) / 100.0
+	var m: float = 1.0 + minf(float(stats["aspd"]) + _b("aspd") + _cs("dex") * 1.1 + _extra_stat("aspd"), 85.0) / 100.0
 	if buffs.has("haste"):
-		m *= 1.4
+		m *= 1.25
 	if buffs.has("elixir_fury"):
-		m *= 1.2
-	return m
+		m *= 1.14
+	return minf(m, 2.25)
 
 
 func move_speed() -> float:
-	var m: float = float(cls["speed"]) * S * 1.08 * (1.0 + (float(stats["mspd"]) + _b("mspd") + _cs("dex") * 1.2 + _extra_stat("mspd")) / 100.0)
+	var m: float = float(cls["speed"]) * S * 1.08 * (1.0 + minf(float(stats["mspd"]) + _b("mspd") + _cs("dex") * 0.7 + _extra_stat("mspd"), 65.0) / 100.0)
 	if has_aspect("trampled"):
-		m *= 1.18
+		m *= 1.12
 	if buffs.has("haste"):
-		m *= 1.3
+		m *= 1.22
 	if buffs.has("dance_knives"):
-		m *= 1.35
+		m *= 1.22
 	if buffs.has("blood_mist"):
-		m *= 1.25
+		m *= 1.18
 	if buffs.has("town_decree"):
-		m *= 1.15
+		m *= 1.12
 	if buffs.has("town_watch"):
-		m *= 1.2
-	return m
+		m *= 1.14
+	return minf(m, 21.5)
 
 
 func is_untouchable() -> bool:
@@ -555,7 +567,7 @@ func is_untouchable() -> bool:
 func roll(mult: float) -> Array:
 	var wmin: float = float(stats["wmin"]) if float(stats["wmin"]) > 0.0 else float(cls["dmin"])
 	var wmax: float = float(stats["wmax"]) if float(stats["wmax"]) > 0.0 else float(cls["dmax"])
-	var base: float = randf_range(wmin, wmax) + level * 1.45
+	var base: float = randf_range(wmin, wmax) + minf(float(level), 25.0) * 0.85 + sqrt(maxf(0.0, float(level - 25))) * 2.4
 	var d: float = base * mult * dmg_mult() * _cast_rank_mult
 	var is_crit: bool = randf() * 100.0 < crit_chance()
 	if is_crit:

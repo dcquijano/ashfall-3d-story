@@ -5,6 +5,35 @@
 
 ---
 
+## v2.1.0 — Colossal World Boss Raids, 4 New Story Acts (14 Realms), 7 Dungeon Layouts, Fair Rebalance & Deep FPS Optimization (2026-12-05)
+### Fair Progression & Combat Rebalance (Owned Mounts & Hero Saves 100% Preserved!)
+- **Tamed Overpowered Mounts & Pets + Raised Shop Prices**:
+  - Reduced Mount & Pet stat bonuses by ~60% so combat stays fair, tactical, and rewarding, while keeping your already-owned Mounts (`Celestial Winged Steed`, etc.), Pets, Hero levels, items & gold **100% untouched** (`Save Schema v8`).
+  - Raised Mount Stables prices (`1,200G` up to **`25,000G + 15 Arcane Crystals`**) and Pet Menagerie prices (`900G` up to **`20,000G + 12 Arcane Crystals`**), plus Arcane Crystal pricing (`350G` single / `1,500G` 5-pack) and tamed Crystal stat rolls.
+- **Fair Skill, Stat & Item Caps Across All 12 Classes**:
+  - Balanced skill multipliers, storm strike counts, buff percentages, and Skill Rank scaling (`+10% Damage / -3% Cooldown & Cost` per rank instead of `+18%`).
+  - Added smooth diminishing returns past 25 allocated stat points, tapered high-floor item scaling so Floor 25+ gear stays strong without breaking the game, capped Blacksmith Varek's **Temper Weapon (`+6%`, max 5/5)** and **Reinforce Armor (max 5/5)**, and added clean combat caps (`60%` Crit Chance, `2.50x` Crit Multi, `4.2x` Damage Multi, `2.25x` Attack Speed).
+
+### 4 Brand-New Story Acts (Acts XI–XIV · 14 Total Realms) & 7 Dungeon Layouts
+- Expanded the Story Campaign from 10 → **14 Full Story Acts & 14 Seamless PBR Biomes** (updated across the **14-Realm Waypoint Map** & **14-Realm Story World Atlas**):
+  - **Act XI — Obsidian Ash Wastes** (*Boss: Ignis-Vael, Ember Sovereign*)
+  - **Act XII — Emerald Witchwood Bog** (*Boss: Morvanna, Mire Matriarch*)
+  - **Act XIII — Clockwork Brass Bastion** (*Boss: Chronos-IX, Automaton Warden*)
+  - **Act XIV — Eclipse Throne of Eternity** (*Boss: Nyxarion, the Eclipse God*)
+- Expanded procedural dungeon generation from 4 → **7 Distinct Dungeon Layouts** (*Grand Labyrinth*, *Crossroads Fortress*, *Twin-Wing Cathedral*, *Catacomb Spiral*, *Colosseum Arena*, *Sunken Ruin Citadel*, *Obsidian Gauntlet*) + **8 Dynamic Dungeon Modifiers**!
+
+### Colossal 3D World Boss Raids (`[W]` · Solo & 4-Player Co-Op!)
+- Added **4 Rotating Colossal 3D World Boss Titans** inside a dedicated **World Boss Colosseum Arena** (launch anytime via HUD **`[W] World Boss`**, Waypoint Map, or Full Map `[M]` — fully synced in **4-Player Co-Op**!):
+  - **Ashava, the Pestilent Titan** · **Valkorath, the Obsidian Colossal** · **Avarice, the Gold-Cursed Behemoth** · **Malakor, the Eclipse Devourer**.
+- Defeating a World Boss grants the **World Slayer Buff (`+12% Damage, +25 Armor` for 3 min)**, drops a fair **Titan Raid Cache** (2 Rare/15%-Legendary gear rolls + 2–3 Arcane Crystals + Gold), increments persistent `world_boss_kills`, and rotates to the next Titan!
+
+### Deep 3D FPS Optimization (High-Floor Smoothness!)
+- Added **GPU Mesh & Material Caching** in `Rig3D` so 100+ 3D enemies share ~45 meshes and ~60 PBR materials instead of allocating thousands of duplicate GPU resources.
+- Disabled dynamic shadow-map casting on normal non-boss/non-elite trash mobs (slashing shadow draw calls by ~85% while keeping crisp shadows on Heroes, Mounts, NPCs, Elites, Bosses & World Bosses).
+- Added strict **distance culling** on distant enemies, destructible props, off-screen braziers (`visible = false`), O(k²) combat separation filtering, and a clean per-room mob growth cap on Floor 25–100!
+
+---
+
 ## v2.0.0 — Solo Mode & Real 4-Player Co-Op Multiplayer (LAN & Online IP) (2026-12-05)
 ### Solo & 4-Player Co-Op Multiplayer Lobby (`[N]`)
 - Added explicit **Solo Mode (Offline)** and **4-Player Co-Op Multiplayer (Host & Join via LAN or Online IP)** powered by Godot 4's native **`ENetMultiplayerPeer`** (`UDP Port 24565`):

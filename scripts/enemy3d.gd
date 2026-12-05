@@ -78,8 +78,17 @@ func setup(g, k: String, al: int, elite: bool) -> void:
 	var a0: float = randf() * TAU
 	face = Vector3(cos(a0), 0.0, sin(a0))
 	if is_boss:
-		theme = Data.THEMES[(game.floor_n - 1) % Data.THEMES.size()]
+		theme = game.dungeon.theme if (game != null and game.dungeon != null and not game.dungeon.theme.is_empty()) else Data.THEMES[(game.floor_n - 1) % Data.THEMES.size()]
 		display_name = theme["boss"]
+	var diff_id: String = game.story_difficulty if game != null else "normal"
+	var diff: Dictionary = Data.get_difficulty(diff_id)
+	if not is_prop:
+		max_hp = maxf(8.0, roundf(max_hp * float(diff["hp"])))
+		dmg = maxf(1.0, dmg * float(diff["dmg"]))
+		speed = speed * float(diff["speed"])
+		xp_value = maxf(2.0, roundf(xp_value * float(diff["xp"])))
+		if is_boss and (diff_id == "hell" or diff_id == "nightmare"):
+			cd_scale = 0.86 if diff_id == "hell" else 0.74
 	if elite and not is_prop and not is_boss:
 		is_elite = true
 		max_hp *= 3.4
@@ -89,6 +98,8 @@ func setup(g, k: String, al: int, elite: bool) -> void:
 		var pool: Array = Data.ELITE_AFFIXES.duplicate()
 		pool.shuffle()
 		var n: int = 2 if al >= 4 else 1
+		if diff_id == "hell" or diff_id == "nightmare":
+			n = mini(pool.size(), n + 1)
 		for i in n:
 			affixes.append(pool[i])
 		display_name = "%s %s" % [" ".join(PackedStringArray(affixes)), def["name"]]
@@ -97,7 +108,7 @@ func setup(g, k: String, al: int, elite: bool) -> void:
 		if affixes.has("Tough"):
 			max_hp *= 1.5
 		if affixes.has("Frenzied"):
-			cd_scale = 0.6
+			cd_scale = minf(cd_scale, 0.6)
 	hp = max_hp
 	atk_cd = randf_range(0.4, 1.2)
 	_build_visual()

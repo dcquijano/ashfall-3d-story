@@ -7,12 +7,12 @@ const CFG_PATH: String = "user://settings.cfg"
 const SAVE_PATH: String = "user://savegame.json"
 const SAVE_BAK_PATH: String = "user://savegame.bak.json"
 const SAVE_TMP_PATH: String = "user://savegame.tmp.json"
-const SAVE_SCHEMA: int = 5
+const SAVE_SCHEMA: int = 6
 const BUILD_CHANNEL: String = "Release"
 
 static var test_mode: bool = false
 static var _applied_window_mode: int = -1
-static var game_version: String = "1.7.0"
+static var game_version: String = "1.8.0"
 
 
 static func _cfg_path() -> String:
@@ -384,6 +384,7 @@ static func save_hero(game) -> bool:
 	payload["potions"] = p.potions
 	payload["floor_n"] = game.floor_n
 	payload["biome_override"] = game.biome_override
+	payload["story_difficulty"] = game.story_difficulty
 	payload["highest_floor"] = maxi(game.highest_floor, maxi(game.floor_n, int(existing.get("highest_floor", 1))))
 	payload["completed_acts"] = game.completed_acts.duplicate()
 	payload["shrines_done"] = game.shrines_done
@@ -490,6 +491,8 @@ static func load_hero_into(game, p) -> Dictionary:
 	p.res = 0.0 if p.cls_id == "barbarian" else p.max_res * 0.6
 	game.floor_n = maxi(1, int(s.get("floor_n", 1)))
 	game.biome_override = int(s.get("biome_override", -1))
+	var d_id: String = String(s.get("story_difficulty", "normal"))
+	game.story_difficulty = d_id if Data.DIFFICULTIES.has(d_id) else "normal"
 	game.highest_floor = maxi(game.floor_n, int(s.get("highest_floor", game.floor_n)))
 	game.completed_acts = []
 	if s.get("completed_acts") is Array:
@@ -497,9 +500,9 @@ static func load_hero_into(game, p) -> Dictionary:
 			var ai: int = int(a_id)
 			if not game.completed_acts.has(ai):
 				game.completed_acts.append(ai)
-	elif game.floor_n > 1:
+	elif game.highest_floor > 1:
 		# Backfill cleared acts for saves created before v1.5.1 so higher-floor heroes keep their story progress
-		for prev_f in range(1, mini(game.floor_n, Story.ACTS.size() + 1)):
+		for prev_f in range(1, mini(game.highest_floor, Story.ACTS.size() + 1)):
 			if not game.completed_acts.has(prev_f):
 				game.completed_acts.append(prev_f)
 	game.story_seen_floors = []

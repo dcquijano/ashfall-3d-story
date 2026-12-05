@@ -161,12 +161,18 @@ static func reroll_affixes(item: Dictionary) -> Dictionary:
 
 
 static func drop_rates_summary() -> String:
-	return "Kill Drops: Uncommon 27% · Rare 10% · Legendary 1.0% · Crystal 4%"
+	return "Kill Drops: Gold 25% (Low) · Uncommon 27% · Rare 10% · Legendary 1.0% · Crystal 4%"
 
 
 static func value(item: Dictionary) -> int:
-	var r: int = item["rarity"]
-	return int((r + 1) * (r + 1) * (3 + item["ilvl"] * 2.0))
+	# Hard-economy low salvage/sell value so earning gold is genuinely challenging
+	var r: int = clampi(int(item.get("rarity", 0)), 0, 3)
+	var ilvl: int = maxi(1, int(item.get("ilvl", 1)))
+	match r:
+		0: return maxi(1, 2 + int(ilvl / 3))
+		1: return 4 + int(ilvl * 0.8)
+		2: return 10 + int(ilvl * 1.6)
+		_: return 26 + int(ilvl * 3.0)
 
 static func affix_text(a: Dictionary) -> String:
 	var d: Dictionary = AFFIXES[a["id"]]

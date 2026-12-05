@@ -16,6 +16,40 @@ const TIER_COLORS: Dictionary = {
 	"B+": Color(0.35, 0.85, 0.65),
 }
 
+const DIFFICULTY_ORDER: Array = ["easy", "normal", "hard", "hell", "nightmare"]
+
+const DIFFICULTIES: Dictionary = {
+	"easy": {
+		"name": "Easy", "short": "EASY", "color": Color(0.42, 0.94, 0.56),
+		"desc": "Story Mode · Mobs 0.65x HP & 0.60x Dmg · Relaxed Exploration",
+		"hp": 0.65, "dmg": 0.60, "speed": 0.92, "extra_mobs": -1, "elite_bonus": -0.15, "xp": 0.85, "gold": 0.85,
+	},
+	"normal": {
+		"name": "Normal", "short": "NORMAL", "color": Color(0.55, 0.86, 1.0),
+		"desc": "Classic Campaign · Mobs 1.0x HP & 1.0x Dmg · Balanced Challenge",
+		"hp": 1.0, "dmg": 1.0, "speed": 1.0, "extra_mobs": 0, "elite_bonus": 0.0, "xp": 1.0, "gold": 1.0,
+	},
+	"hard": {
+		"name": "Hard", "short": "HARD", "color": Color(1.0, 0.78, 0.28),
+		"desc": "Veteran · Mobs 1.55x HP, 1.45x Dmg, +1 Mob/Room & +25% XP",
+		"hp": 1.55, "dmg": 1.45, "speed": 1.08, "extra_mobs": 1, "elite_bonus": 0.14, "xp": 1.25, "gold": 1.15,
+	},
+	"hell": {
+		"name": "Hell", "short": "HELL", "color": Color(1.0, 0.36, 0.22),
+		"desc": "Torment · Mobs 2.35x HP, 2.05x Dmg, +2 Mobs, 3-Affix Elites & +55% XP",
+		"hp": 2.35, "dmg": 2.05, "speed": 1.16, "extra_mobs": 2, "elite_bonus": 0.26, "xp": 1.55, "gold": 1.30,
+	},
+	"nightmare": {
+		"name": "Nightmare", "short": "NIGHTMARE", "color": Color(0.86, 0.34, 1.0),
+		"desc": "Ruthless · Mobs 3.40x HP, 2.85x Dmg, +3 Mobs, Brutal Bosses & +90% XP",
+		"hp": 3.40, "dmg": 2.85, "speed": 1.24, "extra_mobs": 3, "elite_bonus": 0.38, "xp": 1.90, "gold": 1.45,
+	},
+}
+
+
+static func get_difficulty(id: String) -> Dictionary:
+	return DIFFICULTIES.get(id, DIFFICULTIES["normal"])
+
 const CLASSES: Dictionary = {
 	"sorcerer": {
 		"name": "Sorcerer", "tier": "S", "tag": "Mana  |  Elemental Caster",

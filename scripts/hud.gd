@@ -82,15 +82,25 @@ func log_msg(s: String, c: Color = Color.WHITE) -> void:
 		logs.pop_front()
 
 
+func title_diff_rect(i: int) -> Rect2:
+	var n: int = Data.DIFFICULTY_ORDER.size()
+	var w: float = 192.0
+	var h: float = 34.0
+	var gap: float = 12.0
+	var total_w: float = n * w + (n - 1) * gap
+	var x0: float = size.x * 0.5 - total_w * 0.5
+	return Rect2(x0 + i * (w + gap), 124.0, w, h)
+
+
 func class_card_rect(i: int) -> Rect2:
 	var cols: int = 4
 	var w: float = 284.0
-	var h: float = 226.0
+	var h: float = 222.0
 	var gx: float = 16.0
-	var gy: float = 16.0
+	var gy: float = 14.0
 	var total_w: float = cols * w + (cols - 1) * gx
 	var x0: float = size.x * 0.5 - total_w * 0.5
-	var y0: float = 148.0
+	var y0: float = 186.0
 	var c: int = i % cols
 	var r: int = i / cols
 	return Rect2(x0 + c * (w + gx), y0 + r * (h + gy), w, h)
@@ -124,36 +134,49 @@ func title_credits_rect() -> Rect2:
 	return Rect2(size.x - 248.0, size.y - 34.0, 234.0, 28.0)
 
 
-func hud_cam_left_rect() -> Rect2:
-	return Rect2(size.x - 256.0, 392.0, 48.0, 24.0)
+func _quest_tracker_visible() -> bool:
+	if game == null or game.cur_act.is_empty():
+		return false
+	# Once this Chapter/Act's boss is defeated or Act is completed, hide the quest box cleanly
+	if game.boss_slain or (game.floor_n <= Story.ACTS.size() and game.completed_acts.has(game.floor_n)):
+		return false
+	return true
 
 
-func hud_cam_reset_rect() -> Rect2:
-	return Rect2(size.x - 204.0, 392.0, 138.0, 24.0)
-
-
-func hud_cam_right_rect() -> Rect2:
-	return Rect2(size.x - 62.0, 392.0, 48.0, 24.0)
-
-
-func hud_cam_mode_rect() -> Rect2:
-	return Rect2(size.x - 256.0, 420.0, 242.0, 24.0)
-
-
-func hud_map_rect() -> Rect2:
-	return Rect2(size.x - 256.0, 448.0, 242.0, 26.0)
-
-
-func hud_mount_rect() -> Rect2:
-	return Rect2(size.x - 256.0, 478.0, 242.0, 26.0)
+func _right_dock_y0() -> float:
+	return 324.0 if _quest_tracker_visible() else 202.0
 
 
 func hud_tp_rect() -> Rect2:
-	return Rect2(size.x - 256.0, 324.0, 242.0, 28.0)
+	return Rect2(size.x - 256.0, _right_dock_y0(), 242.0, 28.0)
 
 
 func hud_skills_rect() -> Rect2:
-	return Rect2(size.x - 256.0, 358.0, 242.0, 28.0)
+	return Rect2(size.x - 256.0, _right_dock_y0() + 34.0, 242.0, 28.0)
+
+
+func hud_cam_left_rect() -> Rect2:
+	return Rect2(size.x - 256.0, _right_dock_y0() + 68.0, 48.0, 24.0)
+
+
+func hud_cam_reset_rect() -> Rect2:
+	return Rect2(size.x - 204.0, _right_dock_y0() + 68.0, 138.0, 24.0)
+
+
+func hud_cam_right_rect() -> Rect2:
+	return Rect2(size.x - 62.0, _right_dock_y0() + 68.0, 48.0, 24.0)
+
+
+func hud_cam_mode_rect() -> Rect2:
+	return Rect2(size.x - 256.0, _right_dock_y0() + 96.0, 242.0, 24.0)
+
+
+func hud_map_rect() -> Rect2:
+	return Rect2(size.x - 256.0, _right_dock_y0() + 124.0, 242.0, 26.0)
+
+
+func hud_mount_rect() -> Rect2:
+	return Rect2(size.x - 256.0, _right_dock_y0() + 154.0, 242.0, 26.0)
 
 
 func hud_btn_rect(i: int) -> Rect2:
@@ -428,7 +451,7 @@ func _draw_credits_modal() -> void:
 		["Edition & Version", "Ashfall 3D v%s (%s · Patch-Safe Hero Saves)" % [Settings.game_version, Settings.BUILD_CHANNEL]],
 		["Engine & 3D Graphics", "Godot 4.7  ·  PBR Normal Maps  ·  ACES Bloom & Shaders"],
 		["Hardware Optimization", "Auto-Adaptive NVIDIA RTX, GTX & Dell / Laptop Profiles"],
-		["Campaign & Systems", "6-Act World (Jungle, Desert, Frost, Crypt) · 8 Human NPCs · 360° Cam"],
+		["Campaign & Systems", "10-Act Realms · 5 Story Difficulties · 8 Human NPCs · 360° Cam"],
 		["Official Repository", "github.com/dcquijano/ashfall-3d-story"],
 	]
 	for i in rows.size():
@@ -452,9 +475,27 @@ func _draw_title() -> void:
 	_text(Vector2(0, 68), "ASHFALL", 64, Color(0.92, 0.22, 0.14), HORIZONTAL_ALIGNMENT_CENTER, size.x, false, true)
 	draw_line(Vector2(size.x * 0.5 - 230, 82), Vector2(size.x * 0.5 + 230, 82), GOLD_DIM, 1.5)
 	draw_circle(Vector2(size.x * 0.5, 82), 4.0, GOLD_HI)
-	_text(Vector2(0, 105), "v%s %s  ·  3D & 2D DARK-FANTASY EDITION  ·  DCQUIJANO STUDIOS" % [Settings.game_version, Settings.BUILD_CHANNEL.to_upper()], 16, Color(0.93, 0.85, 0.66), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
-	_text(Vector2(0, 128), "Click any class or press [1]–[8] to customize your Hero, Costumes & Meta Build", 13, Color(0.76, 0.74, 0.72), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_text(Vector2(0, 100), "v%s %s  ·  3D & 2D DARK-FANTASY EDITION  ·  DCQUIJANO STUDIOS" % [Settings.game_version, Settings.BUILD_CHANNEL.to_upper()], 14, Color(0.93, 0.85, 0.66), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
 	var mp: Vector2 = get_local_mouse_position()
+	# Step 1: Story Difficulty Selector (Easy, Normal, Hard, Hell, Nightmare) BEFORE choosing Heroes!
+	_text(Vector2(0, 118), "STEP 1: SELECT STORY DIFFICULTY (MOBS & BOSSES SCALE BY TIER)", 11, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
+	var cur_diff_id: String = game.story_difficulty if game != null else "normal"
+	var cur_diff: Dictionary = Data.get_difficulty(cur_diff_id)
+	for di in Data.DIFFICULTY_ORDER.size():
+		var did: String = Data.DIFFICULTY_ORDER[di]
+		var dd: Dictionary = Data.DIFFICULTIES[did]
+		var dr: Rect2 = title_diff_rect(di)
+		var dsel: bool = (did == cur_diff_id)
+		var dhov: bool = dr.has_point(mp)
+		var dc: Color = dd["color"]
+		var dbg: Color = Color(dc.r * 0.22, dc.g * 0.20, dc.b * 0.24, 0.96) if dsel else (Color(0.14, 0.12, 0.17, 0.96) if dhov else Color(0.06, 0.055, 0.078, 0.92))
+		_bevel_panel(dr, dbg, dc if (dsel or dhov) else GOLD_DIM, dc if dsel else GOLD_HI)
+		if dsel:
+			draw_rect(Rect2(dr.position, Vector2(dr.size.x, 3.0)), dc)
+		var dlbl: String = ("◆ %s" % dd["short"]) if dsel else dd["short"]
+		_text(dr.position + Vector2(10, 22), dlbl, 12, Color.WHITE if dsel else (dc.lightened(0.15) if dhov else dc), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+		_text(dr.position + Vector2(0, 22), "%sx HP" % String.num(float(dd["hp"]), 2), 10, Color(0.95, 0.92, 0.86) if dsel else Color(0.75, 0.74, 0.78), HORIZONTAL_ALIGNMENT_RIGHT, dr.size.x - 10, true)
+	_text(Vector2(0, 174), "%s: %s   ·   STEP 2: CHOOSE HERO [1]–[8]" % [cur_diff["name"].to_upper(), cur_diff["desc"]], 12, (cur_diff["color"] as Color).lightened(0.22), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
 	# Top-right Settings & Exit Game buttons on Title Screen
 	var sr: Rect2 = title_settings_rect()
 	_bevel_panel(sr, Color(0.15, 0.12, 0.18, 0.96) if sr.has_point(mp) else IRON_DARK, GOLD_HI if sr.has_point(mp) else GOLD_DIM, GOLD_HI)
@@ -472,7 +513,8 @@ func _draw_title() -> void:
 			var cname: String = Data.CLASSES.get(sv.get("cls_id", "sorcerer"), {}).get("name", "Hero")
 			var hname: String = String(sv.get("hero_name", cname))
 			var acts_n: int = (sv.get("completed_acts", []) as Array).size() if sv.get("completed_acts") is Array else 0
-			_text(cr.position + Vector2(12, 18), "[C] Continue: %s" % hname, 13, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+			var sv_diff: String = String(Data.get_difficulty(String(sv.get("story_difficulty", "normal")))["short"])
+			_text(cr.position + Vector2(12, 18), "[C] Continue: %s (%s)" % [hname, sv_diff], 13, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
 			_text(cr.position + Vector2(12, 34), "Lv %d %s · Fl %d · %dG · %d/10 Acts" % [int(sv.get("level", 1)), cname, int(sv.get("floor_n", 1)), int(sv.get("gold", 0)), acts_n], 11, Color(0.88, 0.85, 0.78))
 	for i in Data.CLASS_ORDER.size():
 		var cid: String = Data.CLASS_ORDER[i]
@@ -539,7 +581,8 @@ func _draw_build_select() -> void:
 	_text(Vector2(size.x * 0.5 - 82, 74), cls["name"].to_upper(), 44, Color(0.98, 0.9, 0.72), HORIZONTAL_ALIGNMENT_LEFT, -1.0, false, true)
 	_tier_pill(Vector2(size.x * 0.5 - 82, 86), cls["tier"], 82.0, 22.0)
 	_text(Vector2(size.x * 0.5 + 12, 102), cls["tag"], 14, Color(0.8, 0.78, 0.76))
-	_text(Vector2(0, 162), "Choose your Season 16 Meta Build  (press T anytime in-game to swap)", 15, Color(0.84, 0.80, 0.74), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	var bdiff: Dictionary = Data.get_difficulty(game.story_difficulty if game != null else "normal")
+	_text(Vector2(0, 162), "Story Difficulty: %s   ·   Choose your Season 16 Meta Build  (press T anytime in-game to swap)" % bdiff["name"].to_upper(), 15, (bdiff["color"] as Color).lightened(0.22), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
 
 	var builds: Array = cls["builds"]
 	var mp: Vector2 = get_local_mouse_position()
@@ -826,7 +869,13 @@ func _draw_game() -> void:
 	draw_circle(lv_c, 12.0, Color(0.06, 0.04, 0.05, 0.98))
 	draw_arc(lv_c, 12.0, 0, TAU, 18, GOLD_HI, 1.8)
 	_text(lv_c + Vector2(-12, 4), "%d" % p.level, 12, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, 24.0, true)
-	_text(tl_r.position + Vector2(84, 27), "%s  ·  Floor %d" % [p.hero_name, game.floor_n], 15, Color(0.98, 0.89, 0.66), HORIZONTAL_ALIGNMENT_LEFT, -1.0, false, true)
+	_text(tl_r.position + Vector2(84, 27), "%s  ·  Floor %d" % [p.hero_name, game.floor_n], 15, Color(0.98, 0.89, 0.66), HORIZONTAL_ALIGNMENT_LEFT, 178.0, false, true)
+	var hdiff: Dictionary = Data.get_difficulty(game.story_difficulty)
+	var hdc: Color = hdiff["color"]
+	var dpill := Rect2(tl_r.end.x - 80.0, tl_r.position.y + 11.0, 70.0, 18.0)
+	draw_rect(dpill, Color(hdc.r * 0.22, hdc.g * 0.20, hdc.b * 0.24, 0.94))
+	draw_rect(dpill, hdc, false, 1.2)
+	_text(dpill.position + Vector2(0, 13), hdiff["short"], 9, hdc.lightened(0.2), HORIZONTAL_ALIGNMENT_CENTER, dpill.size.x, true)
 	_text(tl_r.position + Vector2(84, 44), "%s  (%s)" % [p.cls["name"], p.build["name"]], 12, Data.TIER_COLORS.get(p.build["tier"], GOLD_HI), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
 	# Live mini Life & Resource gauges inside the Hero Unit Frame
 	var mh_r := Rect2(tl_r.position + Vector2(84, 52), Vector2(250, 7))
@@ -919,7 +968,7 @@ func _draw_game() -> void:
 	if game.kill_streak >= 3 and game.kill_streak_t > 0.0:
 		var kw: float = 212.0
 		var kh: float = 48.0
-		var kr_m := Rect2(size.x - kw - 14.0, 512.0, kw, kh)
+		var kr_m := Rect2(size.x - kw - 14.0, hud_mount_rect().end.y + 8.0, kw, kh)
 		var ka: float = clampf(game.kill_streak_t / 4.6, 0.0, 1.0)
 		_bevel_panel(kr_m, Color(0.14, 0.03, 0.025, 0.9), Color(1.0, 0.45, 0.15, 0.9), Color(1.0, 0.82, 0.35))
 		var tier_lbl: String = "CARNAGE!" if game.kill_streak >= 20 else ("SLAUGHTER!" if game.kill_streak >= 10 else "MASSACRE!")
@@ -998,7 +1047,8 @@ func _draw_game() -> void:
 		draw_line(Vector2(pr_p.position.x + 36, div_y), Vector2(pr_p.end.x - 36, div_y), GOLD_DIM, 1.5)
 		draw_circle(Vector2(cx, div_y), 3.6, GOLD_HI)
 		# Hero summary & save status badge
-		_text(Vector2(pr_p.position.x, pr_p.position.y + 84), "%s  ·  Lv %d %s  ·  Floor %d  ·  %d Gold" % [p.hero_name, p.level, p.cls["name"], game.floor_n, p.gold], 13, Color(0.88, 0.85, 0.78), HORIZONTAL_ALIGNMENT_CENTER, pr_p.size.x, true)
+		var p_diff: String = String(Data.get_difficulty(game.story_difficulty)["short"])
+		_text(Vector2(pr_p.position.x, pr_p.position.y + 84), "%s  ·  Lv %d %s  ·  Floor %d (%s)  ·  %d Gold" % [p.hero_name, p.level, p.cls["name"], game.floor_n, p_diff, p.gold], 13, Color(0.88, 0.85, 0.78), HORIZONTAL_ALIGNMENT_CENTER, pr_p.size.x, true)
 		var sv_txt: String = "v%s · ✓ Saved at %s (Patch-Safe · Items & Stats Preserved)" % [Settings.game_version, game.last_saved_time] if game.last_saved_time != "" else "v%s · Patch-Safe Auto-Save (Items & Stats Never Reset)" % Settings.game_version
 		var sv_col: Color = Color(0.48, 0.96, 0.58) if game.last_saved_time != "" else Color(0.7, 0.68, 0.66)
 		_text(Vector2(pr_p.position.x, pr_p.position.y + 106), sv_txt, 11, sv_col, HORIZONTAL_ALIGNMENT_CENTER, pr_p.size.x)
@@ -1049,12 +1099,13 @@ func _draw_target_bar(cx: float) -> void:
 		draw_circle(ep, 2.6, GOLD_HI)
 	# Rank & active DoT/status pills under target bar
 	var sub_parts: Array = []
+	var t_diff_s: String = String(Data.get_difficulty(game.story_difficulty)["short"])
 	if is_boss_bar:
-		sub_parts.append("ACT BOSS  ·  %d / %d HP" % [int(ceil(shown.hp)), int(shown.max_hp)])
+		sub_parts.append("ACT BOSS (%s)  ·  %d / %d HP" % [t_diff_s, int(ceil(shown.hp)), int(shown.max_hp)])
 	elif shown.is_elite:
-		sub_parts.append("ELITE  ·  %d / %d HP" % [int(ceil(shown.hp)), int(shown.max_hp)])
+		sub_parts.append("ELITE (%s)  ·  %d / %d HP" % [t_diff_s, int(ceil(shown.hp)), int(shown.max_hp)])
 	else:
-		sub_parts.append("%d / %d HP" % [int(ceil(shown.hp)), int(shown.max_hp)])
+		sub_parts.append("%s  ·  %d / %d HP" % [t_diff_s, int(ceil(shown.hp)), int(shown.max_hp)])
 	if shown.burn_t > 0.0:
 		sub_parts.append("BURNING")
 	if shown.poison_t > 0.0:
@@ -1065,7 +1116,7 @@ func _draw_target_bar(cx: float) -> void:
 
 
 func _draw_quest_tracker() -> void:
-	if game.cur_act.is_empty():
+	if not _quest_tracker_visible():
 		return
 	var act: Dictionary = game.cur_act
 	var biome_lbl: String = String(game.dungeon.theme.get("biome", "Dungeon")) if game.dungeon != null else "Realm"

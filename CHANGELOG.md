@@ -1,7 +1,30 @@
 # Ashfall 3D — Release History & Changelog
 
 **Studio:** DCQuijano Studios  
-**Repository:** https://github.com/dcquijano/ashfall-3d  
+**Repository:** https://github.com/dcquijano/ashfall-3d-story  
+
+---
+
+## v1.8.0 — 5 Story Difficulties, Auto Random Skills, Completed Quest Hide & Boss DONE Badges, Hard Gold Economy (2026-12-05)
+### 5 Story Difficulty Tiers Before Hero Selection (Mobs & Bosses Scale!)
+- Added a **5-Tier Story Difficulty Selector** right on the **Title Screen BEFORE choosing your Hero**:
+  - **Easy** (*0.65x Mob HP, 0.60x Dmg, -1 Mob/Room*)
+  - **Normal** (*1.0x Mob HP, 1.0x Dmg — Classic Campaign*)
+  - **Hard** (*1.55x Mob HP, 1.45x Dmg, +1 Mob/Room, +25% XP*)
+  - **Hell** (*2.35x Mob HP, 2.05x Dmg, +2 Mobs/Room, 3-Affix Elites, Faster Bosses, +55% XP*)
+  - **Nightmare** (*3.40x Mob HP, 2.85x Dmg, +3 Mobs/Room, Brutal Relentless Bosses, +90% XP*)
+- Active difficulty badge displays across the **Title Screen**, **Build Picker**, **Hero Frame**, **Enemy/Boss Target Bar**, **Waypoint Map**, and **Pause Menu**, and saves additively in **Save Schema v6** without resetting existing heroes.
+
+### Hide Completed Chapter Quests & Mark Boss Lair / Acts DONE ✓
+- Once an Act's Boss is slain (e.g., Chapter 1 / Act I), the **HUD Quest Tracker automatically hides** for that completed chapter — and stays hidden even if you revisit Act I later! The right-side HUD toolbar glides cleanly up beneath the minimap with zero wasted space.
+- Upgraded the **10-Realm Waypoint Map (`[E]`/`[H]`)** and **Full Story Atlas (`[M]`)** so both the **Boss Lair** row and every defeated **Act I–X** row display a bright emerald **`DONE ✓`** badge (*"Boss Defeated · Chapter Complete ✓"*) immediately once the boss is killed.
+
+### Auto Add Random Skills in Skill Book (`[J]`)
+- Added an **`Auto Random Skills`** button to the Skill Book footer that automatically distributes all available Skill Points randomly across your hero's class skill pool (up to Rank 5/5), with audio/visual feedback and instant auto-save.
+
+### Harder Gold Economy (Low Gold Drops & Low Item Sell/Salvage Value)
+- Lowered **Gold Drop Rate & Amounts** across monsters (`25%` chance, low coin piles), barrels (`18%`), chests, elites, bosses, shrines, Torin Slayer Bounties (`3g/kill`), and Mayor Civic Grants (`12g/shrine + 35g/boss`).
+- Lowered **Item Salvage / Sell Values** significantly (e.g., Item Level 7 Rare gear salvages for **`21 gold`** instead of `153 gold`, Uncommon `4–9 gold`, Common `2–4 gold`, Legendary `26 + 3×ilvl`) so earning gold is genuinely rewarding and challenging.
 
 ---
 

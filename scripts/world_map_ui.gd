@@ -125,7 +125,15 @@ func _rebuild_pins() -> void:
 	if game.dungeon.rooms.size() > game.dungeon.boss_room:
 		var bc: Vector3 = game.dungeon.room_center_3d(game.dungeon.boss_room)
 		var b_near: Vector3 = game.dungeon.ray_clip(bc, bc + Vector3(0, 0, 4.2), 0.7)
-		_pins.append({"label": "Boss: %s" % game.dungeon.theme.get("boss", "Boss"), "col": Color(1.0, 0.36, 0.22), "pos": b_near, "ui": _world_to_ui(bc), "r": 11.0})
+		var b_name: String = String(game.dungeon.theme.get("boss", "Boss"))
+		var boss_done: bool = game.boss_slain or (game.floor_n <= Story.ACTS.size() and game.completed_acts.has(game.floor_n))
+		_pins.append({
+			"label": ("Boss: %s (DONE ✓)" % b_name) if boss_done else ("Boss: %s" % b_name),
+			"col": Color(0.32, 1.0, 0.56) if boss_done else Color(1.0, 0.36, 0.22),
+			"pos": b_near,
+			"ui": _world_to_ui(bc),
+			"r": 11.0,
+		})
 
 
 func _process(_delta: float) -> void:
@@ -359,13 +367,20 @@ func _draw_world_atlas(mr: Rect2) -> void:
 		var rn: Dictionary = REALM_NODES[i]
 		var rp := Vector2(mr.position.x + mr.size.x * float(rn["nx"]), mr.position.y + mr.size.y * float(rn["ny"]))
 		var col: Color = rn["col"]
+		var act_i: int = int(rn["act"])
 		var is_cur: bool = (game.dungeon != null and game.dungeon.theme_idx == int(rn["b"]))
+		var is_done: bool = game.completed_acts.has(act_i) or (is_cur and game.boss_slain)
+		var node_col: Color = Color(0.32, 1.0, 0.56) if is_done else col
 		var hov: bool = hover_realm == i
-		draw_circle(rp, 20.0 if (hov or is_cur) else 15.0, Color(col.r, col.g, col.b, 0.30 if (hov or is_cur) else 0.14))
+		draw_circle(rp, 20.0 if (hov or is_cur) else 15.0, Color(node_col.r, node_col.g, node_col.b, 0.30 if (hov or is_cur) else 0.14))
 		draw_circle(rp, 12.0, Color(0.06, 0.05, 0.07, 0.96))
-		draw_arc(rp, 13.0, 0, TAU, 24, Color.WHITE if hov else col, 2.4 if (hov or is_cur) else 1.7)
-		_t(rp + Vector2(-12, 4), "%d" % int(rn["act"]), 11, GOLD_HI if is_cur else col, HORIZONTAL_ALIGNMENT_CENTER, 24.0, true)
-		_t(rp + Vector2(-80, -18), rn["name"], 11, Color.WHITE if (hov or is_cur) else col.lightened(0.2), HORIZONTAL_ALIGNMENT_CENTER, 160.0, true)
+		draw_arc(rp, 13.0, 0, TAU, 24, Color.WHITE if hov else node_col, 2.4 if (hov or is_cur) else 1.7)
+		_t(rp + Vector2(-12, 4), "✓" if is_done else ("%d" % act_i), 11, Color(0.38, 1.0, 0.6) if is_done else (GOLD_HI if is_cur else col), HORIZONTAL_ALIGNMENT_CENTER, 24.0, true)
+		_t(rp + Vector2(-80, -18), rn["name"], 11, Color.WHITE if (hov or is_cur) else node_col.lightened(0.2), HORIZONTAL_ALIGNMENT_CENTER, 160.0, true)
 		_t(rp + Vector2(-80, 24), "%s · %s" % [rn["sub"], rn["boss"]], 9, Color(0.92, 0.84, 0.72), HORIZONTAL_ALIGNMENT_CENTER, 160.0)
-		if is_cur:
+		if is_cur and is_done:
+			_t(rp + Vector2(-64, -32), "★ HERE · ✓ DONE", 9, Color(0.42, 1.0, 0.62), HORIZONTAL_ALIGNMENT_CENTER, 128.0, true)
+		elif is_done:
+			_t(rp + Vector2(-56, -32), "✓ DONE", 9, Color(0.42, 1.0, 0.62), HORIZONTAL_ALIGNMENT_CENTER, 112.0, true)
+		elif is_cur:
 			_t(rp + Vector2(-56, -32), "★ HERE", 9, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, 112.0, true)

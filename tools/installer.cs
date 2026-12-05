@@ -17,24 +17,24 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("DCQuijano Studios")]
 [assembly: AssemblyProduct("Ashfall 3D: Dark-Fantasy Story Edition")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 DCQuijano Studios")]
-[assembly: AssemblyVersion("1.7.0.0")]
-[assembly: AssemblyFileVersion("1.7.0.0")]
+[assembly: AssemblyVersion("1.8.0.0")]
+[assembly: AssemblyFileVersion("1.8.0.0")]
 
 public class SetupForm : Form
 {
     const string APP_NAME = "Ashfall 3D";
     const string PUBLISHER = "DCQuijano Studios";
     const string REG_UNINSTALL = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Ashfall3D";
-    const string GITHUB_REPO = "dcquijano/ashfall-3d";
+    const string GITHUB_REPO = "dcquijano/ashfall-3d-story";
     static readonly string[] GITHUB_ZIP_URLS = {
-        "https://codeload.github.com/dcquijano/ashfall-3d/zip/refs/heads/main",
-        "https://github.com/dcquijano/ashfall-3d/archive/refs/heads/main.zip",
         "https://codeload.github.com/dcquijano/ashfall-3d-story/zip/refs/heads/main",
         "https://github.com/dcquijano/ashfall-3d-story/archive/refs/heads/main.zip",
+        "https://codeload.github.com/dcquijano/ashfall-3d/zip/refs/heads/main",
+        "https://github.com/dcquijano/ashfall-3d/archive/refs/heads/main.zip",
     };
     static readonly string[] GITHUB_VER_URLS = {
-        "https://raw.githubusercontent.com/dcquijano/ashfall-3d/main/version.txt",
         "https://raw.githubusercontent.com/dcquijano/ashfall-3d-story/main/version.txt",
+        "https://raw.githubusercontent.com/dcquijano/ashfall-3d/main/version.txt",
     };
 
     static readonly string[] INCLUDE_FILES = {

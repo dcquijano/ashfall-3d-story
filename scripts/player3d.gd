@@ -382,6 +382,31 @@ func respec_skills() -> void:
 		if r > 1:
 			skill_points += (r - 1)
 			skill_ranks[k] = 1
+	if game != null:
+		game.request_autosave()
+
+
+func auto_spend_random_skills() -> Dictionary:
+	## Randomly distributes all available skill_points across eligible class skills (< Rank 5).
+	var spent: int = 0
+	var upgraded: Dictionary = {}
+	var pool: Array = Data.CLASS_SKILL_POOLS.get(cls_id, skill_ids)
+	while skill_points > 0:
+		var eligible: Array = []
+		for sid in pool:
+			if Data.SKILLS.has(sid) and skill_rank(sid) < 5:
+				eligible.append(sid)
+		if eligible.is_empty():
+			break
+		var pick: String = String(eligible[randi() % eligible.size()])
+		if upgrade_skill(pick):
+			spent += 1
+			upgraded[pick] = int(upgraded.get(pick, 0)) + 1
+		else:
+			break
+	if spent > 0 and game != null:
+		game.save_all(false)
+	return {"spent": spent, "upgraded": upgraded}
 
 
 func assign_skill(slot_idx: int, sid: String) -> bool:
@@ -395,6 +420,8 @@ func assign_skill(slot_idx: int, sid: String) -> bool:
 		cds[existing] = 0.0
 	skill_ids[slot_idx] = sid
 	cds[slot_idx] = 0.0
+	if game != null:
+		game.request_autosave()
 	return true
 
 

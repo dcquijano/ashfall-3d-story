@@ -50,6 +50,8 @@ var cull_t: float = 0.0
 
 var floor_n: int = 1
 var highest_floor: int = 1
+var story_difficulty: String = "normal" # easy | normal | hard | hell | nightmare
+var _user_picked_diff: bool = false
 var completed_acts: Array = []
 var story_seen_floors: Array = []
 var area_level: int = 1
@@ -556,7 +558,7 @@ func _mouse_over_hud_chrome(mp: Vector2) -> bool:
 		return true
 	if Rect2(0, 0, 380, 145).has_point(mp):
 		return true
-	if Rect2(vp.x - 275, 0, 275, 455).has_point(mp):
+	if Rect2(vp.x - 275, 0, 275, 515).has_point(mp):
 		return true
 	return false
 
@@ -738,7 +740,7 @@ func on_shrine_activated(sh) -> void:
 	vfx.burst(sh.position, sh.color, 26, 9.0, 1.1, 0.75)
 	shake(0.35)
 	player.add_xp(38.0 * floor_n)
-	player.gold += 25 * area_level
+	player.gold += 6 + 2 * area_level
 	_spawn_item(sh.position, Items.generate(area_level, 0.95))
 	# Weaken the floor boss!
 	if boss != null and is_instance_valid(boss) and not boss.dead:
@@ -793,6 +795,12 @@ func _start_title() -> void:
 	last_target = null
 	vfx.clear_all()
 	state = "title"
+	_user_picked_diff = false
+	if Settings.has_save():
+		var sv_t: Dictionary = Settings.peek_save()
+		var d_sv: String = String(sv_t.get("story_difficulty", "normal"))
+		if Data.DIFFICULTIES.has(d_sv):
+			story_difficulty = d_sv
 	floor_n = 1
 	area_level = 1
 	dungeon.generate(1)
@@ -854,11 +862,17 @@ func continue_saved_hero() -> void:
 	player = Player3D.new()
 	player.setup(self, cid, bidx)
 	entities.add_child(player)
+	var chosen_diff: String = story_difficulty
+	var picked_override: bool = _user_picked_diff
 	Settings.load_hero_into(self, player)
+	if picked_override and Data.DIFFICULTIES.has(chosen_diff):
+		story_difficulty = chosen_diff
+	_user_picked_diff = false
 	state = "playing"
 	hud.help_t = 20.0
 	build_floor(true)
-	hud.log_msg("Welcome back, %s! (Lv %d %s · %d Gold · %d Acts Cleared)" % [player.hero_name, player.level, player.cls["name"], player.gold, completed_acts.size()], Color(0.55, 0.95, 0.65))
+	var d_lbl: String = String(Data.get_difficulty(story_difficulty)["name"])
+	hud.log_msg("Welcome back, %s! (Lv %d %s · %s · %d Gold · %d Acts Cleared)" % [player.hero_name, player.level, player.cls["name"], d_lbl, player.gold, completed_acts.size()], Color(0.55, 0.95, 0.65))
 	sfx.play("levelup", -5.0)
 
 
@@ -1011,9 +1025,9 @@ func build_floor(restoring_save: bool = false) -> void:
 				portal.setup(self, bpos)
 				entities.add_child(portal)
 	hud.show_banner("%s  ·  %s" % [cur_act["act"], cur_act["title"]], "%s · %s · %s" % [cur_act["zone"], dungeon.layout_name, cur_mod.get("name", "")], true)
-	if not restoring_save or not story_seen_floors.has(floor_n):
-		if not story_seen_floors.has(floor_n):
-			story_seen_floors.append(floor_n)
+	var act_already_done: bool = (floor_n <= Story.ACTS.size() and completed_acts.has(floor_n))
+	if not act_already_done and not story_seen_floors.has(floor_n):
+		story_seen_floors.append(floor_n)
 		open_dialogue(cur_act["intro_speaker"], "%s — %s" % [cur_act["act"], cur_act["title"]], cur_act["intro_text"], player.cls_id)
 	dungeon.reveal(player.position, 7)
 	dungeon.flush_minimap()
@@ -1055,11 +1069,13 @@ func _populate() -> void:
 			spawn_enemy("chest", tc + Vector3(-1.4, 0.0, 0.0), false)
 			spawn_enemy("chest", tc + Vector3(1.4, 0.0, 0.0), false)
 			_spawn_crystal(tc + Vector3(0.0, 0.0, 1.2), 1)
-		var extra_m: int = int(cur_mod.get("extra_mobs", 0))
-		var n: int = randi_range(3, 5) + int(floor_n / 2.0) + extra_m
+		var diff: Dictionary = Data.get_difficulty(story_difficulty)
+		var extra_m: int = int(cur_mod.get("extra_mobs", 0)) + int(diff.get("extra_mobs", 0))
+		var n: int = maxi(2, randi_range(3, 5) + int(floor_n / 2.0) + extra_m)
 		for _k in n:
 			spawn_enemy(_pick_kind(), dungeon.random_pos_in_room(i, 1, 0.75), false)
-		if randf() < 0.5 + 0.05 * floor_n:
+		var elite_ch: float = clampf(0.5 + 0.05 * floor_n + float(diff.get("elite_bonus", 0.0)), 0.22, 0.95)
+		if randf() < elite_ch:
 			var kind: String = _pick_kind()
 			var base: Vector3 = dungeon.random_pos_in_room(i, 2, 0.9)
 			spawn_enemy(kind, base, true)
@@ -1254,9 +1270,12 @@ func on_enemy_killed(e) -> void:
 	_drop_loot(e)
 	if e.is_boss:
 		boss_slain = true
-		if not completed_acts.has(floor_n):
+		var cleared_act: int = (dungeon.theme_idx + 1) if (dungeon != null and dungeon.theme_idx >= 0 and dungeon.theme_idx < Story.ACTS.size()) else floor_n
+		if not completed_acts.has(cleared_act):
+			completed_acts.append(cleared_act)
+		if floor_n <= Story.ACTS.size() and not completed_acts.has(floor_n):
 			completed_acts.append(floor_n)
-		hud.show_banner("%s Has Fallen!" % e.display_name, "A portal to the next Act opens", true)
+		hud.show_banner("%s Has Fallen!" % e.display_name, "Act Complete! Portal to the next Realm is open", true)
 		shake(0.55)
 		sfx.play("boom")
 		portal = WorldObjs3D.Portal3D.new()
@@ -1276,23 +1295,23 @@ func _drop_loot(e) -> void:
 			_spawn_item(pos, Items.generate(al, 0.7))
 			if randf() < 0.5:
 				_spawn_item(pos, Items.generate(al, 0.4))
-			for _i in 4:
-				_spawn_gold(pos, randi_range(3, 7) * al)
+			for _i in 2:
+				_spawn_gold(pos, randi_range(2, 4) + int(al / 2))
 			if randf() < 0.4:
 				_spawn_potion(pos)
 		else:
-			if randf() < 0.5:
-				_spawn_gold(pos, randi_range(1, 4) * al)
+			if randf() < 0.18:
+				_spawn_gold(pos, randi_range(1, 2))
 			if randf() < 0.08:
 				_spawn_potion(pos)
 		return
 	if e.minion:
-		if randf() < 0.25:
-			_spawn_gold(pos, randi_range(1, 3) * al)
+		if randf() < 0.10:
+			_spawn_gold(pos, randi_range(1, 2))
 		return
 	if e.is_boss:
-		for _i in 8:
-			_spawn_gold(pos, randi_range(8, 16) * al)
+		for _i in 4:
+			_spawn_gold(pos, randi_range(4, 7) + al)
 		for _i in 2:
 			_spawn_potion(pos)
 		_spawn_crystal(pos, randi_range(1, 2))
@@ -1301,17 +1320,17 @@ func _drop_loot(e) -> void:
 		_spawn_item(pos, Items.generate(al, 1.0))
 		return
 	if e.is_elite:
-		for _i in 3:
-			_spawn_gold(pos, randi_range(3, 7) * al)
+		for _i in 2:
+			_spawn_gold(pos, randi_range(2, 4) + int(al / 2))
 		_spawn_item(pos, Items.generate(al, 0.9))
 		if randf() < 0.25:
 			_spawn_crystal(pos, 1)
 		if randf() < 0.35:
 			_spawn_potion(pos)
 		return
-	# Normal monster kill drop table: exact 1.0% Legendary, 10% Rare, 27% Uncommon, 4% Arcane Crystal!
-	if randf() < 0.65:
-		_spawn_gold(pos, randi_range(2, 6) * al)
+	# Normal monster kill drop table: low 25% Gold drop, exact 1.0% Legendary, 10% Rare, 27% Uncommon, 4% Crystal!
+	if randf() < 0.25:
+		_spawn_gold(pos, randi_range(1, 2) * maxi(1, int(ceil(float(al) * 0.45))))
 	var r_loot: float = randf()
 	if r_loot < Items.MONSTER_LEGENDARY_RATE:
 		_spawn_item(pos, Items.generate(al, 1.0, 3))
@@ -1348,7 +1367,8 @@ func _spawn_item(pos: Vector3, item: Dictionary) -> void:
 func _spawn_gold(pos: Vector3, amount: int) -> void:
 	var p := WorldObjs3D.Pickup3D.new()
 	var mod_g: float = float(cur_mod.get("gold_mult", 1.0))
-	var gmult: float = (1.25 if (player != null and player.buffs.has("town_decree")) else 1.0) * (player.gold_xp_mult() if player != null else 1.0) * mod_g
+	var diff_g: float = float(Data.get_difficulty(story_difficulty).get("gold", 1.0))
+	var gmult: float = (1.25 if (player != null and player.buffs.has("town_decree")) else 1.0) * (player.gold_xp_mult() if player != null else 1.0) * mod_g * diff_g
 	p.setup(self, pos, "gold", maxi(1, int(roundf(float(amount) * gmult))))
 	entities.add_child(p)
 
@@ -1519,6 +1539,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			if Settings.has_save() and hud.title_continue_rect().has_point(event.position):
 				continue_saved_hero()
 				return
+			for di in Data.DIFFICULTY_ORDER.size():
+				if hud.title_diff_rect(di).has_point(event.position):
+					story_difficulty = String(Data.DIFFICULTY_ORDER[di])
+					_user_picked_diff = true
+					sfx.play("click")
+					return
 			for i in Data.CLASS_ORDER.size():
 				if hud.class_card_rect(i).has_point(event.position):
 					select_class(Data.CLASS_ORDER[i])
@@ -1526,6 +1552,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event is InputEventKey and event.pressed and not event.echo:
 			if event.keycode == KEY_C and Settings.has_save():
 				continue_saved_hero()
+				return
+			if event.keycode == KEY_LEFT or event.keycode == KEY_RIGHT:
+				var cur_i: int = Data.DIFFICULTY_ORDER.find(story_difficulty)
+				if cur_i < 0:
+					cur_i = 1
+				var step_d: int = -1 if event.keycode == KEY_LEFT else 1
+				story_difficulty = String(Data.DIFFICULTY_ORDER[posmod(cur_i + step_d, Data.DIFFICULTY_ORDER.size())])
+				_user_picked_diff = true
+				sfx.play("click")
 				return
 			var idx: int = event.keycode - KEY_1
 			if idx >= 0 and idx < Data.CLASS_ORDER.size():
@@ -1689,6 +1724,7 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	await get_tree().create_timer(0.15).timeout
 	_shot(shots.path_join("credits.png"))
 	credits_open = false
+	story_difficulty = "hard"
 	await get_tree().create_timer(0.15).timeout
 	_shot(shots.path_join("title_official.png"))
 	# Verify Hero Creator & Live 3D Costume Preview (Body/Hair tab + Costumes tab with Archangel Wings!)
@@ -1716,22 +1752,67 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	close_dialogue()
 	await get_tree().create_timer(0.25).timeout
 	_shot(shots.path_join("camp_%s.png" % cls_id))
+	# Verify 5 Story Difficulties scale enemy HP strictly (easy < normal < hard < hell < nightmare)
+	var diff_hps: Array = []
+	var prev_diff: String = story_difficulty
+	for did in Data.DIFFICULTY_ORDER:
+		story_difficulty = did
+		var probe := Enemy3D.new()
+		probe.setup(self, "skeleton", 3, false)
+		diff_hps.append(int(probe.max_hp))
+		probe.free()
+	story_difficulty = prev_diff
+	var diff_scaling_ok: bool = (diff_hps[0] < diff_hps[1] and diff_hps[1] < diff_hps[2] and diff_hps[2] < diff_hps[3] and diff_hps[3] < diff_hps[4])
+	# Verify Quest Tracker is visible BEFORE Act I boss is killed
+	var quest_vis_before: bool = hud._quest_tracker_visible()
 	stats_ui.toggle()
 	await get_tree().create_timer(0.2).timeout
 	_shot(shots.path_join("stats.png"))
 	stats_ui.close()
-	# Verify Skill Points upgrade + equipping a brand-new class skill (Cataclysm) onto slot [2]!
-	player.upgrade_skill("cataclysm")
-	player.upgrade_skill("cataclysm")
-	player.assign_skill(3, "cataclysm")
+	# Verify Skill Book "Auto Add Random Skills" button (give 8 skill points, screenshot before & after!)
+	player.skill_points = 8
 	skills_ui.toggle()
 	await get_tree().create_timer(0.2).timeout
 	_shot(shots.path_join("skills.png"))
+	var auto_res: Dictionary = player.auto_spend_random_skills()
+	var auto_skills_ok: bool = (int(auto_res.get("spent", 0)) == 8 and player.skill_points == 0)
+	await get_tree().create_timer(0.18).timeout
+	_shot(shots.path_join("skills_after_auto.png"))
 	skills_ui.close()
+	# Verify killing Act I Boss hides Quest Tracker AND marks Boss Lair + Act I as DONE in Waypoints & Story Atlas!
+	if boss != null and is_instance_valid(boss):
+		var b_ref = boss
+		b_ref.dead = true
+		enemies.erase(b_ref)
+		on_enemy_killed(b_ref)
+		b_ref.queue_free()
+	await get_tree().create_timer(0.18).timeout
+	close_dialogue()
+	var quest_hidden_after_boss: bool = (not hud._quest_tracker_visible() and completed_acts.has(1) and boss_slain)
+	await get_tree().create_timer(0.2).timeout
+	_shot(shots.path_join("hud_act1_done.png"))
 	waypoint_ui.open()
 	await get_tree().create_timer(0.2).timeout
 	_shot(shots.path_join("waypoints.png"))
 	waypoint_ui.close()
+	# Revisit Act I after warping away: verify Chapter 1 quest stays HIDDEN!
+	warp_to_floor(2, 1)
+	await get_tree().create_timer(0.15).timeout
+	close_dialogue()
+	warp_to_floor(1, 0)
+	await get_tree().create_timer(0.15).timeout
+	var quest_stays_hidden_revisit: bool = (not hud._quest_tracker_visible())
+	# Verify Low Item Sell/Salvage Value (ilvl 7 Rare = 21 gold instead of 153 gold!) + Inventory screenshot!
+	var rare7: Dictionary = Items.generate(7, 0.0, 2, "boots")
+	var rare7_val: int = Items.value(rare7)
+	var low_sell_ok: bool = (rare7_val > 0 and rare7_val <= 25)
+	player.bag.insert(0, rare7)
+	inv.visible = true
+	inv.hover_bag = 0
+	inv.queue_redraw()
+	await get_tree().create_timer(0.2).timeout
+	_shot(shots.path_join("inventory_low_sell.png"))
+	inv.visible = false
 	# Verify teleportation to boss threshold + [H] Town Portal back to Ashfall Walled Town!
 	var b_room_c: Vector3 = dungeon.room_center_3d(dungeon.boss_room)
 	teleport_player_to(b_room_c, "Boss Test")
@@ -1776,7 +1857,7 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	continue_saved_hero()
 	await get_tree().create_timer(0.25).timeout
 	close_dialogue()
-	var save_preserved: bool = (player.level == 4 and player.gold == 777 and player.crystals == 2 and player.crystal_rolls == 1 and not cry_res.is_empty() and player.equipped_mount == "frost_wolf" and player.equipped_pet == "mini_dragon" and shrines_done == 1 and completed_acts.has(1) and player.bag.size() == pre_bag_n)
+	var save_preserved: bool = (story_difficulty == "hard" and player.level == 4 and player.gold == 777 and player.crystals == 2 and player.crystal_rolls == 1 and not cry_res.is_empty() and player.equipped_mount == "frost_wolf" and player.equipped_pet == "mini_dragon" and shrines_done == 1 and completed_acts.has(1) and player.bag.size() == pre_bag_n)
 	# Verify Mount Stables, Pet Menagerie & Arcane Crystal Shop screens!
 	shop.open_for("mounts")
 	await get_tree().create_timer(0.18).timeout
@@ -1866,7 +1947,7 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	_shot(shots.path_join("hero_realistic_blood.png"))
 	reset_camera()
 	var win_title: String = get_window().title if get_window() != null else ""
-	print("AUTOTEST_UI DONE cls=%s ver=%s title=%s save_preserved=%s cam_mode=%s gpu=%s tier=%s npcs=%d guards=%d loot1000=%s" % [cls_id, Settings.game_version, win_title, str(save_preserved), Settings.cam_mode_label(), Settings.gpu_name, Settings.detected_tier, npcs.size(), guards.size(), str(r_cnt)])
+	print("AUTOTEST_UI DONE cls=%s ver=%s title=%s save_preserved=%s diff_ok=%s diff_hps=%s auto_sk=%s q_vis=%s q_hide=%s q_revisit=%s rare7_val=%d low_sell=%s loot1000=%s" % [cls_id, Settings.game_version, win_title, str(save_preserved), str(diff_scaling_ok), str(diff_hps), str(auto_skills_ok), str(quest_vis_before), str(quest_hidden_after_boss), str(quest_stays_hidden_revisit), rare7_val, str(low_sell_ok), str(r_cnt)])
 	Settings.cleanup_autotest_files()
 	get_tree().quit()
 

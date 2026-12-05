@@ -310,7 +310,7 @@ func _action(i: int) -> void:
 						msg = "Town Decree Sealed! (+15% Move Speed & +25% Gold Find, 180s)"
 						msg_col = Color(1.0, 0.88, 0.42)
 				2:
-					var grant: int = game.shrines_done * 35 + (100 if game.boss_slain else 0)
+					var grant: int = game.shrines_done * 12 + (35 if game.boss_slain else 0)
 					var due: int = maxi(0, grant - game.mayor_grant_claimed)
 					if due <= 0:
 						msg = "Shatter Shrines or slay the Act Boss to claim Civic Grants!"
@@ -456,7 +456,7 @@ func _action(i: int) -> void:
 						msg = "No unclaimed kills yet — slay foes in the crypt first!"
 						msg_col = Color(0.84, 0.82, 0.78)
 					else:
-						var payout: int = unclaimed * 12
+						var payout: int = unclaimed * 3
 						game.bounty_claimed_kills = game.kills
 						p.gold += payout
 						game.sfx.play("coin")
@@ -554,7 +554,7 @@ func _meta_for_mode() -> Dictionary:
 	var unclaimed: int = maxi(0, game.kills - game.bounty_claimed_kills)
 	match mode:
 		"mayor":
-			var due_g: int = maxi(0, (game.shrines_done * 35 + (100 if game.boss_slain else 0)) - game.mayor_grant_claimed)
+			var due_g: int = maxi(0, (game.shrines_done * 12 + (35 if game.boss_slain else 0)) - game.mayor_grant_claimed)
 			var rk_lbl: String = "Max Rank (5/5)" if game.town_rank >= 5 else "%d Gold" % (80 * game.town_rank)
 			return {
 				"title": "MAYOR ALDRIC · TOWN HALL",
@@ -620,7 +620,7 @@ func _meta_for_mode() -> Dictionary:
 				"opts": [
 					["Royal Mount Stables (6 Rideable 3D Mounts w/ Stats · [R])", "%d/6 Owned" % p.owned_mounts.size()],
 					["Companion Pet Menagerie (8 3D Pets w/ Stats)", "%d/8 Owned" % p.owned_pets.size()],
-					["Claim Slayer Bounty (%d unclaimed kills)" % unclaimed, "+%d Gold" % (unclaimed * 12)],
+					["Claim Slayer Bounty (%d unclaimed kills)" % unclaimed, "+%d Gold" % (unclaimed * 3)],
 					["Hire Sanctuary Sellsword (%d/2 Active)" % game.count_player_minions("guard"), "50 Gold"],
 					["Purchase Garrison Weapon (Uncommon/Rare · 1.0% Legendary)", "%d Gold" % (42 + al * 13)],
 					["Ask Torin about Stables & the Garrison", "Story"],

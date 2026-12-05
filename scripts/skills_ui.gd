@@ -70,10 +70,9 @@ func _assign_btn_rect(i: int, slot: int) -> Rect2:
 
 
 func _footer_rect(i: int) -> Rect2:
-	match i:
-		0: return Rect2(24.0, PANEL.y - 48.0, 226.0, 34.0)
-		1: return Rect2(264.0, PANEL.y - 48.0, 226.0, 34.0)
-		_: return Rect2(PANEL.x - 250.0, PANEL.y - 48.0, 226.0, 34.0)
+	var gap: float = 12.0
+	var bw: float = (PANEL.x - 48.0 - gap * 3.0) / 4.0
+	return Rect2(24.0 + i * (bw + gap), PANEL.y - 48.0, bw, 34.0)
 
 
 func _process(_delta: float) -> void:
@@ -108,11 +107,28 @@ func _gui_input(event: InputEvent) -> void:
 		if _footer_rect(0).has_point(pos):
 			p.respec_skills()
 			game.sfx.play("click")
+			game.hud.log_msg("All Skill Points Refunded!", GOLD_HI)
 			accept_event(); queue_redraw(); return
 		if _footer_rect(1).has_point(pos):
-			game.save_all(true)
+			if p.skill_points <= 0:
+				game.sfx.play("click")
+				game.hud.log_msg("No Skill Points left — level up to earn more!", Color(0.84, 0.82, 0.78))
+			else:
+				var res: Dictionary = p.auto_spend_random_skills()
+				var spent: int = int(res.get("spent", 0))
+				var upg: Dictionary = res.get("upgraded", {})
+				if spent > 0:
+					game.sfx.play("levelup", -4.0)
+					game.vfx.ring(p.position, 0.4, 3.8, 0.4, Color(0.32, 0.96, 0.78))
+					game.hud.log_msg("Auto-Added +%d Random Skill Pts across %d skills!" % [spent, upg.size()], Color(0.38, 1.0, 0.82))
+				else:
+					game.sfx.play("click")
+					game.hud.log_msg("All class skills are already Max Rank (5/5)!", Color(1.0, 0.88, 0.42))
 			accept_event(); queue_redraw(); return
 		if _footer_rect(2).has_point(pos):
+			game.save_all(true)
+			accept_event(); queue_redraw(); return
+		if _footer_rect(3).has_point(pos):
 			game.save_all(false)
 			close()
 			accept_event(); return
@@ -208,11 +224,22 @@ func _draw() -> void:
 			draw_rect(ar, GOLD_HI if (is_cur or ah) else GOLD_DIM, false, 1.4 if is_cur else 1.0)
 			_t(ar.position + Vector2(0, 15), SLOT_KEYS[s], 10, GOLD_HI if (is_cur or ah) else Color(0.84, 0.82, 0.78), HORIZONTAL_ALIGNMENT_CENTER, ar.size.x, true)
 
-	# Footer Buttons
-	var fbtns: Array = [["Reset Skill Points (Free)", GOLD_DIM], ["Save Skill Loadout", Color(0.45, 0.96, 0.58)], ["Close [ESC / J]", GOLD_HI]]
-	for fi in 3:
+	# Footer Buttons (4 evenly spaced buttons including Auto Add Random Skills!)
+	var has_sp: bool = p.skill_points > 0
+	var auto_lbl: String = ("Auto Random Skills (+%d)" % p.skill_points) if has_sp else "Auto Random Skills"
+	var auto_col: Color = Color(0.32, 0.96, 0.78) if has_sp else Color(0.45, 0.50, 0.56)
+	var fbtns: Array = [
+		["Reset Skill Points", GOLD_DIM, false],
+		[auto_lbl, auto_col, has_sp],
+		["Save Skill Loadout", Color(0.45, 0.96, 0.58), false],
+		["Close [ESC / J]", GOLD_HI, false],
+	]
+	for fi in 4:
 		var fr: Rect2 = _footer_rect(fi)
 		var fh: bool = fr.has_point(mp)
-		draw_rect(fr, Color(0.18, 0.14, 0.2, 0.96) if fh else Color(0.08, 0.07, 0.1, 0.92))
-		draw_rect(fr, GOLD_HI if fh else fbtns[fi][1], false, 1.5)
-		_t(fr.position + Vector2(0, 22), fbtns[fi][0], 13, GOLD_HI if fh else Color(0.92, 0.9, 0.85), HORIZONTAL_ALIGNMENT_CENTER, fr.size.x, true)
+		var glow_bg: bool = bool(fbtns[fi][2])
+		var bg_c: Color = Color(0.10, 0.24, 0.20, 0.96) if (glow_bg and not fh) else (Color(0.18, 0.14, 0.2, 0.96) if fh else Color(0.08, 0.07, 0.1, 0.92))
+		draw_rect(fr, bg_c)
+		draw_rect(fr, GOLD_HI if fh else fbtns[fi][1], false, 1.8 if (glow_bg or fh) else 1.4)
+		var txt_c: Color = Color(0.68, 1.0, 0.92) if glow_bg else (GOLD_HI if fh else Color(0.92, 0.9, 0.85))
+		_t(fr.position + Vector2(0, 22), fbtns[fi][0], 12, txt_c, HORIZONTAL_ALIGNMENT_CENTER, fr.size.x, true)

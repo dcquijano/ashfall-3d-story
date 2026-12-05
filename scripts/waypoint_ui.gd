@@ -96,11 +96,13 @@ func _rebuild_entries() -> void:
 	if game.dungeon.rooms.size() > game.dungeon.boss_room:
 		var bc: Vector3 = game.dungeon.room_center_3d(game.dungeon.boss_room)
 		var b_near: Vector3 = game.dungeon.ray_clip(bc, bc + Vector3(0, 0, 4.2), 0.7)
+		var b_name: String = String(game.dungeon.theme.get("boss", "Boss"))
+		var boss_done: bool = game.boss_slain or (game.floor_n <= Story.ACTS.size() and game.completed_acts.has(game.floor_n))
 		left_entries.append({
-			"title": "Boss Lair · %s" % game.dungeon.theme.get("boss", "Boss"),
-			"sub": "Teleport directly to the Act Boss chamber",
-			"tag": "BOSS",
-			"col": Color(1.0, 0.42, 0.24),
+			"title": ("Boss Lair · %s (Done ✓)" % b_name) if boss_done else ("Boss Lair · %s" % b_name),
+			"sub": "Boss Defeated · Chapter Complete ✓" if boss_done else "Teleport directly to the Act Boss chamber",
+			"tag": "DONE ✓" if boss_done else "BOSS",
+			"col": Color(0.32, 1.0, 0.56) if boss_done else Color(1.0, 0.42, 0.24),
 			"kind": "pos",
 			"pos": b_near,
 		})
@@ -140,11 +142,16 @@ func _rebuild_entries() -> void:
 		var fn: int = int(a[0])
 		var bi: int = int(a[1])
 		var is_cur: bool = (game.floor_n == fn and (bi < 0 or game.dungeon.theme_idx == bi))
+		var is_done: bool = fn <= 10 and (game.completed_acts.has(fn) or (is_cur and game.boss_slain))
+		var tag_s: String = "DONE ✓" if is_done else ("HERE" if is_cur else ("ACT %d" % fn if fn <= 10 else "RIFT"))
+		var row_title: String = ("%s  ✓" % a[2]) if is_done else String(a[2])
+		var row_sub: String = ("%s · Boss Defeated ✓ (Here)" % a[3]) if (is_done and is_cur) else (("%s · Boss Defeated ✓" % a[3]) if is_done else String(a[3]))
+		var row_col: Color = Color(0.32, 1.0, 0.56) if is_done else a[4]
 		right_entries.append({
-			"title": a[2],
-			"sub": a[3],
-			"tag": "HERE" if is_cur else ("ACT %d" % fn if fn <= 10 else "RIFT"),
-			"col": a[4],
+			"title": row_title,
+			"sub": row_sub,
+			"tag": tag_s,
+			"col": row_col,
 			"kind": "floor",
 			"floor_n": fn,
 			"biome_idx": bi,
@@ -219,10 +226,10 @@ func _draw_row(r: Rect2, e: Dictionary, hov: bool, compact: bool = false) -> voi
 	draw_rect(r, Color(0.14, 0.17, 0.22, 0.96) if hov else Color(0.07, 0.072, 0.098, 0.94))
 	draw_rect(Rect2(r.position, Vector2(5.0, r.size.y)), col)
 	draw_rect(r, col if hov else Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, 0.65), false, 1.8 if hov else 1.2)
-	_t(r.position + Vector2(12, 14 if compact else 18), e["title"], 11 if compact else 13, Color(1, 0.98, 0.92) if hov else col.lightened(0.18), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 82, true)
-	_t(r.position + Vector2(12, 28 if compact else 35), e["sub"], 9 if compact else 10, Color(0.76, 0.78, 0.82), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 82)
+	_t(r.position + Vector2(12, 14 if compact else 18), e["title"], 11 if compact else 13, Color(1, 0.98, 0.92) if hov else col.lightened(0.18), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 90, true)
+	_t(r.position + Vector2(12, 28 if compact else 35), e["sub"], 9 if compact else 10, Color(0.76, 0.78, 0.82), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 90)
 	var th_b: float = 20.0 if compact else 22.0
-	var tr := Rect2(r.end.x - 66.0, r.position.y + (r.size.y - th_b) * 0.5, 58.0, th_b)
+	var tr := Rect2(r.end.x - 74.0, r.position.y + (r.size.y - th_b) * 0.5, 66.0, th_b)
 	draw_rect(tr, Color(0.04, 0.05, 0.07, 0.94))
 	draw_rect(tr, col, false, 1.1)
 	_t(tr.position + Vector2(0, 14 if compact else 15), e["tag"], 9 if compact else 10, col, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, true)
@@ -242,7 +249,8 @@ func _draw() -> void:
 	_t(Vector2(0, 36), "ASHFALL 10-REALM WAYPOINT & EXPEDITION MAP", 24, CYAN_WP, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, false, true)
 	_t(Vector2(0, 59), "Warp across all 10 Story Realms (Crypt, Jungle, Desert, Frost, Hellfire, Abyssal Reef, Void Spire, Blood Citadel & Sky Sanctum)!", 11, Color(0.84, 0.86, 0.9), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x)
 	var mod_lbl: String = String(game.cur_mod.get("name", "")) if game != null else ""
-	_t(Vector2(0, 80), "Floor %d · %s · Layout: %s · Modifier: %s" % [game.floor_n, game.cur_act.get("zone", "Sanctuary"), game.dungeon.layout_name, mod_lbl], 11, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, true)
+	var diff_lbl: String = String(Data.get_difficulty(game.story_difficulty)["short"]) if game != null else "NORMAL"
+	_t(Vector2(0, 80), "Floor %d · %s · %s · Cleared: %d/10 Acts · Mod: %s" % [game.floor_n, game.cur_act.get("zone", "Sanctuary"), diff_lbl, game.completed_acts.size(), mod_lbl], 11, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, PANEL.x, true)
 
 	_t(Vector2(26, 118), "LOCAL FAST-TRAVEL, VAULT & RANDOMIZER", 11, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
 	_t(Vector2(466, 118), "10 CAMPAIGN STORY REALMS & ENDLESS RIFTS", 11, CYAN_WP, HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)

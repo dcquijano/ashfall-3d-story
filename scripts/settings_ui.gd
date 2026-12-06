@@ -335,8 +335,8 @@ func _gui_input(event: InputEvent) -> void:
 					accept_event()
 					return
 				if _gh_get_token_rect().has_point(pos):
-					OS.shell_open("https://github.com/settings/personal-access-tokens/new")
-					_show_flash("Create PAT with Contents: Read & Write on your repo, then click Paste!", CYAN_HI, 4.5)
+					OS.shell_open("https://github.com/settings/tokens/new?description=Ashfall3D-Rankings&scopes=repo")
+					_show_flash("Click 'Generate token' (repo checked), copy it, then click Paste!", CYAN_HI, 5.0)
 					game.sfx.play("click")
 					accept_event()
 					return

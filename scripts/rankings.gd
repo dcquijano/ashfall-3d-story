@@ -517,7 +517,7 @@ func _dispatch_github_push(entry: Dictionary, batch: Array = []) -> bool:
 	return true
 
 
-func _on_push_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
+func _on_push_completed(result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
 	_push_busy = false
 	if result == HTTPRequest.RESULT_SUCCESS and (response_code == 204 or (response_code >= 200 and response_code < 300)):
 		last_sync_utc = Time.get_time_string_from_system()
@@ -526,7 +526,11 @@ func _on_push_completed(result: int, response_code: int, _headers: PackedStringA
 		# Schedule a follow-up fetch so updated global table reflects back in-game!
 		_auto_fetch_t = 18.0
 	elif response_code == 401 or response_code == 403 or response_code == 404:
-		sync_status = "GitHub Token rejected (HTTP %d) — needs Contents:Write on repo" % response_code
+		var api_msg: String = ""
+		var parsed_err = JSON.parse_string(body.get_string_from_utf8())
+		if parsed_err is Dictionary and parsed_err.has("message"):
+			api_msg = " (" + String(parsed_err["message"]).substr(0, 60) + ")"
+		sync_status = "Token rejected HTTP %d%s — use repo scope or Contents:Write" % [response_code, api_msg]
 		sync_color = Color(1.0, 0.40, 0.34)
 	else:
 		sync_status = "GitHub Push deferred (HTTP %d) — saved locally" % response_code

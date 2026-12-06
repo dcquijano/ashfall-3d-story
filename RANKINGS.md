@@ -15,4 +15,4 @@
 | #1 | iKYOJIN | Blood Knight | Ashfall Legend | **1000** | 0 | 0 | -- | 0 |
 
 ---
-*Last Updated (UTC): `2026-12-06T02:17:20Z`*
+*Last Updated (UTC): `2026-12-06T02:17:36Z`*

@@ -61,7 +61,7 @@ Each Act opens in a 3D Sanctuary Town Square framed by 7 custom 3D medieval buil
 <!-- RANKINGS:START -->
 ## Live Auto-Rankings & Deathmatch Leaderboard (Real-Time)
 
-*Auto-updated via GitHub Actions (`2026-12-06T02:24:28Z`) · [Full Top-100 Leaderboard](RANKINGS.md)*
+*Auto-updated via GitHub Actions (`2026-12-06T02:24:43Z`) · [Full Top-100 Leaderboard](RANKINGS.md)*
 
 ### Top 10 Overall Heroes
 

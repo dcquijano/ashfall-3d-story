@@ -2,8 +2,8 @@
  * Ashfall 3D — Built-In Rankings Cloudflare Worker Relay
  *
  * Holds the GitHub dispatch secret strictly inside Cloudflare (`env.GITHUB_TOKEN`),
- * validates & sanitizes ranking payloads at the boundary, and forwards updates to
- * `repository_dispatch` (`ashfall-ranking-update`) on GitHub Actions.
+ * enforces bounded streaming & strict payload sanitization at the boundary, emits
+ * structured JSON logs, and forwards updates to `repository_dispatch`.
  */
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -18,6 +18,15 @@ const VALID_CLASSES = new Set([
 const VALID_DIFFICULTIES = new Set(["easy", "normal", "hard", "hell", "nightmare"]);
 const REPO_RE = /^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/;
 
+function logEvent(level, event, fields = {}) {
+	const line = JSON.stringify({ level, event, ts: new Date().toISOString(), ...fields });
+	if (level === "error") {
+		console.error(line);
+	} else {
+		console.log(line);
+	}
+}
+
 function jsonResponse(payload, status = 200, extraHeaders = {}) {
 	return new Response(JSON.stringify(payload), {
 		status,
@@ -30,6 +39,43 @@ function jsonResponse(payload, status = 200, extraHeaders = {}) {
 			...extraHeaders,
 		},
 	});
+}
+
+async function readBoundedUtf8(request, maxBytes) {
+	const clHeader = request.headers.get("Content-Length");
+	if (clHeader !== null) {
+		const cl = Number.parseInt(clHeader, 10);
+		if (!Number.isNaN(cl) && cl > maxBytes) {
+			return { ok: false, status: 413, code: "payload_too_large", message: "Payload exceeds 16 KB limit." };
+		}
+	}
+	if (!request.body) {
+		return { ok: true, text: "" };
+	}
+	const reader = request.body.getReader();
+	const chunks = [];
+	let total = 0;
+	try {
+		while (true) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			total += value.byteLength;
+			if (total > maxBytes) {
+				await reader.cancel().catch(() => {});
+				return { ok: false, status: 413, code: "payload_too_large", message: "Payload exceeds 16 KB limit." };
+			}
+			chunks.push(value);
+		}
+	} catch {
+		return { ok: false, status: 400, code: "invalid_stream", message: "Unable to read request body." };
+	}
+	const merged = new Uint8Array(total);
+	let offset = 0;
+	for (const c of chunks) {
+		merged.set(c, offset);
+		offset += c.byteLength;
+	}
+	return { ok: true, text: new TextDecoder().decode(merged) };
 }
 
 function clampInt(val, lo, hi) {
@@ -189,6 +235,7 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
 	}
 
 	if (!(await checkEdgeRateLimit(request))) {
+		logEvent("info", "rate_limited", { request_id: requestId });
 		return jsonResponse(
 			{ ok: false, code: "rate_limited", message: "Too many sync requests; retry shortly.", request_id: requestId },
 			429,
@@ -198,26 +245,30 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
 
 	const token = String(env?.GITHUB_TOKEN ?? "").trim();
 	if (!token) {
+		logEvent("error", "missing_github_token", { request_id: requestId });
 		return jsonResponse({ ok: false, code: "relay_unconfigured", message: "Relay GITHUB_TOKEN secret is not set.", request_id: requestId }, 503);
 	}
 	if (!target.ok) {
+		logEvent("error", "invalid_target", { request_id: requestId });
 		return jsonResponse({ ok: false, code: "invalid_target", message: target.error, request_id: requestId }, 500);
 	}
 
-	const rawText = await request.text();
-	if (new TextEncoder().encode(rawText).byteLength > MAX_BODY_BYTES) {
-		return jsonResponse({ ok: false, code: "payload_too_large", message: "Payload exceeds 16 KB limit.", request_id: requestId }, 413);
+	const bodyRead = await readBoundedUtf8(request, MAX_BODY_BYTES);
+	if (!bodyRead.ok) {
+		logEvent("info", bodyRead.code, { request_id: requestId });
+		return jsonResponse({ ok: false, code: bodyRead.code, message: bodyRead.message, request_id: requestId }, bodyRead.status);
 	}
 
 	let parsed;
 	try {
-		parsed = JSON.parse(rawText);
+		parsed = JSON.parse(bodyRead.text);
 	} catch {
 		return jsonResponse({ ok: false, code: "invalid_json", message: "Malformed JSON body.", request_id: requestId }, 400);
 	}
 
 	const check = sanitizePayload(parsed);
 	if (!check.ok) {
+		logEvent("info", "invalid_payload", { request_id: requestId });
 		return jsonResponse({ ok: false, code: "invalid_payload", message: check.error, request_id: requestId }, 422);
 	}
 
@@ -236,6 +287,7 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
 		});
 
 		if (ghRes.status === 204 || (ghRes.status >= 200 && ghRes.status < 300)) {
+			logEvent("info", "dispatch_accepted", { request_id: requestId, repo: target.repo, accepted: check.count });
 			return jsonResponse({
 				ok: true,
 				accepted: check.count,
@@ -252,14 +304,15 @@ export async function handleRequest(request, env, fetchImpl = fetch) {
 		} catch {
 			ghMsg = "";
 		}
-		const mappedStatus = ghRes.status === 401 || ghRes.status === 403 ? 502 : 502;
+		logEvent("error", "upstream_github_error", { request_id: requestId, status: ghRes.status });
 		return jsonResponse({
 			ok: false,
 			code: "upstream_github_error",
 			message: ghMsg ? `GitHub dispatch failed (${ghRes.status}: ${ghMsg}).` : `GitHub dispatch failed (${ghRes.status}).`,
 			request_id: requestId,
-		}, mappedStatus);
+		}, 502);
 	} catch {
+		logEvent("error", "upstream_timeout", { request_id: requestId });
 		return jsonResponse({ ok: false, code: "upstream_timeout", message: "Timed out reaching GitHub API.", request_id: requestId }, 504);
 	}
 }

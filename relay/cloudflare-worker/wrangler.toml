@@ -1,7 +1,0 @@
-name = "ashfall-rankings-relay"
-main = "worker.js"
-compatibility_date = "2025-10-01"
-
-[vars]
-GITHUB_REPO = "dcquijano/ashfall-3d-story"
-ALLOWED_REPOS = "dcquijano/ashfall-3d-story"

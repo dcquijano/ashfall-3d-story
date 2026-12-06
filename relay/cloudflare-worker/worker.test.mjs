@@ -112,3 +112,23 @@ test("handleRequest forwards validated payload to GitHub dispatches and never le
 	assert.equal(seenBody.event_type, "ashfall-ranking-update");
 	assert.equal(seenBody.client_payload.entry.hero_name, "iKYOJIN");
 });
+
+test("handleRequest rejects oversized chunked streams with 413", async () => {
+	const bigStream = new ReadableStream({
+		start(controller) {
+			controller.enqueue(new Uint8Array(20 * 1024));
+			controller.close();
+		},
+	});
+	const req = new Request("https://relay.example/", {
+		method: "POST",
+		duplex: "half",
+		headers: { "Content-Type": "application/json" },
+		body: bigStream,
+	});
+	const res = await handleRequest(req, {
+		GITHUB_REPO: "dcquijano/ashfall-3d-story",
+		GITHUB_TOKEN: "fake_test_dispatch_token_123",
+	});
+	assert.equal(res.status, 413);
+});

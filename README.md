@@ -61,13 +61,13 @@ Each Act opens in a 3D Sanctuary Town Square framed by 7 custom 3D medieval buil
 <!-- RANKINGS:START -->
 ## Live Auto-Rankings & Deathmatch Leaderboard (Real-Time)
 
-*Auto-updated via GitHub Actions (`2026-12-06T02:21:13Z`) · [Full Top-100 Leaderboard](RANKINGS.md)*
+*Auto-updated via GitHub Actions (`2026-12-06T02:23:57Z`) · [Full Top-100 Leaderboard](RANKINGS.md)*
 
 ### Top 10 Overall Heroes
 
 | Rank | Hero | Class | Tier | Level | Highest Floor | Acts | World Bosses | PvP W-L | Power Score |
 |---:|---|---|---|---:|---:|---:|---:|:---:|---:|
-| #1 | iKYOJIN | Blood Knight | Ashfall Legend | 102 | 15 | 2/14 | 8 | 0W-0L | **30,717** |
+| #1 | iKYOJIN | Blood Knight | Ashfall Legend | 102 | 15 | 2/14 | 8 | 0W-0L | **30,758** |
 
 ### Top 10 Deathmatch Duelists (PvP Elo)
 

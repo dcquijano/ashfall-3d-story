@@ -6,7 +6,7 @@
 
 | Rank | Hero | Class | Tier | Level | Highest Floor | Acts | World Bosses | PvP W-L | Power Score |
 |---:|---|---|---|---:|---:|---:|---:|:---:|---:|
-| #1 | iKYOJIN | Blood Knight | Ashfall Legend | 102 | 15 | 2/14 | 8 | 0W-0L | **30,717** |
+| #1 | iKYOJIN | Blood Knight | Ashfall Legend | 102 | 15 | 2/14 | 8 | 0W-0L | **30,758** |
 
 ## Deathmatch PvP Duel Leaderboard (Top 25)
 
@@ -15,4 +15,4 @@
 | #1 | iKYOJIN | Blood Knight | Ashfall Legend | **1000** | 0 | 0 | -- | 0 |
 
 ---
-*Last Updated (UTC): `2026-12-06T02:21:13Z`*
+*Last Updated (UTC): `2026-12-06T02:23:57Z`*

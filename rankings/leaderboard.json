@@ -1,6 +1,27 @@
 {
   "schema_version": 1,
   "repo": "dcquijano/ashfall-3d-story",
-  "entries": [],
-  "updated_at_utc": "2026-12-05T12:56:50Z"
+  "entries": [
+    {
+      "hero_id": "hero_484a4b87f82f3837",
+      "hero_name": "iKYOJIN",
+      "cls_id": "blood_knight",
+      "level": 102,
+      "highest_floor": 15,
+      "acts_cleared": 2,
+      "kills": 262,
+      "world_boss_kills": 8,
+      "difficulty": "nightmare",
+      "duel_wins": 0,
+      "duel_losses": 0,
+      "duel_streak": 0,
+      "duel_best_streak": 0,
+      "elo": 1000,
+      "updated_at": "2026-12-06T02:15:44Z",
+      "updated_unix": 1796523344,
+      "score": 30717,
+      "tier": "Ashfall Legend"
+    }
+  ],
+  "updated_at_utc": "2026-12-06T02:15:44Z"
 }

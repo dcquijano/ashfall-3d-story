@@ -151,6 +151,10 @@ static func ensure_loaded() -> void:
 		for k in data.keys():
 			if cfg.has_section_key("settings", k):
 				data[k] = cfg.get_value("settings", k, data[k])
+		var raw_relay: String = String(data.get("rankings_relay_url", "")).strip_edges().to_lower()
+		if raw_relay != "" and (raw_relay.contains("://github.com") or raw_relay.contains("://raw.githubusercontent.com") or raw_relay.ends_with(".git")):
+			data["rankings_relay_url"] = ""
+			save_settings()
 	else:
 		apply_preset(detected_tier, false)
 		data["preset"] = detected_tier

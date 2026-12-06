@@ -489,18 +489,20 @@ func _dispatch_github_push(entry: Dictionary, batch: Array = []) -> bool:
 
 	if relay_url != "":
 		if not is_valid_relay_url(relay_url):
-			sync_status = "Leave Custom Relay URL blank! Put github repo above & paste Token"
-			sync_color = Color(1.0, 0.42, 0.34)
-			return false
-		var r_headers := PackedStringArray(["Content-Type: application/json", "User-Agent: Ashfall3D-Rankings"])
-		_push_busy = true
-		_push_cd = MIN_PUSH_INTERVAL
-		sync_status = "Pushing live rank to Relay..."
-		sync_color = Color(1.0, 0.86, 0.42)
-		if _push_http.request(relay_url, r_headers, HTTPClient.METHOD_POST, body_str) != OK:
-			_push_busy = false
-			return false
-		return true
+			# Auto-heal invalid relay URLs (e.g. github.com/*.git) so valid token pushes proceed!
+			Settings.data["rankings_relay_url"] = ""
+			Settings.save_settings()
+			relay_url = ""
+		else:
+			var r_headers := PackedStringArray(["Content-Type: application/json", "User-Agent: Ashfall3D-Rankings"])
+			_push_busy = true
+			_push_cd = MIN_PUSH_INTERVAL
+			sync_status = "Pushing live rank to Relay..."
+			sync_color = Color(1.0, 0.86, 0.42)
+			if _push_http.request(relay_url, r_headers, HTTPClient.METHOD_POST, body_str) != OK:
+				_push_busy = false
+				return false
+			return true
 
 	if token == "":
 		sync_status = "Read-Only Mode · Paste a GitHub Token in [O] Settings to Push!"

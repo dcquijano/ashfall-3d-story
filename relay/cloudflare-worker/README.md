@@ -4,31 +4,32 @@ Lets **every Ashfall 3D player** sync their hero & Deathmatch Elo live to GitHub
 
 Your GitHub Personal Access Token lives encrypted inside Cloudflare Workers (`GITHUB_TOKEN` secret) and is never committed to Git or bundled into the game.
 
-## 1. Deploy to Cloudflare Workers (Free Tier)
+Live deployed endpoint: `https://ashfall-rankings-relay.ashfall-3d.workers.dev`
+
+## 1. Deploy / Update on Cloudflare Workers
 
 From this directory (`relay/cloudflare-worker`):
 
 ```bash
-npx wrangler login
 npx wrangler deploy
 ```
 
-Note the printed URL (for example `https://ashfall-rankings-relay.<your-subdomain>.workers.dev`).
+## 2. Set the Encrypted GitHub Token Secret
 
-## 2. Store a Fresh GitHub Token as a Cloudflare Secret
-
-> Create a fresh token with `repo` (or fine-grained `Actions: Read/Write` + `Contents: Read/Write` on `dcquijano/ashfall-3d-story`) and revoke any previously shared token.
+> Create a fresh rotated token with `repo` (or fine-grained `Actions: Read/Write` + `Contents: Read/Write` on `dcquijano/ashfall-3d-story`) and revoke any previously shared token. Never paste the token into source files or chat.
 
 ```bash
 npx wrangler secret put GITHUB_TOKEN
 ```
 
-Verify health in your browser or terminal:
-`https://ashfall-rankings-relay.<your-subdomain>.workers.dev/health` -> `"configured": true`.
+Or add `GITHUB_TOKEN` in **Cloudflare Dashboard → Workers & Pages → `ashfall-rankings-relay` → Settings → Variables and Secrets**.
 
-## 3. Bake the Public Relay URL into the Game
+Verify health:
+`https://ashfall-rankings-relay.ashfall-3d.workers.dev/health` -> `"configured": true`.
 
-Set `BUILTIN_RELAY_URL` in `scripts/rankings.gd` to your deployed `workers.dev` URL (safe to commit to GitHub — it contains **zero secrets**), or paste it once into **`Cloudflare Relay URL`** under **`[O]` → Save Data & GitHub Rankings**.
+## 3. Built-In Client URL
+
+`BUILTIN_RELAY_URL` in `scripts/rankings.gd` is already configured to `https://ashfall-rankings-relay.ashfall-3d.workers.dev`, so every player syncs automatically without manual token setup.
 
 ## Run Contract Tests Locally
 

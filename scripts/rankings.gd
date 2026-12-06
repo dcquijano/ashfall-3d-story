@@ -10,7 +10,7 @@ const SEED_PATH: String = "res://rankings/leaderboard.json"
 ## Public Cloudflare Worker Relay URL (contains NO secrets — holds GITHUB_TOKEN server-side).
 ## After running `npx wrangler deploy` inside relay/cloudflare-worker, paste your
 ## `https://ashfall-rankings-relay.<subdomain>.workers.dev` URL here so all players sync automatically.
-const BUILTIN_RELAY_URL: String = ""
+const BUILTIN_RELAY_URL: String = "https://ashfall-rankings-relay.ashfall-3d.workers.dev"
 const MAX_ENTRIES: int = 100
 const MIN_PUSH_INTERVAL: float = 15.0
 const AUTO_FETCH_INTERVAL: float = 30.0

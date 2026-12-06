@@ -7,6 +7,10 @@ extends Node
 
 const CACHE_PATH: String = "user://rankings_cache.json"
 const SEED_PATH: String = "res://rankings/leaderboard.json"
+## Public Cloudflare Worker Relay URL (contains NO secrets — holds GITHUB_TOKEN server-side).
+## After running `npx wrangler deploy` inside relay/cloudflare-worker, paste your
+## `https://ashfall-rankings-relay.<subdomain>.workers.dev` URL here so all players sync automatically.
+const BUILTIN_RELAY_URL: String = ""
 const MAX_ENTRIES: int = 100
 const MIN_PUSH_INTERVAL: float = 15.0
 const AUTO_FETCH_INTERVAL: float = 30.0
@@ -295,8 +299,17 @@ func get_hero_rank(hero_id: String, pvp: bool = false) -> int:
 	return -1
 
 
+static func effective_relay_url() -> String:
+	var custom: String = String(Settings.data.get("rankings_relay_url", "")).strip_edges()
+	if is_valid_relay_url(custom):
+		return custom
+	if is_valid_relay_url(BUILTIN_RELAY_URL):
+		return BUILTIN_RELAY_URL.strip_edges()
+	return ""
+
+
 func can_push_github() -> bool:
-	return Settings.get_github_token() != "" or is_valid_relay_url(String(Settings.data.get("rankings_relay_url", "")))
+	return effective_relay_url() != "" or Settings.get_github_token() != ""
 
 
 func local_roster_entries(g) -> Array:
@@ -407,7 +420,7 @@ func sync_github_now(also_fetch: bool = true) -> Dictionary:
 	var reason: String = "no_heroes"
 	if not can_push_github():
 		reason = "missing_token"
-		sync_status = "Read-Only Mode · Paste a GitHub Token in [O] Settings to Push!"
+		sync_status = "Read-Only Mode · Set Cloudflare Relay URL in [O] Settings to Push"
 		sync_color = Color(1.0, 0.72, 0.28)
 	elif not primary.is_empty() or not batch.is_empty():
 		_pending_push_entry = primary
@@ -462,7 +475,7 @@ func _on_fetch_completed(result: int, response_code: int, _headers: PackedString
 		last_sync_utc = Time.get_time_string_from_system()
 		var repo: String = normalize_github_repo(String(Settings.data.get("github_repo", "dcquijano/ashfall-3d-story")))
 		var has_push: bool = can_push_github()
-		sync_status = "Live Synced with github.com/%s (%s)%s" % [repo, last_sync_utc, " · Auto-Push ON" if has_push else " · Read-Only (Set Token in [O] to Push)"]
+		sync_status = "Live Synced with github.com/%s (%s)%s" % [repo, last_sync_utc, " · Auto-Push ON" if has_push else " · Read-Only (Set Relay in [O])"]
 		sync_color = Color(0.42, 1.0, 0.65) if has_push else Color(0.55, 0.90, 1.0)
 	else:
 		sync_status = "GitHub Leaderboard JSON empty — local rankings active"
@@ -472,7 +485,12 @@ func _on_fetch_completed(result: int, response_code: int, _headers: PackedString
 func _dispatch_github_push(entry: Dictionary, batch: Array = []) -> bool:
 	if Settings.test_mode or _push_busy:
 		return false
-	var relay_url: String = String(Settings.data.get("rankings_relay_url", "")).strip_edges()
+	var custom_relay: String = String(Settings.data.get("rankings_relay_url", "")).strip_edges()
+	if custom_relay != "" and not is_valid_relay_url(custom_relay):
+		# Auto-heal invalid custom URLs (e.g. github.com/*.git) so built-in relay / local fallback works.
+		Settings.data["rankings_relay_url"] = ""
+		Settings.save_settings()
+	var relay_url: String = effective_relay_url()
 	var repo: String = normalize_github_repo(String(Settings.data.get("github_repo", "dcquijano/ashfall-3d-story")))
 	var token: String = Settings.get_github_token()
 
@@ -488,24 +506,20 @@ func _dispatch_github_push(entry: Dictionary, batch: Array = []) -> bool:
 	var body_str: String = JSON.stringify(payload_dict)
 
 	if relay_url != "":
-		if not is_valid_relay_url(relay_url):
-			# Auto-heal invalid relay URLs (e.g. github.com/*.git) so valid token pushes proceed!
-			Settings.data["rankings_relay_url"] = ""
-			Settings.save_settings()
-			relay_url = ""
-		else:
-			var r_headers := PackedStringArray(["Content-Type: application/json", "User-Agent: Ashfall3D-Rankings"])
-			_push_busy = true
-			_push_cd = MIN_PUSH_INTERVAL
-			sync_status = "Pushing live rank to Relay..."
-			sync_color = Color(1.0, 0.86, 0.42)
-			if _push_http.request(relay_url, r_headers, HTTPClient.METHOD_POST, body_str) != OK:
-				_push_busy = false
-				return false
-			return true
+		var r_headers := PackedStringArray(["Content-Type: application/json", "User-Agent: Ashfall3D-Rankings"])
+		_push_busy = true
+		_push_cd = MIN_PUSH_INTERVAL
+		sync_status = "Pushing %d hero(es) via Cloudflare Relay..." % maxi(1, batch.size())
+		sync_color = Color(1.0, 0.86, 0.42)
+		if _push_http.request(relay_url, r_headers, HTTPClient.METHOD_POST, body_str) != OK:
+			_push_busy = false
+			sync_status = "Cloudflare Relay request failed to start (offline?)"
+			sync_color = Color(1.0, 0.56, 0.36)
+			return false
+		return true
 
 	if token == "":
-		sync_status = "Read-Only Mode · Paste a GitHub Token in [O] Settings to Push!"
+		sync_status = "Set Cloudflare Relay URL in [O] Settings (see relay/cloudflare-worker)"
 		sync_color = Color(1.0, 0.72, 0.28)
 		return false
 
@@ -543,13 +557,17 @@ func _on_push_completed(result: int, response_code: int, _headers: PackedStringA
 		sync_color = Color(0.38, 1.0, 0.62)
 		# Schedule a follow-up fetch so updated global table reflects back in-game!
 		_auto_fetch_t = 18.0
-	elif response_code == 401 or response_code == 403 or response_code == 404:
+	elif response_code >= 400:
 		var api_msg: String = ""
 		var parsed_err = JSON.parse_string(body.get_string_from_utf8())
 		if parsed_err is Dictionary and parsed_err.has("message"):
 			api_msg = " (" + String(parsed_err["message"]).substr(0, 60) + ")"
-		sync_status = "Token rejected HTTP %d%s — use repo scope or Contents:Write" % [response_code, api_msg]
-		sync_color = Color(1.0, 0.40, 0.34)
+		if response_code == 401 or response_code == 403 or response_code == 404:
+			sync_status = "Sync rejected HTTP %d%s" % [response_code, api_msg]
+			sync_color = Color(1.0, 0.40, 0.34)
+		else:
+			sync_status = "GitHub Sync failed HTTP %d%s — saved locally" % [response_code, api_msg]
+			sync_color = Color(1.0, 0.56, 0.36)
 	else:
 		sync_status = "GitHub Push deferred (HTTP %d) — saved locally" % response_code
 		sync_color = Color(1.0, 0.76, 0.38)

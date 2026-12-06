@@ -50,8 +50,8 @@ func _ready() -> void:
 	visible = false
 
 	gh_repo_edit = _make_edit("dcquijano/ashfall-3d-story", "owner/repo (e.g. dcquijano/ashfall-3d-story)", Rect2(228, 372, 514, 28), false)
-	gh_token_edit = _make_edit("", "Paste GitHub PAT (Contents: Write) — required to push", Rect2(228, 412, 342, 28), true)
-	gh_relay_edit = _make_edit("", "Optional HTTPS Relay URL (overrides direct GitHub push)", Rect2(228, 452, 514, 28), false)
+	gh_token_edit = _make_edit("", "Paste GitHub Token here (click Get Token -> Paste)", Rect2(228, 412, 342, 28), true)
+	gh_relay_edit = _make_edit("", "Leave BLANK for GitHub (advanced custom webhook only)", Rect2(228, 452, 514, 28), false)
 	_sync_inputs_visibility()
 
 	export_dlg = FileDialog.new()
@@ -125,12 +125,19 @@ func _load_gh_fields() -> void:
 
 func _save_gh_fields() -> void:
 	if gh_repo_edit != null:
-		var repo_clean: String = gh_repo_edit.text.strip_edges()
+		var repo_clean: String = Rankings.normalize_github_repo(gh_repo_edit.text)
 		if repo_clean == "":
 			repo_clean = "dcquijano/ashfall-3d-story"
+		gh_repo_edit.text = repo_clean
 		Settings.data["github_repo"] = repo_clean
 	if gh_relay_edit != null:
-		Settings.data["rankings_relay_url"] = gh_relay_edit.text.strip_edges()
+		var r_clean: String = gh_relay_edit.text.strip_edges()
+		if r_clean != "" and not Rankings.is_valid_relay_url(r_clean):
+			# Prevent accidentally placing a github.com repo URL in Custom Relay URL!
+			r_clean = ""
+			gh_relay_edit.text = ""
+			_show_flash("Cleared Custom Relay URL (leave it blank — paste GitHub Token above!)", Color(1.0, 0.72, 0.28), 4.5)
+		Settings.data["rankings_relay_url"] = r_clean
 	if gh_token_edit != null:
 		Settings.set_github_token(gh_token_edit.text.strip_edges())
 	Settings.save_settings()

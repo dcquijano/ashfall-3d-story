@@ -51,8 +51,22 @@ static func _cache_path() -> String:
 	return "user://autotest_rankings.json" if Settings.test_mode else CACHE_PATH
 
 
+static func normalize_github_repo(repo_raw: String) -> String:
+	var r: String = repo_raw.strip_edges()
+	for pfx in ["https://github.com/", "http://github.com/", "github.com/"]:
+		if r.to_lower().begins_with(pfx):
+			r = r.substr(pfx.length())
+	if r.to_lower().ends_with(".git"):
+		r = r.substr(0, r.length() - 4)
+	r = r.trim_suffix("/")
+	var parts: PackedStringArray = r.split("/", false)
+	if parts.size() >= 2:
+		return parts[0] + "/" + parts[1]
+	return r
+
+
 static func is_valid_github_repo(repo: String) -> bool:
-	var r: String = repo.strip_edges()
+	var r: String = normalize_github_repo(repo)
 	var parts: PackedStringArray = r.split("/")
 	if parts.size() != 2:
 		return false
@@ -66,6 +80,8 @@ static func is_valid_relay_url(url_s: String) -> bool:
 	if not u.begins_with("https://") or u.length() > 300:
 		return false
 	var low: String = u.to_lower()
+	if low.contains("://github.com") or low.contains("://raw.githubusercontent.com") or low.ends_with(".git"):
+		return false
 	if low.contains("169.254.") or low.contains("127.0.0.1") or low.contains("localhost") or low.contains("0.0.0.0") or low.contains("[::1]"):
 		return false
 	return true
@@ -412,7 +428,7 @@ func sync_github_now(also_fetch: bool = true) -> Dictionary:
 func fetch_github_rankings() -> void:
 	if Settings.test_mode or _fetch_busy:
 		return
-	var repo: String = String(Settings.data.get("github_repo", "dcquijano/ashfall-3d-story")).strip_edges()
+	var repo: String = normalize_github_repo(String(Settings.data.get("github_repo", "dcquijano/ashfall-3d-story")))
 	var branch: String = String(Settings.data.get("github_branch", "main")).strip_edges()
 	if not is_valid_github_repo(repo):
 		sync_status = "Invalid GitHub repo format (use owner/repo)"
@@ -444,8 +460,8 @@ func _on_fetch_completed(result: int, response_code: int, _headers: PackedString
 				merge_entry(row, true)
 		_save_cache()
 		last_sync_utc = Time.get_time_string_from_system()
-		var repo: String = String(Settings.data.get("github_repo", "dcquijano/ashfall-3d-story"))
-		var has_push: bool = (Settings.get_github_token() != "" or is_valid_relay_url(String(Settings.data.get("rankings_relay_url", ""))))
+		var repo: String = normalize_github_repo(String(Settings.data.get("github_repo", "dcquijano/ashfall-3d-story")))
+		var has_push: bool = can_push_github()
 		sync_status = "Live Synced with github.com/%s (%s)%s" % [repo, last_sync_utc, " · Auto-Push ON" if has_push else " · Read-Only (Set Token in [O] to Push)"]
 		sync_color = Color(0.42, 1.0, 0.65) if has_push else Color(0.55, 0.90, 1.0)
 	else:
@@ -457,7 +473,7 @@ func _dispatch_github_push(entry: Dictionary, batch: Array = []) -> bool:
 	if Settings.test_mode or _push_busy:
 		return false
 	var relay_url: String = String(Settings.data.get("rankings_relay_url", "")).strip_edges()
-	var repo: String = String(Settings.data.get("github_repo", "dcquijano/ashfall-3d-story")).strip_edges()
+	var repo: String = normalize_github_repo(String(Settings.data.get("github_repo", "dcquijano/ashfall-3d-story")))
 	var token: String = Settings.get_github_token()
 
 	var cp: Dictionary = {"game_version": Settings.game_version}
@@ -473,7 +489,7 @@ func _dispatch_github_push(entry: Dictionary, batch: Array = []) -> bool:
 
 	if relay_url != "":
 		if not is_valid_relay_url(relay_url):
-			sync_status = "Invalid Relay URL (must be public HTTPS)"
+			sync_status = "Leave Custom Relay URL blank! Put github repo above & paste Token"
 			sync_color = Color(1.0, 0.42, 0.34)
 			return false
 		var r_headers := PackedStringArray(["Content-Type: application/json", "User-Agent: Ashfall3D-Rankings"])

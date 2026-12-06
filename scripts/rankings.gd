@@ -24,6 +24,7 @@ var _fetch_busy: bool = false
 var _push_busy: bool = false
 var _push_dirty: bool = false
 var _pending_push_entry: Dictionary = {}
+var _pending_push_batch: Array = []
 var _push_cd: float = 0.0
 var _auto_fetch_t: float = 4.0
 
@@ -278,17 +279,30 @@ func get_hero_rank(hero_id: String, pvp: bool = false) -> int:
 	return -1
 
 
-func record_all_local_roster(g) -> void:
-	var slots: Array = Settings.list_hero_slots()
-	for s in slots:
+func can_push_github() -> bool:
+	return Settings.get_github_token() != "" or is_valid_relay_url(String(Settings.data.get("rankings_relay_url", "")))
+
+
+func local_roster_entries(g) -> Array:
+	var out: Array = []
+	var by_id: Dictionary = {}
+	for s in Settings.list_hero_slots():
 		if not bool(s["empty"]):
 			var ent: Dictionary = entry_from_save_dict(s["data"])
 			if not ent.is_empty():
-				merge_entry(ent, false)
+				by_id[String(ent["hero_id"])] = ent
 	if g != null and g.player != null:
-		var active_e: Dictionary = entry_from_active_player(g)
-		if not active_e.is_empty():
-			merge_entry(active_e, false)
+		var act: Dictionary = entry_from_active_player(g)
+		if not act.is_empty():
+			by_id[String(act["hero_id"])] = act
+	for v in by_id.values():
+		out.append(v)
+	return out
+
+
+func record_all_local_roster(g) -> void:
+	for ent in local_roster_entries(g):
+		merge_entry(ent, false)
 	_save_cache()
 
 
@@ -347,9 +361,11 @@ func _process(delta: float) -> void:
 		return
 	if _push_cd > 0.0:
 		_push_cd = maxf(0.0, _push_cd - delta)
-	if _push_dirty and not _push_busy and _push_cd <= 0.0 and not _pending_push_entry.is_empty():
+	if _push_dirty and not _push_busy and _push_cd <= 0.0 and (not _pending_push_entry.is_empty() or not _pending_push_batch.is_empty()):
 		_push_dirty = false
-		_dispatch_github_push(_pending_push_entry)
+		var batch: Array = _pending_push_batch.duplicate()
+		_pending_push_batch.clear()
+		_dispatch_github_push(_pending_push_entry, batch)
 	# Periodic background refresh from GitHub when Rankings panel is open (or initial boot fetch)
 	var ui_open: bool = (game != null and game.rankings_ui != null and game.rankings_ui.visible)
 	if _auto_fetch_t > 0.0:
@@ -360,24 +376,37 @@ func _process(delta: float) -> void:
 			_auto_fetch_t = AUTO_FETCH_INTERVAL
 
 
-func sync_github_now(also_fetch: bool = true) -> void:
+func sync_github_now(also_fetch: bool = true) -> Dictionary:
 	if Settings.test_mode:
 		sync_status = "Local Test Mode (Offline)"
 		sync_color = Color(0.62, 0.88, 1.0)
-		return
-	if game != null and game.player != null:
-		var e: Dictionary = entry_from_active_player(game)
-		if not e.is_empty():
-			merge_entry(e, false)
-			_save_cache()
-			_pending_push_entry = e
-			if not _push_busy and _push_cd <= 2.0:
-				_push_dirty = false
-				_dispatch_github_push(e)
-			else:
-				_push_dirty = true
+		return {"pushed": false, "fetched": false, "reason": "test_mode", "count": 0}
+	var batch: Array = local_roster_entries(game)
+	for ent in batch:
+		merge_entry(ent, false)
+	if not batch.is_empty():
+		_save_cache()
+	var primary: Dictionary = entry_from_active_player(game) if (game != null and game.player != null) else (batch[0] if not batch.is_empty() else {})
+	var pushed_ok: bool = false
+	var reason: String = "no_heroes"
+	if not can_push_github():
+		reason = "missing_token"
+		sync_status = "Read-Only Mode · Paste a GitHub Token in [O] Settings to Push!"
+		sync_color = Color(1.0, 0.72, 0.28)
+	elif not primary.is_empty() or not batch.is_empty():
+		_pending_push_entry = primary
+		_pending_push_batch = batch
+		if not _push_busy and _push_cd <= 0.5:
+			_push_dirty = false
+			_pending_push_batch.clear()
+			pushed_ok = _dispatch_github_push(primary, batch)
+			reason = "pushed" if pushed_ok else "push_error"
+		else:
+			_push_dirty = true
+			reason = "queued_cooldown"
 	if also_fetch:
 		fetch_github_rankings()
+	return {"pushed": pushed_ok, "fetched": also_fetch, "reason": reason, "count": batch.size()}
 
 
 func fetch_github_rankings() -> void:
@@ -424,19 +453,21 @@ func _on_fetch_completed(result: int, response_code: int, _headers: PackedString
 		sync_color = Color(0.84, 0.78, 0.58)
 
 
-func _dispatch_github_push(entry: Dictionary) -> void:
+func _dispatch_github_push(entry: Dictionary, batch: Array = []) -> bool:
 	if Settings.test_mode or _push_busy:
-		return
+		return false
 	var relay_url: String = String(Settings.data.get("rankings_relay_url", "")).strip_edges()
 	var repo: String = String(Settings.data.get("github_repo", "dcquijano/ashfall-3d-story")).strip_edges()
 	var token: String = Settings.get_github_token()
 
+	var cp: Dictionary = {"game_version": Settings.game_version}
+	if not entry.is_empty():
+		cp["entry"] = entry
+	if not batch.is_empty():
+		cp["entries"] = batch.slice(0, 10)
 	var payload_dict: Dictionary = {
 		"event_type": "ashfall-ranking-update",
-		"client_payload": {
-			"entry": entry,
-			"game_version": Settings.game_version,
-		},
+		"client_payload": cp,
 	}
 	var body_str: String = JSON.stringify(payload_dict)
 
@@ -444,7 +475,7 @@ func _dispatch_github_push(entry: Dictionary) -> void:
 		if not is_valid_relay_url(relay_url):
 			sync_status = "Invalid Relay URL (must be public HTTPS)"
 			sync_color = Color(1.0, 0.42, 0.34)
-			return
+			return false
 		var r_headers := PackedStringArray(["Content-Type: application/json", "User-Agent: Ashfall3D-Rankings"])
 		_push_busy = true
 		_push_cd = MIN_PUSH_INTERVAL
@@ -452,18 +483,18 @@ func _dispatch_github_push(entry: Dictionary) -> void:
 		sync_color = Color(1.0, 0.86, 0.42)
 		if _push_http.request(relay_url, r_headers, HTTPClient.METHOD_POST, body_str) != OK:
 			_push_busy = false
-		return
+			return false
+		return true
 
 	if token == "":
-		# No token configured — stay read-only silently without erroring!
-		sync_status = "GitHub Live Read Active (Add Token in [O] Settings to Auto-Push)"
-		sync_color = Color(0.55, 0.90, 1.0)
-		return
+		sync_status = "Read-Only Mode · Paste a GitHub Token in [O] Settings to Push!"
+		sync_color = Color(1.0, 0.72, 0.28)
+		return false
 
 	if not is_valid_github_repo(repo):
 		sync_status = "Invalid GitHub repo (use owner/repo)"
 		sync_color = Color(1.0, 0.42, 0.34)
-		return
+		return false
 
 	var api_url: String = "https://api.github.com/repos/%s/dispatches" % repo
 	var headers := PackedStringArray([
@@ -475,25 +506,27 @@ func _dispatch_github_push(entry: Dictionary) -> void:
 	])
 	_push_busy = true
 	_push_cd = MIN_PUSH_INTERVAL
-	sync_status = "Updating GitHub Rankings in real time..."
+	sync_status = "Pushing %d hero(es) to GitHub..." % maxi(1, batch.size())
 	sync_color = Color(1.0, 0.86, 0.42)
 	var err: Error = _push_http.request(api_url, headers, HTTPClient.METHOD_POST, body_str)
 	if err != OK:
 		_push_busy = false
 		sync_status = "GitHub Push failed to start (offline?)"
 		sync_color = Color(1.0, 0.56, 0.36)
+		return false
+	return true
 
 
 func _on_push_completed(result: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
 	_push_busy = false
 	if result == HTTPRequest.RESULT_SUCCESS and (response_code == 204 or (response_code >= 200 and response_code < 300)):
 		last_sync_utc = Time.get_time_string_from_system()
-		sync_status = "✓ Pushed Live Ranking to GitHub (%s)!" % last_sync_utc
+		sync_status = "✓ Pushed to GitHub (%s)! Actions updating RANKINGS.md (~20s)" % last_sync_utc
 		sync_color = Color(0.38, 1.0, 0.62)
 		# Schedule a follow-up fetch so updated global table reflects back in-game!
-		_auto_fetch_t = 12.0
-	elif response_code == 401 or response_code == 403:
-		sync_status = "GitHub Token rejected (HTTP %d) — check Fine-Grained PAT Contents:Write" % response_code
+		_auto_fetch_t = 18.0
+	elif response_code == 401 or response_code == 403 or response_code == 404:
+		sync_status = "GitHub Token rejected (HTTP %d) — needs Contents:Write on repo" % response_code
 		sync_color = Color(1.0, 0.40, 0.34)
 	else:
 		sync_status = "GitHub Push deferred (HTTP %d) — saved locally" % response_code

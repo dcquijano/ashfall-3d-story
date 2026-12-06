@@ -50,7 +50,7 @@ func _ready() -> void:
 	visible = false
 
 	gh_repo_edit = _make_edit("dcquijano/ashfall-3d-story", "owner/repo (e.g. dcquijano/ashfall-3d-story)", Rect2(228, 372, 514, 28), false)
-	gh_token_edit = _make_edit("", "Optional Fine-Grained GitHub PAT (stored locally only — never exported)", Rect2(228, 412, 514, 28), true)
+	gh_token_edit = _make_edit("", "Paste GitHub PAT (Contents: Write) — required to push", Rect2(228, 412, 342, 28), true)
 	gh_relay_edit = _make_edit("", "Optional HTTPS Relay URL (overrides direct GitHub push)", Rect2(228, 452, 514, 28), false)
 	_sync_inputs_visibility()
 
@@ -193,6 +193,14 @@ func _import_btn_rect() -> Rect2:
 	return Rect2(400.0, 248.0, 336.0, 42.0)
 
 
+func _gh_paste_rect() -> Rect2:
+	return Rect2(576.0, 412.0, 74.0, 28.0)
+
+
+func _gh_get_token_rect() -> Rect2:
+	return Rect2(656.0, 412.0, 86.0, 28.0)
+
+
 func _gh_auto_rect() -> Rect2:
 	return Rect2(44.0, 492.0, 232.0, 34.0)
 
@@ -315,6 +323,23 @@ func _gui_input(event: InputEvent) -> void:
 					_open_import_dialog()
 					accept_event()
 					return
+				if _gh_paste_rect().has_point(pos):
+					var clip: String = DisplayServer.clipboard_get().strip_edges().trim_prefix("\"").trim_suffix("\"")
+					if clip == "":
+						_show_flash("Clipboard is empty! Copy your GitHub Token first.", Color(1.0, 0.72, 0.28), 3.0)
+					else:
+						gh_token_edit.text = clip
+						_save_gh_fields()
+						_show_flash("GitHub Token Pasted & Saved! Now click Sync Rankings Now.", EMERALD, 3.5)
+					game.sfx.play("buff")
+					accept_event()
+					return
+				if _gh_get_token_rect().has_point(pos):
+					OS.shell_open("https://github.com/settings/personal-access-tokens/new")
+					_show_flash("Create PAT with Contents: Read & Write on your repo, then click Paste!", CYAN_HI, 4.5)
+					game.sfx.play("click")
+					accept_event()
+					return
 				if _gh_auto_rect().has_point(pos):
 					Settings.data["github_auto_sync"] = not bool(Settings.data.get("github_auto_sync", true))
 					Settings.save_settings()
@@ -332,8 +357,20 @@ func _gui_input(event: InputEvent) -> void:
 					_save_gh_fields()
 					if game != null and game.rankings != null:
 						game.rankings.record_all_local_roster(game)
-						game.rankings.sync_github_now(true)
-						_show_flash("Syncing Live Rankings with GitHub...", CYAN_HI, 3.0)
+						var sres: Dictionary = game.rankings.sync_github_now(true)
+						var rsn: String = String(sres.get("reason", ""))
+						if rsn == "missing_token":
+							_show_flash("Read-Only! Click 'Get Token' -> 'Paste' above to push to GitHub.", Color(1.0, 0.72, 0.28), 4.5)
+							if gh_token_edit != null:
+								gh_token_edit.grab_focus()
+						elif rsn == "queued_cooldown":
+							_show_flash("Queued %d hero(es) — pushing to GitHub in a few seconds..." % int(sres.get("count", 1)), CYAN_HI, 3.5)
+						elif rsn == "no_heroes":
+							_show_flash("No saved hero found yet — create or load a hero first!", Color(1.0, 0.72, 0.28), 3.5)
+						elif bool(sres.get("pushed", false)):
+							_show_flash("Pushing %d hero(es) to GitHub Actions (~20s to update web)!" % int(sres.get("count", 1)), EMERALD, 4.0)
+						else:
+							_show_flash("Refreshed live GitHub rankings!", CYAN_HI, 3.0)
 					game.sfx.play("click")
 					accept_event()
 					return
@@ -492,9 +529,23 @@ func _draw() -> void:
 		draw_rect(Rect2(c2.position, Vector2(c2.size.x, 3.0)), CYAN_HI)
 		draw_rect(c2, GOLD_DIM, false, 1.5)
 		_t(c2.position + Vector2(18, 28), "GITHUB REAL-TIME RANKINGS SYNC  (AUTO-UPDATES YOUR REPO)", 15, CYAN_HI, HORIZONTAL_ALIGNMENT_LEFT, c2.size.x - 36, false, true)
+		var has_tok: bool = Settings.get_github_token() != "" or Rankings.is_valid_relay_url(String(Settings.data.get("rankings_relay_url", "")))
+		_t(c2.position + Vector2(0, 28), "PUSH READY ✓" if has_tok else "READ-ONLY (NEEDS TOKEN)", 11, EMERALD if has_tok else Color(1.0, 0.72, 0.28), HORIZONTAL_ALIGNMENT_RIGHT, c2.size.x - 16, true)
 		_t(c2.position + Vector2(18, 66), "GitHub Repo (owner/repo):", 12, Color(0.88, 0.86, 0.82), HORIZONTAL_ALIGNMENT_LEFT, 196.0, true)
 		_t(c2.position + Vector2(18, 106), "GitHub Token (Local Only):", 12, Color(0.88, 0.86, 0.82), HORIZONTAL_ALIGNMENT_LEFT, 196.0, true)
 		_t(c2.position + Vector2(18, 146), "Custom Relay URL (Opt):", 12, Color(0.88, 0.86, 0.82), HORIZONTAL_ALIGNMENT_LEFT, 196.0, true)
+
+		var pb_tok: Rect2 = _gh_paste_rect()
+		var ph_tok: bool = pb_tok.has_point(mp)
+		draw_rect(pb_tok, Color(0.12, 0.28, 0.18, 0.98) if ph_tok else Color(0.07, 0.16, 0.11, 0.94))
+		draw_rect(pb_tok, EMERALD, false, 1.3)
+		_t(pb_tok.position + Vector2(0, 19), "Paste", 11, EMERALD, HORIZONTAL_ALIGNMENT_CENTER, pb_tok.size.x, true)
+
+		var gb_tok: Rect2 = _gh_get_token_rect()
+		var gh_tok: bool = gb_tok.has_point(mp)
+		draw_rect(gb_tok, Color(0.18, 0.16, 0.10, 0.98) if gh_tok else Color(0.10, 0.08, 0.06, 0.94))
+		draw_rect(gb_tok, GOLD_HI, false, 1.3)
+		_t(gb_tok.position + Vector2(0, 19), "Get Token", 11, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, gb_tok.size.x, true)
 
 		var ab: Rect2 = _gh_auto_rect()
 		var ah: bool = ab.has_point(mp)

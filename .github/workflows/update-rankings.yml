@@ -138,10 +138,16 @@ jobs:
           if payload_raw:
               try:
                   payload = json.loads(payload_raw)
-                  if isinstance(payload, dict) and isinstance(payload.get("entry"), dict):
-                      inc = sanitize_entry(payload["entry"])
-                      if inc:
-                          by_id[inc["hero_id"]] = inc
+                  if isinstance(payload, dict):
+                      if isinstance(payload.get("entry"), dict):
+                          inc = sanitize_entry(payload["entry"])
+                          if inc:
+                              by_id[inc["hero_id"]] = inc
+                      if isinstance(payload.get("entries"), list):
+                          for raw_e in payload["entries"]:
+                              inc2 = sanitize_entry(raw_e)
+                              if inc2:
+                                  by_id[inc2["hero_id"]] = inc2
               except Exception:
                   pass
 

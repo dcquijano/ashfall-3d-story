@@ -209,6 +209,10 @@ func hud_rankings_rect() -> Rect2:
 	return Rect2(size.x - 256.0, _right_dock_y0() + 244.0, 242.0, 26.0)
 
 
+func hud_hub_rect() -> Rect2:
+	return Rect2(size.x - 256.0, _right_dock_y0() + 274.0, 242.0, 28.0)
+
+
 func party_duel_rect(row_i: int) -> Rect2:
 	var ry: float = 164.0 + row_i * 42.0
 	return Rect2(14.0 + 248.0 - 96.0, ry + 3.0, 44.0, 16.0)
@@ -533,7 +537,7 @@ func _draw_title() -> void:
 	_text(Vector2(0, 58), "ASHFALL", 56, Color(0.92, 0.22, 0.14), HORIZONTAL_ALIGNMENT_CENTER, size.x, false, true)
 	draw_line(Vector2(size.x * 0.5 - 220, 70), Vector2(size.x * 0.5 + 220, 70), GOLD_DIM, 1.4)
 	draw_circle(Vector2(size.x * 0.5, 70), 3.6, GOLD_HI)
-	_text(Vector2(0, 87), "v%s %s  ·  12 HERO CLASSES  ·  10 SAVE SLOTS  ·  DCQUIJANO STUDIOS" % [Settings.game_version, Settings.BUILD_CHANNEL.to_upper()], 13, Color(0.93, 0.85, 0.66), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
+	_text(Vector2(0, 87), "v%s %s  ·  SEASON 1: THE ASHEN CURSE  ·  22 BIOMES  ·  12 CLASSES  ·  DCQUIJANO STUDIOS" % [Settings.game_version, Settings.BUILD_CHANNEL.to_upper()], 12, Color(0.96, 0.82, 0.56), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
 	var mp: Vector2 = get_local_mouse_position()
 	# Step 1: Story Difficulty Selector (Easy, Normal, Hard, Hell, Nightmare) BEFORE choosing Heroes!
 	_text(Vector2(0, 102), "STEP 1: SELECT STORY DIFFICULTY (MOBS & BOSSES SCALE BY TIER)", 10, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
@@ -1076,6 +1080,25 @@ func _draw_game() -> void:
 	draw_rect(rkh_r, GOLD_HI if rkh_h else GOLD_DIM, false, 1.4)
 	_text(rkh_r.position + Vector2(0, 17), rk_lbl, 10, Color(1.0, 0.94, 0.62) if rkh_h else GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, rkh_r.size.x, true)
 
+	# Clickable [G] AAA Game Hub & Season Dashboard Button!
+	var hub_r: Rect2 = hud_hub_rect()
+	var hub_h: bool = hub_r.has_point(mp) and not get_tree().paused
+	var is_s_hud: bool = (game.realm_type == "seasonal")
+	var hub_c: Color = Color(1.0, 0.42, 0.16) if is_s_hud else GOLD_HI
+	var hub_lbl: String = "[G] HUB · SEASON 1 & QUESTS" if is_s_hud else "[G] HUB · RPG · ADVENTURES"
+	draw_rect(hub_r, Color(0.24, 0.08, 0.06, 0.96) if (hub_h or is_s_hud) else Color(0.10, 0.075, 0.09, 0.92))
+	draw_rect(Rect2(hub_r.position, Vector2(4.0, hub_r.size.y)), hub_c)
+	draw_rect(hub_r, hub_c if hub_h else Color(hub_c.r, hub_c.g, hub_c.b, 0.78), false, 1.5)
+	_text(hub_r.position + Vector2(0, 18), hub_lbl, 10, Color(1.0, 0.94, 0.78), HORIZONTAL_ALIGNMENT_CENTER, hub_r.size.x, true)
+
+	# Live Weather, Time-of-Day & Environmental Season Pill under Compass Minimap
+	if game.weather_mgr != null:
+		var wd_h: Dictionary = game.weather_mgr.get_weather_def()
+		var w_str: String = "%s · %s %s" % [wd_h["short"], game.weather_mgr.time_of_day_string(), WeatherMgr.ENV_SEASON_NAMES.get(game.weather_mgr.env_season, "Autumn")]
+		var wr_p := Rect2(size.x - 256.0, 182.0, 242.0, 16.0)
+		draw_rect(wr_p, Color(0.04, 0.036, 0.055, 0.86))
+		_text(wr_p.position + Vector2(0, 12), w_str, 10, wd_h["col"], HORIZONTAL_ALIGNMENT_CENTER, wr_p.size.x, true)
+
 	# Active Co-Op Party Frames on Top-Left (below Quick Buttons) when in Multiplayer!
 	if in_mp:
 		var p_cnt: int = game.net.remote_heroes.size()
@@ -1382,8 +1405,11 @@ func _draw_quest_tracker() -> void:
 	_text(qr.position + Vector2(12, 72), "%s %s" % ["◆" if game.boss_slain else "◇", act["boss_goal"]], 12, bc, HORIZONTAL_ALIGNMENT_LEFT, -1.0, game.boss_slain)
 	if game.boss_slain:
 		_text(qr.position + Vector2(12, 100), "» Enter the Descent Portal", 12, Color(0.86, 0.7, 1.0), HORIZONTAL_ALIGNMENT_LEFT, -1.0, true)
+	elif game.event_mgr != null and not game.event_mgr.get_joined_event().is_empty():
+		var jev: Dictionary = game.event_mgr.get_joined_event()
+		_text(qr.position + Vector2(12, 100), "EVENT: %s (%d/%d) · %s" % [jev["name"], game.event_mgr.joined_progress, game.event_mgr.joined_goal, game.event_mgr.format_countdown(jev)], 10, jev["col"], HORIZONTAL_ALIGNMENT_LEFT, qw - 18, true)
 	else:
-		_text(qr.position + Vector2(12, 100), "[H] Town Portal · Waypoint [E]", 11, Color(0.45, 0.9, 1.0))
+		_text(qr.position + Vector2(12, 100), "[G] Game Hub · [H] Portal · [E] Use", 10, Color(0.45, 0.9, 1.0))
 
 
 func _draw_story_dialogue() -> void:

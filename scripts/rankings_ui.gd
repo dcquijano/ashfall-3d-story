@@ -4,7 +4,7 @@ extends Control
 ## Displays Overall Hero Power Rankings & PvP Deathmatch Elo Rankings, synced live with GitHub.
 
 var game
-var tab: int = 0 # 0: Overall Power | 1: PvP Deathmatch Elo
+var tab: int = 0 # 0: Eternal Power | 1: Season 1 (Ashen Curse) | 2: PvP Deathmatch Elo
 var scroll_idx: int = 0
 
 const PANEL := Vector2(940, 620)
@@ -26,7 +26,7 @@ func _ready() -> void:
 
 func open(initial_tab: int = -1) -> void:
 	if initial_tab >= 0:
-		tab = clampi(initial_tab, 0, 1)
+		tab = clampi(initial_tab, 0, 2)
 	scroll_idx = 0
 	visible = true
 	_center()
@@ -64,7 +64,7 @@ func _center() -> void:
 
 
 func _tab_rect(i: int) -> Rect2:
-	var w: float = (PANEL.x - 60.0) * 0.5
+	var w: float = (PANEL.x - 72.0) / 3.0
 	return Rect2(24.0 + i * (w + 12.0), 96.0, w, 32.0)
 
 
@@ -99,7 +99,7 @@ func _gui_input(event: InputEvent) -> void:
 			return
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			var pos: Vector2 = event.position
-			for ti in 2:
+			for ti in 3:
 				if _tab_rect(ti).has_point(pos):
 					tab = ti
 					scroll_idx = 0
@@ -137,7 +137,11 @@ func _gui_input(event: InputEvent) -> void:
 func _active_list() -> Array:
 	if game == null or game.rankings == null:
 		return []
-	return game.rankings.get_ranked_pvp() if tab == 1 else game.rankings.get_ranked_overall()
+	if tab == 2:
+		return game.rankings.get_ranked_pvp()
+	if tab == 1:
+		return game.rankings.get_seasonal_board(SeasonMgr.ACTIVE_SEASON_ID)
+	return game.rankings.get_eternal_board()
 
 
 func _t(pos: Vector2, s: String, sz: int, col: Color, align: int = HORIZONTAL_ALIGNMENT_LEFT, w: float = -1.0, bold: bool = false, title: bool = false) -> void:
@@ -165,12 +169,13 @@ func _draw() -> void:
 	var repo: String = String(Settings.data.get("github_repo", "dcquijano/ashfall-3d-story"))
 	_t(Vector2(0, 77), "GitHub Live Board: github.com/%s  ·  Auto-Updates on Level-Up, Boss Kills & PvP Deathmatch Duels" % repo, 10, Color(0.78, 0.80, 0.86), HORIZONTAL_ALIGNMENT_CENTER, PANEL.x)
 
-	# 2 Leaderboard Tabs
+	# 3 Separate Leaderboard Tabs (Eternal vs Season 1 vs PvP Elo)
 	var t_info: Array = [
-		["OVERALL HERO POWER RANKINGS", GOLD_HI],
-		["DEATHMATCH DUEL PvP RANKINGS (ELO)", CRIMSON],
+		["ETERNAL REALM RANKINGS", GOLD_HI],
+		["SEASON 1 · ASHEN CURSE", Color(1.0, 0.44, 0.16)],
+		["DEATHMATCH PvP (ELO)", CRIMSON],
 	]
-	for ti in 2:
+	for ti in 3:
 		var tr: Rect2 = _tab_rect(ti)
 		var act: bool = (tab == ti)
 		var hov: bool = tr.has_point(mp)
@@ -184,7 +189,7 @@ func _draw() -> void:
 	var th_r := Rect2(24.0, 138.0, PANEL.x - 48.0, 28.0)
 	draw_rect(th_r, Color(0.085, 0.078, 0.12, 0.96))
 	draw_rect(th_r, GOLD_DIM, false, 1.2)
-	if tab == 0:
+	if tab != 2:
 		_t(th_r.position + Vector2(12, 19), "RANK", 11, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, 54.0, true)
 		_t(th_r.position + Vector2(72, 19), "HERO & CLASS", 11, GOLD_HI, HORIZONTAL_ALIGNMENT_LEFT, 240.0, true)
 		_t(th_r.position + Vector2(328, 19), "TIER", 11, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, 110.0, true)
@@ -232,10 +237,11 @@ func _draw() -> void:
 			draw_rect(tpill, Color(tcol.r * 0.18, tcol.g * 0.16, tcol.b * 0.18, 0.94))
 			draw_rect(tpill, tcol, false, 1.2)
 			_t(tpill.position + Vector2(0, 14), String(tinfo["short"]), 10, tcol, HORIZONTAL_ALIGNMENT_CENTER, tpill.size.x, true)
-			if tab == 0:
+			if tab != 2:
 				_t(rr.position + Vector2(446, 22), "Lv %d · Fl %d" % [int(e.get("level", 1)), int(e.get("highest_floor", 1))], 11, Color(0.88, 0.88, 0.86), HORIZONTAL_ALIGNMENT_CENTER, 96.0)
 				_t(rr.position + Vector2(548, 22), "%d/14 · %d" % [int(e.get("acts_cleared", 0)), int(e.get("world_boss_kills", 0))], 11, Color(0.84, 0.90, 0.86), HORIZONTAL_ALIGNMENT_CENTER, 92.0)
-				_t(rr.position + Vector2(646, 22), "%dW - %dL" % [int(e.get("duel_wins", 0)), int(e.get("duel_losses", 0))], 11, CRIMSON.lightened(0.25), HORIZONTAL_ALIGNMENT_CENTER, 96.0, true)
+				var vtag: String = String(e.get("verified_status", "unverified")).to_upper()
+				_t(rr.position + Vector2(646, 22), vtag, 10, EMERALD if vtag == "VERIFIED" else Color(0.78, 0.76, 0.72), HORIZONTAL_ALIGNMENT_CENTER, 96.0, true)
 				_t(rr.position + Vector2(752, 22), "%d" % int(e.get("score", 0)), 14, GOLD_HI, HORIZONTAL_ALIGNMENT_RIGHT, 126.0, true)
 			else:
 				var dw: int = int(e.get("duel_wins", 0))
@@ -248,7 +254,7 @@ func _draw() -> void:
 				_t(rr.position + Vector2(760, 22), "%d ELO" % int(e.get("elo", 1000)), 14, CRIMSON.lightened(0.18), HORIZONTAL_ALIGNMENT_RIGHT, 118.0, true)
 
 	# Scroll hint & personal rank summary
-	var my_r: int = rk.get_hero_rank(my_hid, tab == 1) if my_hid != "" else -1
+	var my_r: int = rk.get_hero_rank(my_hid, tab == 2) if my_hid != "" else -1
 	var sum_s: String = ("Your Current Rank: #%d of %d Heroes   ·   Scroll wheel to browse" % [my_r, arr.size()]) if my_r > 0 else ("Total Ranked Heroes: %d   ·   Scroll wheel to browse" % arr.size())
 	_t(Vector2(24, PANEL.y - 56), sum_s, 11, Color(0.84, 0.86, 0.90), HORIZONTAL_ALIGNMENT_LEFT, PANEL.x - 48.0, true)
 

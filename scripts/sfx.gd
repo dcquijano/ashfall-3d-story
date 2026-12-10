@@ -7,6 +7,8 @@ var sounds: Dictionary = {}
 var players: Array = []
 var idx: int = 0
 var ambient: AudioStreamPlayer
+var weather_amb: AudioStreamPlayer
+var _cur_weather_sfx: String = ""
 var muted: bool = false
 
 
@@ -23,6 +25,25 @@ func _ready() -> void:
 	ambient.volume_db = -16.0
 	add_child(ambient)
 	ambient.play()
+	weather_amb = AudioStreamPlayer.new()
+	weather_amb.bus = &"Master"
+	weather_amb.volume_db = -20.0
+	add_child(weather_amb)
+
+
+func set_weather_ambient(kind: String) -> void:
+	if kind == _cur_weather_sfx:
+		return
+	_cur_weather_sfx = kind
+	if weather_amb == null:
+		return
+	var key: String = "w_" + kind
+	if kind == "" or not sounds.has(key):
+		weather_amb.stop()
+		return
+	weather_amb.stream = sounds[key]
+	if not muted:
+		weather_amb.play()
 
 
 func play(sound: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
@@ -39,6 +60,8 @@ func play(sound: String, vol_db: float = 0.0, pitch: float = 1.0) -> void:
 func toggle_mute() -> void:
 	muted = not muted
 	ambient.stream_paused = muted
+	if weather_amb != null:
+		weather_amb.stream_paused = muted
 
 
 static func _to_stream(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
@@ -142,3 +165,26 @@ func _build() -> void:
 		var lfo: float = 0.6 + 0.4 * sin(TAU * t / dur * 2.0)
 		amb[i] = s * lfo * 0.35
 	sounds["ambient"] = _to_stream(amb, true)
+	# Procedural weather ambience loops (rain, wind/blizzard, ash/cosmic storm)
+	var wdur: float = 4.0
+	var wn: int = int(wdur * RATE)
+	var rain_a := PackedFloat32Array(); rain_a.resize(wn)
+	var wind_a := PackedFloat32Array(); wind_a.resize(wn)
+	var ash_a := PackedFloat32Array(); ash_a.resize(wn)
+	var yr: float = 0.0
+	var yw: float = 0.0
+	var ya: float = 0.0
+	for i in wn:
+		var t: float = float(i) / RATE
+		var rnd: float = randf_range(-1.0, 1.0)
+		yr += (rnd - yr) * 0.24
+		rain_a[i] = yr * 0.28 * (0.85 + 0.15 * sin(TAU * t / wdur))
+		yw += (rnd - yw) * 0.055
+		var howl: float = sin(TAU * (160.0 + 45.0 * sin(TAU * t / wdur)) * t) * 0.08
+		wind_a[i] = (yw * 0.42 + howl) * (0.7 + 0.3 * sin(TAU * t / wdur * 2.0))
+		ya += (rnd - ya) * 0.09
+		var rumble: float = sin(TAU * 48.0 * t) * 0.14
+		ash_a[i] = (ya * 0.34 + rumble) * (0.75 + 0.25 * sin(TAU * t / wdur))
+	sounds["w_rain"] = _to_stream(rain_a, true)
+	sounds["w_wind"] = _to_stream(wind_a, true)
+	sounds["w_ash_wind"] = _to_stream(ash_a, true)

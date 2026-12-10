@@ -393,6 +393,10 @@ class Shrine3D extends Node3D:
 				if Vector2(p.position.x - position.x, p.position.z - position.z).length() < 2.2:
 					_activate()
 
+	func activate() -> void:
+		if not activated:
+			_activate()
+
 	func _activate() -> void:
 		activated = true
 		crystal.visible = false

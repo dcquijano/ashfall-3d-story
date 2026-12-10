@@ -384,3 +384,30 @@ static func npc_lore(role: String, floor_n: int, biome_idx: int = -1) -> Diction
 		"garrick": "Captain Garrick",
 	}
 	return {"speaker": names.get(role, "Sanctuary"), "title": entry["title"], "text": entry["text"]}
+
+
+const CODEX_CHARACTERS: Array = [
+	{"id": "npc_rowan", "name": "Elder Rowan", "role": "Chronicler of Sanctuary", "bio": "Keeper of the Abbey ledgers who traced the fourteen shards of the Black Star across the sundered realms."},
+	{"id": "npc_aldric", "name": "Mayor Aldric", "role": "Magistrate of Ashfall", "bio": "Steadfast steward who rallied the survivors behind Ashfall's walls and oversees civic reconstruction."},
+	{"id": "npc_varek", "name": "Blacksmith Varek", "role": "Master Forgesmith", "bio": "Veteran armorer whose tempered steel and highland reinforcements keep Sanctuary's heroes standing."},
+	{"id": "npc_lyra", "name": "Mystic Lyra", "role": "Arcane Seer", "bio": "Scholar of the Astral Spire who deciphers relics, builds, and the resonance of the Ashen Curse."},
+	{"id": "npc_seraphina", "name": "Alchemist Seraphina", "role": "Apothecary & Herbalist", "bio": "Brewmaster of Crimson Flasks, Ironblood Elixirs, and mire antidotes distilled from dangerous biomes."},
+	{"id": "npc_torin", "name": "Quartermaster Torin", "role": "Garrison Commander", "bio": "Commands the Sanctuary Sellswords, manages monster slayer bounties, and maintains the war stables."},
+	{"id": "npc_isolde", "name": "Sister Isolde", "role": "Keeper of the Abbey Light", "bio": "Tends the sacred healing font and grants the Blessing of the Light to those venturing into darkness."},
+	{"id": "npc_garrick", "name": "Captain Garrick", "role": "Gate Captain & Scout", "bio": "Guards Ashfall's outer perimeter and coordinates rapid responses to roaming world events."},
+]
+
+const CODEX_LORE: Array = [
+	{"id": "lore_black_star", "title": "The Fall of the Black Star", "text": "When the Black Star fractured above Ashfall Abbey, fourteen shards rained across the known realms — awakening ancient vaults, drowning coastal harbors, and twisting guardians into dread lords."},
+	{"id": "lore_sanctuary", "title": "The Walled Town of Sanctuary", "text": "Built around the ancient Waypoint Dais, Sanctuary stands as the final fortified bastion where heroes regroup, forge weapons, and launch expeditions across all fourteen acts and eight outer regions."},
+	{"id": "lore_ashen_curse", "title": "Season 1: The Ashen Curse", "text": "Long after the initial sundering, a storm of living volcanic ash swept over the Ashen Badlands. Ancient caldera shrines ignited, cursing wandering beasts and awakening Vaelkor, the Ashen Sovereign."},
+	{"id": "lore_titans", "title": "The Four Colossal Titans", "text": "Ashava, Valkorath, Avarice, and Malakor are primordial manifestations of plague, magma, greed, and eclipse — bound to no single king, emerging across the Raid Arena whenever the realms weaken."},
+]
+
+const SEASON1_STORY: Array = [
+	{"chapter": "I", "title": "The Ashfall Storm", "text": "Black embers darken the skies over Sanctuary. Elder Rowan warns that the ash is neither natural nor from Azmodrak's caldera — it carries an older sovereign's seal."},
+	{"chapter": "II", "title": "Awakened Shrines", "text": "Across the Ashen Badlands and neighboring regions, dormant shrines flare with cinder fire, mutating ordinary foes into Cursed Champions who drop Smoldering Cinders."},
+	{"chapter": "III", "title": "Relics of the Curse", "text": "Mystic Lyra discovers how to channel Scorched Relic Shards into temporary Ashen Relics — granting fleeting supernatural power without permanently tainting the bearer's soul."},
+	{"chapter": "IV", "title": "Vaelkor, the Ashen Sovereign", "text": "At the storm's eye waits Vaelkor, ancient lord of the cinder throne. Only by shattering his three escalating phases can the realms withstand the Ashen Curse."},
+]
+

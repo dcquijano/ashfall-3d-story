@@ -126,7 +126,7 @@ func _rebuild_entries() -> void:
 	})
 	left_entries.append({
 		"title": "Roll Random Realm & Dungeon!",
-		"sub": "Randomize from all 14 Biomes + 7 Layouts + 8 Modifiers!",
+		"sub": "Randomize from all 22 Biomes (14 Campaign + 8 Expanded) + 7 Layouts!",
 		"tag": "RANDOM",
 		"col": Color(0.98, 0.78, 0.28),
 		"kind": "random_biome",

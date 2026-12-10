@@ -6,6 +6,8 @@ extends Control
 
 var game
 var mode: String = "create" # create | wardrobe
+var realm_choice: String = "eternal" # eternal | seasonal
+var skip_campaign_choice: bool = false
 var cls_id: String = "sorcerer"
 var build_idx: int = 0
 var app: Dictionary = {}
@@ -327,6 +329,26 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
+			if mode == "create":
+				var r_et := Rect2(428.0, size.y - 54.0, 146.0, 40.0)
+				var r_se := Rect2(580.0, size.y - 54.0, 174.0, 40.0)
+				var r_sk := Rect2(760.0, size.y - 54.0, 162.0, 40.0)
+				if r_et.has_point(pos):
+					realm_choice = "eternal"
+					skip_campaign_choice = false
+					game.sfx.play("click")
+					accept_event()
+					return
+				if r_se.has_point(pos):
+					realm_choice = "seasonal"
+					game.sfx.play("click")
+					accept_event()
+					return
+				if r_sk.has_point(pos) and realm_choice == "seasonal" and SeasonMgr.is_campaign_skip_unlocked():
+					skip_campaign_choice = not skip_campaign_choice
+					game.sfx.play("click")
+					accept_event()
+					return
 			if _rand_name_rect().has_point(pos):
 				var nm: String = HeroCustom.random_name(cls_id)
 				app["hero_name"] = nm
@@ -476,6 +498,8 @@ func _handle_footer(fi: int) -> void:
 			app = HeroCustom.sanitize(app, cls_id)
 			if mode == "create":
 				visible = false
+				game.pending_realm_type = realm_choice
+				game.pending_campaign_skip = skip_campaign_choice and realm_choice == "seasonal"
 				game.start_game(cls_id, build_idx, app, custom_stats)
 			else:
 				game.player.apply_appearance(app)
@@ -522,6 +546,16 @@ func _draw() -> void:
 	_t(Vector2(0, 42), hdr, 32, Color(0.98, 0.88, 0.64), HORIZONTAL_ALIGNMENT_CENTER, size.x, false, true)
 	draw_line(Vector2(size.x * 0.5 - 260, 52), Vector2(size.x * 0.5 + 260, 52), GOLD_DIM, 1.5)
 	_t(Vector2(0, 70), "%s  ·  %s [%s]  ·  Wearing: %s" % [cls["name"], bd["name"], bd["tier"], cost["name"]], 13, Color(0.84, 0.8, 0.74), HORIZONTAL_ALIGNMENT_CENTER, size.x, true)
+	if mode == "create":
+		# Realm Selector Pills in Footer: Eternal Realm vs Season 1 (The Ashen Curse) + Optional Campaign Skip
+		var r_et := Rect2(428.0, size.y - 54.0, 146.0, 40.0)
+		var r_se := Rect2(580.0, size.y - 54.0, 174.0, 40.0)
+		var r_sk := Rect2(760.0, size.y - 54.0, 162.0, 40.0)
+		UITheme.button(self, r_et, "ETERNAL REALM", realm_choice == "eternal", r_et.has_point(mp), GOLD_HI, false, 11)
+		UITheme.button(self, r_se, "SEASON 1 · ASHEN", realm_choice == "seasonal", r_se.has_point(mp), UITheme.EMBER_RED, false, 11)
+		var can_skip: bool = SeasonMgr.is_campaign_skip_unlocked() and realm_choice == "seasonal"
+		var sk_lbl: String = ("Skip Story: ON" if skip_campaign_choice else "Skip Story: OFF") if can_skip else ("Skip: Clear 14 Acts" if realm_choice == "seasonal" else "Eternal Story")
+		UITheme.button(self, r_sk, sk_lbl, skip_campaign_choice and can_skip, r_sk.has_point(mp), UITheme.EMERALD, not can_skip, 10)
 
 	# Left Customization Panel
 	var lp: Rect2 = _left_panel()

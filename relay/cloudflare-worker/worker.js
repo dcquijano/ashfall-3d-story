@@ -106,10 +106,17 @@ export function sanitizeEntry(raw) {
 	const dl = clampInt(raw.duel_losses, 0, 99999);
 	const ds = clampInt(raw.duel_streak, 0, 999);
 	const dbs = Math.max(ds, clampInt(raw.duel_best_streak, 0, 999));
+	const realmType = String(raw.realm_type ?? "eternal").trim().toLowerCase() === "seasonal" ? "seasonal" : "eternal";
+	const seasonId = realmType === "seasonal" ? String(raw.season_id ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 24) : "";
+	const rawVer = String(raw.verified_status ?? "unverified").trim().toLowerCase();
+	const verifiedStatus = rawVer === "offline" ? "offline" : "unverified";
 	return {
 		hero_id: rawId,
 		hero_name: heroName,
 		cls_id: clsId,
+		realm_type: realmType,
+		season_id: seasonId,
+		verified_status: verifiedStatus,
 		level: clampInt(raw.level, 1, 200),
 		highest_floor: clampInt(raw.highest_floor, 1, 999),
 		acts_cleared: clampInt(raw.acts_cleared, 0, 50),

@@ -357,6 +357,9 @@ func local_hero_profile() -> Dictionary:
 			"equipped_mount": String(sv.get("equipped_mount", "")),
 			"mounted": bool(sv.get("mounted", false)),
 			"appearance": sv.get("appearance", HeroCustom.default_for(cid_s)),
+			"realm_type": String(sv.get("realm_type", "eternal")),
+			"season_id": String(sv.get("season_id", "")),
+			"content_version": Settings.game_version,
 		}
 	var p = game.player
 	return {
@@ -372,6 +375,9 @@ func local_hero_profile() -> Dictionary:
 		"equipped_mount": p.equipped_mount,
 		"mounted": p.mounted,
 		"appearance": p.appearance.duplicate(true),
+		"realm_type": game.realm_type,
+		"season_id": game.active_season_id,
+		"content_version": Settings.game_version,
 	}
 
 
@@ -389,6 +395,14 @@ func broadcast_realm_sync(target_peer: int = 0) -> void:
 		"world_boss_mode": game.world_boss_mode,
 		"duel_arena_mode": game.duel_arena_mode,
 		"world_boss_idx": game.world_boss_idx,
+		"realm_type": game.realm_type,
+		"season_id": game.active_season_id,
+		"content_version": Settings.game_version,
+		"weather_id": game.weather_mgr.weather_id if game.weather_mgr != null else "cloudy",
+		"weather_intensity": game.weather_mgr.weather_intensity if game.weather_mgr != null else 1.0,
+		"weather_timer": game.weather_mgr.weather_timer if game.weather_mgr != null else 120.0,
+		"time_of_day": game.weather_mgr.time_of_day if game.weather_mgr != null else 15.0,
+		"env_season": game.weather_mgr.env_season if game.weather_mgr != null else "autumn",
 	}
 	if target_peer > 0:
 		rpc_realm_sync.rpc_id(target_peer, payload)
@@ -424,6 +438,24 @@ func broadcast_shrine_activated(sh_idx: int) -> void:
 	if not is_multiplayer() or connecting:
 		return
 	rpc_shrine_activated.rpc(sh_idx)
+
+
+func broadcast_weather_sync(wid: String, inten: float, rem_dur: float, tod: float, es: String) -> void:
+	if not is_host() or connecting:
+		return
+	rpc_weather_sync.rpc(wid, inten, rem_dur, tod, es)
+
+
+func broadcast_event_sync(inst_id: String, phase: String, prog: int, goal: int) -> void:
+	if not is_host() or connecting:
+		return
+	rpc_event_sync.rpc(inst_id, phase, prog, goal)
+
+
+func broadcast_quest_sync(qid: String, qstate: String, prog: Dictionary) -> void:
+	if not is_host() or connecting:
+		return
+	rpc_quest_sync.rpc(qid, qstate, prog)
 
 
 func _find_peer_by_hint(hint: String) -> int:
@@ -1066,6 +1098,19 @@ func _on_server_disconnected() -> void:
 func rpc_hero_profile(sender_id: int, prof: Dictionary) -> void:
 	if sender_id == multiplayer.get_unique_id():
 		return
+	# Host validates Realm Type (Eternal vs Seasonal), Active Season ID, and Content Version!
+	if is_host() and game != null:
+		var p_realm: String = String(prof.get("realm_type", "eternal"))
+		var p_season: String = String(prof.get("season_id", ""))
+		if p_realm != game.realm_type or p_season != game.active_season_id:
+			var reason: String = "Realm mismatch: Host is in %s (%s), your hero is in %s (%s)." % [
+				game.realm_type.to_upper(), game.active_season_id if game.active_season_id != "" else "Permanent",
+				p_realm.to_upper(), p_season if p_season != "" else "Permanent"
+			]
+			rpc_join_rejected.rpc_id(sender_id, reason)
+			if peer != null:
+				peer.disconnect_peer(sender_id, false)
+			return
 	var is_new: bool = not peer_profiles.has(sender_id)
 	peer_profiles[sender_id] = prof
 	_spawn_remote_hero(sender_id, prof)
@@ -1145,6 +1190,32 @@ func rpc_shrine_activated(sh_idx: int) -> void:
 	if is_instance_valid(sh) and not sh.activated:
 		sh.activated = true
 		game.on_shrine_activated(sh, true)
+
+
+@rpc("authority", "call_remote", "reliable")
+func rpc_join_rejected(reason: String) -> void:
+	status_text = reason
+	if game != null and game.hud != null:
+		game.hud.show_banner("Co-Op Session Incompatible", reason, true)
+	disconnect_to_solo(false)
+
+
+@rpc("authority", "call_remote", "reliable")
+func rpc_weather_sync(wid: String, inten: float, rem_dur: float, tod: float, es: String) -> void:
+	if is_client() and game != null and game.weather_mgr != null:
+		game.weather_mgr.apply_network_weather(wid, inten, rem_dur, tod, es)
+
+
+@rpc("authority", "call_remote", "reliable")
+func rpc_event_sync(inst_id: String, phase: String, prog: int, goal: int) -> void:
+	if is_client() and game != null and game.event_mgr != null:
+		game.event_mgr.apply_network_event_sync(inst_id, phase, prog, goal)
+
+
+@rpc("authority", "call_remote", "reliable")
+func rpc_quest_sync(qid: String, qstate: String, prog: Dictionary) -> void:
+	if is_client() and game != null and game.quest_mgr != null:
+		game.quest_mgr.apply_network_quest_sync(qid, qstate, prog)
 
 
 @rpc("any_peer", "call_remote", "unreliable")
@@ -1296,6 +1367,13 @@ func rpc_trade_invite(from_id: int, target_id: int, prof: Dictionary) -> void:
 	if is_duel_active() or trade_state == "active":
 		rpc_trade_cancel.rpc_id(_route_id(from_id), my_peer_id(), from_id, "busy")
 		return
+	# Strict Eternal vs Seasonal Economy Isolation: block cross-realm trading!
+	if game != null:
+		var pr_t: String = String(prof.get("realm_type", "eternal"))
+		var ps_t: String = String(prof.get("season_id", ""))
+		if pr_t != game.realm_type or ps_t != game.active_season_id:
+			rpc_trade_cancel.rpc_id(_route_id(from_id), my_peer_id(), from_id, "realm_mismatch")
+			return
 	pending_trade_invite = {
 		"from_id": from_id,
 		"from_name": String(prof.get("hero_name", "Ally")),

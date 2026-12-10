@@ -52,6 +52,9 @@ func _process(delta: float) -> void:
 		vig_mat.set_shader_parameter("hurt_amt", hurt_v)
 		vig_mat.set_shader_parameter("low_hp", low_v)
 		var tc: Color = game.dungeon.theme.get("torch", Color(1.0, 0.55, 0.25)) if game.dungeon != null else Color(1.0, 0.55, 0.25)
+		if game.weather_mgr != null and bool(Settings.data.get("weather_enabled", true)):
+			var wcol: Color = game.weather_mgr.get_weather_def().get("col", tc)
+			tc = tc.lerp(wcol, 0.45)
 		vig_mat.set_shader_parameter("fog_tint", Color(tc.r * 0.14, tc.g * 0.11, tc.b * 0.16, 1.0))
 	queue_redraw()
 
@@ -60,9 +63,23 @@ func _draw() -> void:
 	var tc: Color = Color(1.0, 0.58, 0.24)
 	if game != null and game.dungeon != null and game.dungeon.theme.has("torch"):
 		tc = game.dungeon.theme["torch"]
-	for m in motes:
-		var a: float = 0.22 + 0.22 * sin(m["ph"] * 1.4)
-		var c: Color = Color(tc.r, tc.g, tc.b, a * 1.35) if m["ember"] else Color(0.75, 0.72, 0.68, a * 0.55)
-		draw_circle(m["p"], m["s"], c)
-		if m["ember"]:
-			draw_circle(m["p"], m["s"] * 2.4, Color(tc.r, tc.g * 0.7, tc.b * 0.4, a * 0.25))
+	var wid: String = "cloudy"
+	if game != null and game.weather_mgr != null and bool(Settings.data.get("weather_enabled", true)):
+		wid = game.weather_mgr.weather_id
+		tc = tc.lerp(game.weather_mgr.get_weather_def().get("col", tc), 0.5)
+	var pq: int = int(Settings.data.get("particle_quality", 2))
+	var lim: int = motes.size() if pq >= 2 else (int(motes.size() * 0.55) if pq == 1 else int(motes.size() * 0.25))
+	for i in mini(lim, motes.size()):
+		var m: Dictionary = motes[i]
+		var a: float = 0.20 + 0.20 * sin(m["ph"] * 1.4)
+		var c: Color = Color(tc.r, tc.g, tc.b, a * 1.25) if m["ember"] else Color(0.75, 0.72, 0.68, a * 0.50)
+		if wid == "rain_storm":
+			draw_line(m["p"], m["p"] + Vector2(-4.0, 14.0), Color(0.68, 0.84, 1.0, a * 0.65), 1.2)
+		elif wid == "blizzard":
+			draw_circle(m["p"], m["s"] * 1.15, Color(0.92, 0.96, 1.0, a * 0.95))
+		elif wid == "sandstorm":
+			draw_line(m["p"], m["p"] + Vector2(16.0, 2.5), Color(0.94, 0.76, 0.44, a * 0.55), 1.4)
+		else:
+			draw_circle(m["p"], m["s"], c)
+			if m["ember"]:
+				draw_circle(m["p"], m["s"] * 2.2, Color(tc.r, tc.g * 0.7, tc.b * 0.4, a * 0.22))

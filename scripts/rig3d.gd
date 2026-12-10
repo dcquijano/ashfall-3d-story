@@ -630,6 +630,42 @@ func build_enemy(kind: String, scale_mult: float = 1.0, boss_col: Color = Color.
 			_add_part(wrb, _box(Vector3(0.42, 0.08, 0.10)), crown_m, Vector3(0, 0.55, 0))
 			_add_part(wrb, _box(Vector3(0.18, 1.02, 0.075)), _mat(eye_col, 0.72, 0.24, eye_col, 2.0), Vector3(0, 1.10, 0))
 			weapon_tip.position = Vector3(0, -1.05, 0.85)
+		"vaelkor":
+			# Season 1 Original Boss: Vaelkor, the Ashen Sovereign — towering obsidian-ash titan with blazing cinder wings,
+			# jagged molten crown, burning chest core, spiked pauldrons & twin-edged Ashen Greatsword!
+			var v_obs := Color(0.14, 0.11, 0.13)
+			var v_ash := Color(0.32, 0.22, 0.20)
+			var v_fire := Color(1.0, 0.38, 0.08)
+			_init_skeleton(v_obs, v_ash, v_fire, scale_mult * 2.45, false, 1.24, Color(0.86, 0.42, 0.14), Color(0.16, 0.06, 0.05), true, false)
+			torso.scale = Vector3(1.32, 1.16, 1.26)
+			_add_eyes(Color(1.0, 0.56, 0.12), 4.8)
+			# Burning molten heart core embedded in chest plate
+			var fire_m := _mat(v_fire, 0.25, 0.22, v_fire, 3.8)
+			var crown_v := _mat(Color(0.22, 0.16, 0.14), 0.88, 0.26, v_fire, 1.4)
+			_add_part(torso, _sph(0.20), fire_m, Vector3(0, 0.48, 0.20), Vector3.ZERO, Vector3(1.1, 1.35, 0.6))
+			# Jagged 7-spike Sovereign Ash Crown
+			_add_part(head_pivot, _cyl(0.22, 0.24, 0.15), crown_v, Vector3(0, 0.36, 0))
+			for i in 7:
+				var av: float = TAU * float(i) / 7.0
+				_add_part(head_pivot, _cyl(0.012, 0.048, 0.34 if i % 2 == 0 else 0.22), crown_v, Vector3(cos(av) * 0.20, 0.54, sin(av) * 0.20))
+			# Blazing Cinder Wings (articulated via wing_l / wing_r)
+			_ensure_pbr_tex()
+			wing_l = Node3D.new(); wing_l.position = Vector3(-0.22, 0.62, -0.20); torso.add_child(wing_l)
+			wing_r = Node3D.new(); wing_r.position = Vector3(0.22, 0.62, -0.20); torso.add_child(wing_r)
+			for side in [-1.0, 1.0]:
+				var wp: Node3D = wing_l if side < 0.0 else wing_r
+				for fi in 6:
+					var f_ang: float = -0.35 + float(fi) * 0.24
+					var f_len: float = 0.95 + float(fi) * 0.16
+					var f_mat: Material = fire_m if fi >= 4 else crown_v
+					_add_part(wp, _feather_mesh, f_mat, Vector3(side * (0.28 + fi * 0.12), 0.18 - fi * 0.10, -0.08 - fi * 0.04), Vector3(0.15, side * 0.25, side * f_ang), Vector3(0.65, f_len, 0.65))
+			# Colossal Ashen Sovereign Greatsword
+			var wrv := _weapon_root(forearm_r, Vector3(0, -0.34, 0.06), Vector3(0.72, 0, 0))
+			_add_part(wrv, _cyl(0.045, 0.052, 1.85), _mat(v_obs, 0.85, 0.28, Color.BLACK, 0.0, "metal"), Vector3(0, 0.48, 0))
+			_add_part(wrv, _box(Vector3(0.56, 0.11, 0.14)), crown_v, Vector3(0, 0.64, 0))
+			_add_part(wrv, _box(Vector3(0.22, 1.28, 0.085)), _mat(v_obs, 0.82, 0.24, v_fire, 1.6), Vector3(0, 1.32, 0))
+			_add_part(wrv, _box(Vector3(0.08, 1.22, 0.11)), fire_m, Vector3(0, 1.32, 0))
+			weapon_tip.position = Vector3(0, -1.25, 0.95)
 		"npc_rowan":
 			var robe := Color(0.28, 0.16, 0.14)
 			var sk_r := Color(0.84, 0.68, 0.56)
@@ -1490,3 +1526,37 @@ func animate(delta: float, mode: String, prog: float = 0.0, speed_ratio: float =
 	arm_r.rotation.x = lerpf(arm_r.rotation.x, arm_r_rx, sm)
 	arm_r.rotation.z = lerpf(arm_r.rotation.z, arm_r_rz, sm)
 	forearm_r.rotation.x = lerpf(forearm_r.rotation.x, fore_r_rx, sm)
+
+
+func apply_equipment_visuals(equipment: Dictionary) -> void:
+	## Visually updates 3D weapon rune-glow and chest/pauldron rarity crest based on equipped gear.
+	if torso == null or weapon_tip == null:
+		return
+	var old_w = weapon_tip.get_node_or_null("EquipWeaponGlow")
+	if old_w != null:
+		old_w.queue_free()
+	var old_c = torso.get_node_or_null("EquipArmorCrest")
+	if old_c != null:
+		old_c.queue_free()
+	var wp = equipment.get("weapon", null)
+	if wp is Dictionary and int(wp.get("rarity", 0)) >= 1:
+		var wr: int = clampi(int(wp.get("rarity", 1)), 0, Items.RARITY_COLORS.size() - 1)
+		var wcol: Color = Items.RARITY_COLORS[wr]
+		var wm := MeshInstance3D.new()
+		wm.name = "EquipWeaponGlow"
+		wm.mesh = _sph(0.08 + wr * 0.025)
+		wm.material_override = _mat(wcol, 0.2, 0.2, wcol, 1.4 + wr * 0.9)
+		wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		weapon_tip.add_child(wm)
+	var ch = equipment.get("chest", null)
+	if ch is Dictionary and int(ch.get("rarity", 0)) >= 2:
+		var cr: int = clampi(int(ch.get("rarity", 2)), 0, Items.RARITY_COLORS.size() - 1)
+		var ccol: Color = Items.RARITY_COLORS[cr]
+		var cm := MeshInstance3D.new()
+		cm.name = "EquipArmorCrest"
+		cm.mesh = _box(Vector3(0.24, 0.16, 0.06))
+		cm.position = Vector3(0.0, 0.44, 0.19)
+		cm.material_override = _mat(ccol, 0.72, 0.28, ccol, 0.9 + cr * 0.55)
+		cm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		torso.add_child(cm)
+

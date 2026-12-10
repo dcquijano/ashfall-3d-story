@@ -234,10 +234,10 @@ func generate(floor_n: int, biome_override: int = -1, fixed_seed: int = -1, worl
 		theme_idx = 8 if Data.THEMES.size() > 8 else 0
 	elif biome_override >= 0 and biome_override < Data.THEMES.size():
 		theme_idx = biome_override
-	elif floor_n <= Data.THEMES.size():
-		theme_idx = (floor_n - 1) % Data.THEMES.size()
+	elif floor_n <= Data.CAMPAIGN_THEME_COUNT:
+		theme_idx = (floor_n - 1) % Data.CAMPAIGN_THEME_COUNT
 	else:
-		# Endless expeditions roll across all 14 Realms!
+		# Endless expeditions roll across all 22 Campaign + Expanded Realms!
 		theme_idx = randi() % Data.THEMES.size()
 	theme = Data.THEMES[theme_idx]
 	for c in get_children():
@@ -784,6 +784,46 @@ func _build_mountain_horizon() -> void:
 			c_mid = Color(0.16, 0.12, 0.28)
 			c_hi = Color(0.42, 0.32, 0.56)
 			c_cap = Color(1.0, 0.84, 0.36) # onyx & golden eclipse peaks
+		"forsaken_forest":
+			c_low = Color(0.06, 0.14, 0.08)
+			c_mid = Color(0.11, 0.23, 0.13)
+			c_hi = Color(0.20, 0.30, 0.20)
+			c_cap = Color(0.46, 0.56, 0.48) # misty blackened pine ridges
+		"frozen_highlands":
+			c_low = Color(0.14, 0.22, 0.34)
+			c_mid = Color(0.32, 0.46, 0.64)
+			c_hi = Color(0.68, 0.80, 0.94)
+			c_cap = Color(0.95, 0.98, 1.0) # soaring snow peaks
+		"forgotten_sands":
+			c_low = Color(0.38, 0.27, 0.15)
+			c_mid = Color(0.62, 0.47, 0.27)
+			c_hi = Color(0.84, 0.68, 0.40)
+			c_cap = Color(0.96, 0.84, 0.58) # windswept sunscorch dunes
+		"ashen_badlands":
+			c_low = Color(0.10, 0.08, 0.08)
+			c_mid = Color(0.22, 0.14, 0.12)
+			c_hi = Color(0.48, 0.22, 0.12)
+			c_cap = Color(1.0, 0.48, 0.14) # smoldering volcanic ash craters
+		"rotting_marshlands":
+			c_low = Color(0.06, 0.12, 0.07)
+			c_mid = Color(0.14, 0.22, 0.12)
+			c_hi = Color(0.24, 0.36, 0.18)
+			c_cap = Color(0.46, 0.64, 0.32) # plague mire hills
+		"crimson_kingdom":
+			c_low = Color(0.16, 0.05, 0.07)
+			c_mid = Color(0.32, 0.10, 0.13)
+			c_hi = Color(0.56, 0.18, 0.20)
+			c_cap = Color(0.88, 0.36, 0.34) # blood-lit gothic crags
+		"shattered_void":
+			c_low = Color(0.05, 0.04, 0.12)
+			c_mid = Color(0.16, 0.10, 0.32)
+			c_hi = Color(0.42, 0.22, 0.70)
+			c_cap = Color(0.76, 0.52, 1.0) # fractured astral peaks
+		"drowned_coast":
+			c_low = Color(0.06, 0.16, 0.20)
+			c_mid = Color(0.14, 0.28, 0.34)
+			c_hi = Color(0.28, 0.44, 0.48)
+			c_cap = Color(0.62, 0.78, 0.82) # storm-battered coastal sea cliffs
 		_:
 			c_low = Color(0.13, 0.14, 0.18)
 			c_mid = Color(0.24, 0.25, 0.31)
@@ -871,6 +911,22 @@ func _build_biome_scenery() -> void:
 	var bid: String = String(theme.get("id", "crypt"))
 	var sc_root := Node3D.new()
 	add_child(sc_root)
+
+	# Optional external GLB/glTF biome environment scene hook (if artist drops res://assets/models/biomes/<id>.glb)
+	var bdef: BiomeDef = Biomes.get_by_id(bid)
+	if bdef != null and bdef.terrain_asset_path != "" and ResourceLoader.exists(bdef.terrain_asset_path):
+		var ext_res = load(bdef.terrain_asset_path)
+		if ext_res is PackedScene:
+			var ext_inst: Node = ext_res.instantiate()
+			sc_root.add_child(ext_inst)
+
+	var water_m := _tmat(Color(0.10, 0.36, 0.46, 0.82), 0.18, 0.12, Color(0.08, 0.28, 0.38), 0.35)
+	water_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var marsh_bog_m := _tmat(Color(0.16, 0.34, 0.14, 0.84), 0.08, 0.22, Color(0.22, 0.56, 0.16), 0.45)
+	marsh_bog_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var snow_m := _tmat(Color(0.88, 0.94, 1.0), 0.04, 0.72)
+	var red_st := _tmat(Color(0.36, 0.14, 0.16), 0.12, 0.82)
+	var void_gl := _tmat(Color(0.68, 0.38, 1.0), 0.24, 0.22, Color(0.72, 0.40, 1.0), 2.1)
 
 	var bark_m := _tmat(Color(0.24, 0.16, 0.10), 0.04, 0.92)
 	var leaf_m := _tmat(Color(0.11, 0.36, 0.14), 0.04, 0.82)
@@ -1071,6 +1127,108 @@ func _build_biome_scenery() -> void:
 					var et_t := TorusMesh.new(); et_t.inner_radius = 0.52; et_t.outer_radius = 0.64
 					er_m.mesh = et_t; er_m.position.y = 3.65; er_m.rotation = Vector3(PI * 0.5, 0, 0); er_m.material_override = ecl_m; er_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					prop.add_child(er_m)
+				"forsaken_forest":
+					# Layered Dark Pine Tree, Mossy Stone Arch Bridge & Forest River Pool
+					if k % 2 == 0:
+						var tr_m := MeshInstance3D.new()
+						tr_m.mesh = _cyl_s.call(0.18, 0.28, 3.6, 8); tr_m.position.y = 1.8; tr_m.material_override = bark_m; tr_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(tr_m)
+						for ti in 3:
+							var cn := MeshInstance3D.new()
+							cn.mesh = _cyl_s.call(0.05, 1.45 - ti * 0.34, 1.35, 8)
+							cn.position.y = 2.4 + ti * 0.95; cn.material_override = leaf_m if ti < 2 else leaf_hi; cn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+							prop.add_child(cn)
+					else:
+						# Moss-draped ruined stone arch + forest stream pool
+						_tbox(prop, Vector3(0.55, 2.4, 0.55), moss_st, Vector3(-0.95, 1.2, 0))
+						_tbox(prop, Vector3(0.55, 2.4, 0.55), moss_st, Vector3(0.95, 1.2, 0))
+						_tbox(prop, Vector3(2.5, 0.42, 0.62), moss_st, Vector3(0, 2.45, 0))
+						_tbox(prop, Vector3(2.4, 0.06, 1.6), water_m, Vector3(0, 0.04, 0))
+				"frozen_highlands":
+					# Snow-Capped Highland Pine, Frozen Waterfall Cliff & Watchtower Ruin
+					if k % 2 == 0:
+						_tbox(prop, Vector3(1.4, 3.4, 1.1), crypt_st, Vector3(0, 1.7, 0))
+						_tbox(prop, Vector3(1.5, 0.35, 1.2), snow_m, Vector3(0, 3.45, 0))
+						# Frozen cascade waterfall sheet + ice basin
+						_tbox(prop, Vector3(0.75, 3.1, 0.24), ice_m, Vector3(0, 1.55, 0.62))
+						_tbox(prop, Vector3(1.8, 0.08, 1.4), ice_m, Vector3(0, 0.05, 1.1))
+					else:
+						var ftr := MeshInstance3D.new()
+						ftr.mesh = _cyl_s.call(0.16, 0.24, 3.2, 8); ftr.position.y = 1.6; ftr.material_override = bark_m; ftr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(ftr)
+						for fi in 3:
+							var fc := MeshInstance3D.new()
+							fc.mesh = _cyl_s.call(0.05, 1.3 - fi * 0.28, 1.2, 8)
+							fc.position.y = 2.1 + fi * 0.85; fc.material_override = snow_m if fi == 2 else leaf_m; fc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+							prop.add_child(fc)
+				"forgotten_sands":
+					# Desert Aqueduct Ruins, Sandstone Cave Arch & Oasis Spring
+					if k % 2 == 0:
+						_tbox(prop, Vector3(0.65, 2.8, 0.65), sand_m, Vector3(-1.05, 1.4, 0))
+						_tbox(prop, Vector3(0.65, 2.8, 0.65), sand_m, Vector3(1.05, 1.4, 0))
+						_tbox(prop, Vector3(2.8, 0.48, 0.72), sand_m, Vector3(0, 2.85, 0))
+						_tbox(prop, Vector3(1.9, 0.06, 1.5), water_m, Vector3(0, 0.04, 0))
+					else:
+						_tbox(prop, Vector3(1.1, 2.6, 1.1), sand_m, Vector3(0, 1.3, 0))
+						_tbox(prop, Vector3(0.6, 1.3, 0.6), gold_m, Vector3(0, 3.0, 0))
+				"ashen_badlands":
+					# Jagged Basalt Spires, Smoldering Magma Fissure & Awakened Cursed Shrine Monolith
+					if k % 2 == 0:
+						var sp_a := MeshInstance3D.new()
+						sp_a.mesh = _cyl_s.call(0.14, 0.72, 3.8, 6); sp_a.position.y = 1.9; sp_a.material_override = lava_m; sp_a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(sp_a)
+						_tbox(prop, Vector3(2.2, 0.08, 0.55), _tmat(Color(1.0, 0.36, 0.08), 0.1, 0.4, Color(1.0, 0.38, 0.08), 2.4), Vector3(0, 0.05, 0.85))
+					else:
+						_tbox(prop, Vector3(1.3, 0.42, 1.3), crypt_st, Vector3(0, 0.21, 0))
+						_tbox(prop, Vector3(0.68, 2.9, 0.68), lava_m, Vector3(0, 1.75, 0))
+						var ashr := MeshInstance3D.new()
+						var at_t := TorusMesh.new(); at_t.inner_radius = 0.55; at_t.outer_radius = 0.68
+						ashr.mesh = at_t; ashr.position.y = 3.4; ashr.rotation = Vector3(PI * 0.5, 0, 0); ashr.material_override = _tmat(Color(1.0, 0.42, 0.12), 0.2, 0.3, Color(1.0, 0.40, 0.10), 2.5); ashr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(ashr)
+				"rotting_marshlands":
+					# Gnarled Cypress Tree, Murky Bog Pool & Rotted Wooden Stilt Walkway
+					if k % 2 == 0:
+						var cy := MeshInstance3D.new()
+						cy.mesh = _cyl_s.call(0.22, 0.52, 3.2, 7); cy.position.y = 1.6; cy.material_override = bark_m; cy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(cy)
+						var cn2 := MeshInstance3D.new()
+						cn2.mesh = _sph_s.call(1.25); cn2.position.y = 3.2; cn2.scale = Vector3(1.2, 0.65, 1.2); cn2.material_override = moss_st; cn2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(cn2)
+						_tbox(prop, Vector3(2.4, 0.06, 2.0), marsh_bog_m, Vector3(0, 0.04, 0))
+					else:
+						_tbox(prop, Vector3(2.5, 0.14, 1.1), bark_m, Vector3(0, 0.38, 0))
+						for pi in [-1.0, 1.0]:
+							_tbox(prop, Vector3(0.18, 0.55, 0.18), bark_m, Vector3(pi * 1.0, 0.22, -0.4))
+							_tbox(prop, Vector3(0.18, 0.55, 0.18), bark_m, Vector3(pi * 1.0, 0.22, 0.4))
+						_tbox(prop, Vector3(2.8, 0.05, 1.7), marsh_bog_m, Vector3(0, 0.04, 0))
+				"crimson_kingdom":
+					# Gothic Redstone Castle Keep Arch, Battlements & Scarlet Banner
+					_tbox(prop, Vector3(0.62, 3.2, 0.62), red_st, Vector3(-1.0, 1.6, 0))
+					_tbox(prop, Vector3(0.62, 3.2, 0.62), red_st, Vector3(1.0, 1.6, 0))
+					_tbox(prop, Vector3(2.7, 0.52, 0.68), red_st, Vector3(0, 3.25, 0))
+					_tbox(prop, Vector3(0.45, 1.85, 0.08), _tmat(Color(0.76, 0.10, 0.14), 0.05, 0.85, Color(0.85, 0.14, 0.16), 0.75), Vector3(0, 2.1, 0.38))
+				"shattered_void":
+					# Floating Obsidian Monolith, Fractured Star-Arch & Cosmic Rift Core
+					_tbox(prop, Vector3(0.85, 2.4, 0.85), _tmat(Color(0.10, 0.08, 0.18), 0.6, 0.3), Vector3(0, 1.85, 0), Vector3(0.12, 0.4, -0.1))
+					var vr := MeshInstance3D.new()
+					var vt := TorusMesh.new(); vt.inner_radius = 0.65; vt.outer_radius = 0.78
+					vr.mesh = vt; vr.position.y = 2.4; vr.rotation = Vector3(PI * 0.5, 0.3, 0); vr.material_override = void_gl; vr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					prop.add_child(vr)
+				"drowned_coast":
+					# Ruined Coastal Lighthouse Tower, Shipwreck Hull Ribs & Tidal Pool
+					if k % 2 == 0:
+						var lh := MeshInstance3D.new()
+						lh.mesh = _cyl_s.call(0.58, 0.82, 4.0, 10); lh.position.y = 2.0; lh.material_override = crypt_st; lh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(lh)
+						var lb := MeshInstance3D.new()
+						lb.mesh = _sph_s.call(0.36); lb.position.y = 4.25; lb.material_override = _tmat(Color(0.35, 0.92, 0.90), 0.1, 0.2, Color(0.32, 0.90, 0.88), 2.4); lb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+						prop.add_child(lb)
+					else:
+						# Shattered galleon ribs emerging from shallow tide pool
+						_tbox(prop, Vector3(2.6, 0.06, 1.8), water_m, Vector3(0, 0.04, 0))
+						for ri_k in 4:
+							_tbox(prop, Vector3(0.18, 1.65, 0.22), bark_m, Vector3(-0.9 + ri_k * 0.6, 0.78, -0.55), Vector3(0.28, 0, 0.14))
+							_tbox(prop, Vector3(0.18, 1.55, 0.22), bark_m, Vector3(-0.9 + ri_k * 0.6, 0.72, 0.55), Vector3(-0.28, 0, -0.14))
 				_:
 					# Gothic Broken Ruin Column + Ancient Stone Warrior Statue / Fallen War Banner!
 					if k == 0 and i % 2 == 0:
@@ -1093,6 +1251,11 @@ func _build_biome_scenery() -> void:
 						col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 						prop.add_child(col)
 						_tbox(prop, Vector3(0.9, 0.22, 0.9), moss_st if bid == "catacombs" else crypt_st, Vector3(0, 0.11, 0))
+			# Apply LOD visibility range culling on decorative biome scenery meshes for high FPS across RTX/GTX/Intel laptops
+			for ch in prop.get_children():
+				if ch is GeometryInstance3D:
+					(ch as GeometryInstance3D).visibility_range_end = 44.0
+					(ch as GeometryInstance3D).visibility_range_end_margin = 6.0
 
 
 func _tmat(c: Color, met: float = 0.08, rough: float = 0.84, em: Color = Color.BLACK, eme: float = 0.0) -> StandardMaterial3D:
@@ -1288,9 +1451,12 @@ func apply_shadow_quality(mode: int) -> void:
 
 
 func update_light_culling(focus_pos: Vector3) -> void:
-	# Distance-cull BOTH OmniLight3D and flame shader quads on far braziers for crisp high FPS!
-	var max_d2: float = 16.0 * 16.0
-	var max_vis2: float = 23.0 * 23.0
+	# Distance-cull BOTH OmniLight3D and flame shader quads on far braziers, scaled by lighting_quality!
+	var lq: int = int(Settings.data.get("lighting_quality", 2))
+	var max_d: float = 17.5 if lq >= 2 else (13.5 if lq == 1 else 10.5)
+	var max_vis: float = 25.0 if lq >= 2 else (20.0 if lq == 1 else 16.0)
+	var max_d2: float = max_d * max_d
+	var max_vis2: float = max_vis * max_vis
 	for b in _braziers:
 		if not is_instance_valid(b):
 			continue

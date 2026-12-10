@@ -228,6 +228,13 @@ func _extra_stat(key: String) -> float:
 	if equipped_pet != "" and Data.PETS.has(equipped_pet):
 		var pst: Dictionary = Data.PETS[equipped_pet]["stats"]
 		v += float(pst.get(key, 0.0))
+	if game != null and game.season_mgr != null:
+		v += game.season_mgr.active_relic_stat_bonus(key)
+	if buffs.has("ashen_ward"):
+		if key == "dmg":
+			v += 15.0
+		elif key == "armor":
+			v += 20.0
 	return v
 
 
@@ -1477,6 +1484,8 @@ func equip_from_bag(i: int) -> void:
 	else:
 		bag.remove_at(i)
 	recalc()
+	if rig != null and rig.has_method("apply_equipment_visuals"):
+		rig.apply_equipment_visuals(equipment)
 	game.sfx.play("click")
 	game.request_autosave()
 
@@ -1488,6 +1497,8 @@ func unequip(slot: String) -> void:
 	equipment[slot] = null
 	bag.append(it)
 	recalc()
+	if rig != null and rig.has_method("apply_equipment_visuals"):
+		rig.apply_equipment_visuals(equipment)
 	game.sfx.play("click")
 	game.request_autosave()
 
@@ -1498,5 +1509,7 @@ func salvage(i: int) -> void:
 	var it: Dictionary = bag[i]
 	gold += Items.value(it)
 	bag.remove_at(i)
+	if game != null and game.materials is Dictionary:
+		game.materials["iron_ore"] = int(game.materials.get("iron_ore", 0)) + 1
 	game.sfx.play("coin")
 	game.request_autosave()

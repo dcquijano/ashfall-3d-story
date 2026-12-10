@@ -104,6 +104,14 @@ static func ensure_loaded() -> void:
 		_make_canvas_tex("res://assets/textures/floor_witchwood.png", "res://assets/textures/floor_witchwood_n.png"),
 		_make_canvas_tex("res://assets/textures/floor_clockwork.png", "res://assets/textures/floor_clockwork_n.png"),
 		_make_canvas_tex("res://assets/textures/floor_eclipse.png", "res://assets/textures/floor_eclipse_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_forsaken_forest.png", "res://assets/textures/floor_forsaken_forest_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_frozen_highlands.png", "res://assets/textures/floor_frozen_highlands_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_forgotten_sands.png", "res://assets/textures/floor_forgotten_sands_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_ashen_badlands.png", "res://assets/textures/floor_ashen_badlands_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_rotting_marshlands.png", "res://assets/textures/floor_rotting_marshlands_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_crimson_kingdom.png", "res://assets/textures/floor_crimson_kingdom_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_shattered_void.png", "res://assets/textures/floor_shattered_void_n.png"),
+		_make_canvas_tex("res://assets/textures/floor_drowned_coast.png", "res://assets/textures/floor_drowned_coast_n.png"),
 	]
 	wall_tex = _make_canvas_tex("res://assets/textures/wall_stone.png", "res://assets/textures/wall_stone_n.png")
 	for cid in Data.CLASS_ORDER:

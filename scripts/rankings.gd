@@ -154,10 +154,20 @@ static func sanitize_entry(raw: Dictionary) -> Dictionary:
 	var diff_s: String = String(raw.get("difficulty", "normal")).strip_edges().to_lower()
 	if not Data.DIFFICULTIES.has(diff_s):
 		diff_s = "normal"
+	var rtype: String = String(raw.get("realm_type", "eternal")).strip_edges().to_lower()
+	if rtype != "seasonal":
+		rtype = "eternal"
+	var sid_r: String = String(raw.get("season_id", "")).strip_edges().substr(0, 24) if rtype == "seasonal" else ""
+	var vstat: String = String(raw.get("verified_status", "unverified")).strip_edges().to_lower()
+	if not (vstat in ["offline", "unverified", "verified"]):
+		vstat = "unverified"
 	var e: Dictionary = {
 		"hero_id": hid,
 		"hero_name": hname,
 		"cls_id": cid,
+		"realm_type": rtype,
+		"season_id": sid_r,
+		"verified_status": vstat,
 		"level": clampi(int(raw.get("level", 1)), 1, 200),
 		"highest_floor": clampi(int(raw.get("highest_floor", 1)), 1, 999),
 		"acts_cleared": clampi(int(raw.get("acts_cleared", 0)), 0, 50),
@@ -186,6 +196,9 @@ static func entry_from_save_dict(sv: Dictionary) -> Dictionary:
 		"hero_id": String(sv.get("hero_id", "")),
 		"hero_name": String(sv.get("hero_name", "Hero")),
 		"cls_id": String(sv.get("cls_id", "sorcerer")),
+		"realm_type": String(sv.get("realm_type", "eternal")),
+		"season_id": String(sv.get("season_id", "")),
+		"verified_status": "offline",
 		"level": int(sv.get("level", 1)),
 		"highest_floor": maxi(int(sv.get("floor_n", 1)), int(sv.get("highest_floor", 1))),
 		"acts_cleared": acts_n,
@@ -212,6 +225,9 @@ func entry_from_active_player(g) -> Dictionary:
 		"hero_id": p.hero_id,
 		"hero_name": p.hero_name,
 		"cls_id": p.cls_id,
+		"realm_type": g.realm_type,
+		"season_id": g.active_season_id,
+		"verified_status": "unverified" if bool(Settings.data.get("github_auto_sync", true)) else "offline",
 		"level": p.level,
 		"highest_floor": maxi(g.floor_n, g.highest_floor),
 		"acts_cleared": g.completed_acts.size(),
@@ -226,6 +242,22 @@ func entry_from_active_player(g) -> Dictionary:
 		"updated_at": Time.get_datetime_string_from_system(true),
 		"updated_unix": Time.get_unix_time_from_system(),
 	})
+
+
+func get_seasonal_board(sid: String = SeasonMgr.ACTIVE_SEASON_ID) -> Array:
+	var out: Array = []
+	for e in get_ranked_overall():
+		if String(e.get("realm_type", "eternal")) == "seasonal" and String(e.get("season_id", "")) == sid:
+			out.append(e)
+	return out
+
+
+func get_eternal_board() -> Array:
+	var out: Array = []
+	for e in get_ranked_overall():
+		if String(e.get("realm_type", "eternal")) != "seasonal":
+			out.append(e)
+	return out
 
 
 func merge_entry(raw: Dictionary, prefer_newer: bool = true) -> bool:

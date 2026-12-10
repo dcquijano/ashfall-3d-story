@@ -11,12 +11,12 @@ const ROSTER_PATH: String = "user://roster.json"
 const GH_SECRET_PATH: String = "user://github_sync.cfg"
 const MAX_HERO_SLOTS: int = 10
 const MAX_IMPORT_BYTES: int = 2097152
-const SAVE_SCHEMA: int = 9
+const SAVE_SCHEMA: int = 10
 const BUILD_CHANNEL: String = "Release"
 
 static var test_mode: bool = false
 static var _applied_window_mode: int = -1
-static var game_version: String = "2.1.0"
+static var game_version: String = "3.0.0"
 static var active_slot: int = 0
 static var _roster_inited: bool = false
 
@@ -65,6 +65,7 @@ static func cleanup_autotest_files() -> void:
 		"user://autotest_save.json", "user://autotest_save.bak.json", "user://autotest_save.tmp.json",
 		"user://autotest_settings.cfg", "user://autotest_roster.json", "user://autotest_github_sync.cfg",
 		"user://autotest_rankings.json", "user://autotest_export_bundle.ashfall.json",
+		"user://autotest_account_meta.json", "user://autotest_season_history.json", "user://autotest_archived_heroes.json",
 	]
 	for si in MAX_HERO_SLOTS:
 		paths.append("user://autotest_hero_slot_%d.json" % si)
@@ -102,6 +103,13 @@ static var data: Dictionary = {
 	"github_branch": "main",
 	"github_auto_sync": true,
 	"rankings_relay_url": "",
+	"weather_enabled": true,
+	"day_night_enabled": true,
+	"env_season_mode": "auto", # auto | spring | summer | autumn | winter
+	"particle_quality": 2,     # 0 Low, 1 Medium, 2 High
+	"lighting_quality": 2,     # 0 Low, 1 Medium, 2 High
+	"high_contrast_ui": false,
+	"ui_scale": 1.0,
 }
 
 
@@ -201,6 +209,8 @@ static func apply_preset(preset_id: String, do_save: bool = true) -> void:
 			data["vsync"] = true
 			data["fps_cap"] = 144
 			data["blood_level"] = 2
+			data["particle_quality"] = 2
+			data["lighting_quality"] = 2
 		"gtx_high":
 			data["render_scale"] = 1.0
 			data["msaa"] = 1
@@ -210,6 +220,8 @@ static func apply_preset(preset_id: String, do_save: bool = true) -> void:
 			data["vsync"] = true
 			data["fps_cap"] = 120
 			data["blood_level"] = 2
+			data["particle_quality"] = 2
+			data["lighting_quality"] = 2
 		"laptop_balanced":
 			data["render_scale"] = 0.85
 			data["msaa"] = 0
@@ -219,6 +231,8 @@ static func apply_preset(preset_id: String, do_save: bool = true) -> void:
 			data["vsync"] = true
 			data["fps_cap"] = 60
 			data["blood_level"] = 1
+			data["particle_quality"] = 1
+			data["lighting_quality"] = 1
 		"low_perf":
 			data["render_scale"] = 0.75
 			data["msaa"] = 0
@@ -228,6 +242,8 @@ static func apply_preset(preset_id: String, do_save: bool = true) -> void:
 			data["vsync"] = true
 			data["fps_cap"] = 60
 			data["blood_level"] = 0
+			data["particle_quality"] = 0
+			data["lighting_quality"] = 0
 	if do_save:
 		save_settings()
 
@@ -319,6 +335,10 @@ static func _write_atomic(sp: String, bp: String, tp: String, json_str: String) 
 		f.store_string(json_str)
 		f.close()
 	return true
+
+
+static func write_json_atomic(sp: String, json_str: String) -> bool:
+	return _write_atomic(sp, sp + ".bak", sp + ".tmp", json_str)
 
 
 static func _save_roster_meta() -> void:
@@ -496,6 +516,50 @@ static func _migrate_save_additive(raw: Dictionary, cls_id: String) -> Dictionar
 	s["duel_best_streak"] = maxi(int(s["duel_streak"]), int(s.get("duel_best_streak", 0)))
 	s["elo_rating"] = clampi(int(s.get("elo_rating", 1000)), 100, 4000)
 
+	# Additive Schema v10: Eternal/Seasonal Realms, Biomes, Materials, Quests, Adventures, Codex & Endgame
+	var rtype: String = String(s.get("realm_type", "eternal"))
+	if rtype != "seasonal":
+		rtype = "eternal"
+	s["realm_type"] = rtype
+	s["season_id"] = String(s.get("season_id", "")) if rtype == "seasonal" else ""
+	s["campaign_skipped"] = bool(s.get("campaign_skipped", false))
+	if not (s.get("discovered_biomes") is Array):
+		var db_init: Array = ["crypt"]
+		var cur_fl_m: int = maxi(1, int(s.get("floor_n", 1)))
+		if cur_fl_m <= Data.CAMPAIGN_THEME_COUNT:
+			var cur_bid_m: String = String(Data.THEMES[cur_fl_m - 1]["id"])
+			if not db_init.has(cur_bid_m):
+				db_init.append(cur_bid_m)
+		if s.get("completed_acts") is Array:
+			for ca_m in s["completed_acts"]:
+				var ci_m: int = int(ca_m) - 1
+				if ci_m >= 0 and ci_m < Data.CAMPAIGN_THEME_COUNT:
+					var cb_m: String = String(Data.THEMES[ci_m]["id"])
+					if not db_init.has(cb_m):
+						db_init.append(cb_m)
+		s["discovered_biomes"] = db_init
+	if not (s.get("biome_exploration") is Dictionary):
+		s["biome_exploration"] = {"crypt": 10}
+	if not (s.get("materials") is Dictionary):
+		s["materials"] = {"iron_ore": 2}
+	if not (s.get("quest_state") is Dictionary):
+		s["quest_state"] = {}
+	if not (s.get("adventure_state") is Dictionary):
+		s["adventure_state"] = {"claimed_events": [], "completed_bounties": [], "completed_hunts": [], "pois": []}
+	if not (s.get("seasonal_data") is Dictionary):
+		s["seasonal_data"] = SeasonMgr.default_seasonal_data(rtype, String(s["season_id"]))
+	if not (s.get("endgame_data") is Dictionary):
+		s["endgame_data"] = {"abyss_floor": 1, "nightmare_tier": 1, "ascension_rank": 0, "contracts_done": 0, "regional_bosses_slain": []}
+	if not (s.get("unlocked_titles") is Array):
+		s["unlocked_titles"] = ["Survivor of Ashfall"]
+	s["active_title"] = String(s.get("active_title", "Survivor of Ashfall"))
+	if not (s.get("unlocked_cosmetics") is Array):
+		s["unlocked_cosmetics"] = []
+	if not (s.get("achievements") is Array):
+		s["achievements"] = []
+	if not (s.get("codex_unlocked") is Array):
+		s["codex_unlocked"] = ["lore_black_star"]
+
 	# Additive custom stats merge (keeps all existing stats, adds any newly added stat keys at 0)
 	var cs_merged: Dictionary = HeroCustom.sanitize_stats(s.get("custom_stats", {}))
 	if s.get("custom_stats") is Dictionary:
@@ -608,6 +672,21 @@ static func save_hero(game) -> bool:
 	payload["town_rank"] = game.town_rank
 	payload["world_boss_kills"] = game.world_boss_kills
 	payload["world_boss_idx"] = game.world_boss_idx
+	payload["realm_type"] = game.realm_type
+	payload["season_id"] = game.active_season_id
+	payload["campaign_skipped"] = game.campaign_skipped
+	payload["discovered_biomes"] = game.discovered_biomes.duplicate()
+	payload["biome_exploration"] = game.biome_exploration.duplicate(true)
+	payload["materials"] = game.materials.duplicate(true)
+	payload["quest_state"] = game.quest_mgr.serialize_state() if game.quest_mgr != null else {}
+	payload["adventure_state"] = game.adventure_state.duplicate(true)
+	payload["seasonal_data"] = game.seasonal_data.duplicate(true)
+	payload["endgame_data"] = game.endgame_data.duplicate(true)
+	payload["unlocked_titles"] = game.unlocked_titles.duplicate()
+	payload["active_title"] = game.active_title
+	payload["unlocked_cosmetics"] = game.unlocked_cosmetics.duplicate()
+	payload["achievements"] = game.achievements.duplicate()
+	payload["codex_unlocked"] = game.codex_unlocked.duplicate()
 	payload["equipment"] = p.equipment.duplicate(true)
 	payload["bag"] = p.bag.duplicate(true)
 
@@ -724,6 +803,38 @@ static func load_hero_into(game, p, slot_idx: int = -1) -> Dictionary:
 	game.town_rank = clampi(int(s.get("town_rank", 1)), 1, 5)
 	game.world_boss_kills = maxi(0, int(s.get("world_boss_kills", 0)))
 	game.world_boss_idx = posmod(int(s.get("world_boss_idx", 0)), Data.WORLD_BOSSES.size())
+	game.realm_type = String(s.get("realm_type", "eternal"))
+	game.active_season_id = String(s.get("season_id", "")) if game.realm_type == "seasonal" else ""
+	game.campaign_skipped = bool(s.get("campaign_skipped", false))
+	game.discovered_biomes = s.get("discovered_biomes", ["crypt"]).duplicate()
+	game.biome_exploration = s.get("biome_exploration", {"crypt": 10}).duplicate(true)
+	game.materials = s.get("materials", {"iron_ore": 2}).duplicate(true)
+	game.adventure_state = s.get("adventure_state", {"claimed_events": [], "completed_bounties": [], "completed_hunts": [], "pois": []}).duplicate(true)
+	game.seasonal_data = s.get("seasonal_data", SeasonMgr.default_seasonal_data(game.realm_type, game.active_season_id)).duplicate(true)
+	game.endgame_data = s.get("endgame_data", {"abyss_floor": 1, "nightmare_tier": 1, "ascension_rank": 0, "contracts_done": 0, "regional_bosses_slain": []}).duplicate(true)
+	game.unlocked_titles = s.get("unlocked_titles", ["Survivor of Ashfall"]).duplicate()
+	game.active_title = String(s.get("active_title", "Survivor of Ashfall"))
+	game.unlocked_cosmetics = s.get("unlocked_cosmetics", []).duplicate()
+	game.achievements = s.get("achievements", []).duplicate()
+	game.codex_unlocked = s.get("codex_unlocked", ["lore_black_star"]).duplicate()
+	# Merge account-wide permanent unlocks (titles/cosmetics/mounts/pets earned in prior seasons)
+	var acc_meta: Dictionary = SeasonMgr.load_account_meta()
+	for t_acc in acc_meta.get("titles", []):
+		if not game.unlocked_titles.has(String(t_acc)):
+			game.unlocked_titles.append(String(t_acc))
+	for c_acc in acc_meta.get("cosmetics", []):
+		if not game.unlocked_cosmetics.has(String(c_acc)):
+			game.unlocked_cosmetics.append(String(c_acc))
+	for m_acc in acc_meta.get("mounts", []):
+		if Data.MOUNTS.has(String(m_acc)) and not p.owned_mounts.has(String(m_acc)):
+			p.owned_mounts.append(String(m_acc))
+	for p_acc in acc_meta.get("pets", []):
+		if Data.PETS.has(String(p_acc)) and not p.owned_pets.has(String(p_acc)):
+			p.owned_pets.append(String(p_acc))
+	if game.quest_mgr != null:
+		game.quest_mgr.load_state(s.get("quest_state", {}), game.completed_acts, game.realm_type, game.active_season_id)
+	if game.completed_acts.size() >= Story.ACTS.size():
+		SeasonMgr.mark_campaign_completed()
 	return s
 
 

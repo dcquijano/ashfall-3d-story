@@ -5,6 +5,29 @@
 
 ---
 
+## v3.0.0 — Dynamic Biomes, Weather, Season 1 (The Ashen Curse), AAA Game Hub, Adventure Mode & Quest Journal (2026-12-10)
+### Dynamic Biome Management & 8 New Expanded 3D Regions (22 Total Biomes)
+- Introduced reusable `BiomeDef` Godot Resources (`scripts/biome_def.gd`) and centralized `Biomes` registry (`scripts/biomes.gd`) preserving all **14 Canonical Story Realms** and adding **8 Expanded Explorable Regions**:
+  - **Forsaken Forest**, **Frozen Highlands**, **Forgotten Sands**, **Ashen Badlands**, **Rotting Marshlands**, **Crimson Kingdom**, **Shattered Void**, and **Drowned Coast**.
+- Generated 16 seamless 512×512 PBR diffuse + Sobel normal textures (`tools/generate_biome_textures.gd`) and upgraded `Dungeon3D` with multi-layered 3D biome scenery kits, custom mountain horizon palettes, optional external `.glb`/`.gltf` scene drop-in support, LOD `visibility_range_end` culling, 8 Regional Bosses, and biome-specific crafting materials.
+
+### Dynamic World Weather, Day/Night Cycle & 4 Environmental Seasons (`scripts/weather_mgr.gd`)
+- Added independent world weather supporting **9 conditions** (*Sunny, Cloudy, Thunderstorm, Blizzard, Sandstorm, Ashfall Storm, Heavy Fog, Blood Moon, Cosmic Storm*), configurable day/night solar lighting, Spring/Summer/Autumn/Winter environmental tints, pooled 3D `MultiMesh` precipitation/ash/snow/sand particles, procedural weather ambient loops in `Sfx`, combat-safe fog caps, and Host multiplayer sync.
+
+### Eternal & Seasonal Realms + Season 1: The Ashen Curse (`scripts/season_def.gd`, `scripts/season_mgr.gd`)
+- Implemented strict **Eternal Realm** vs. **Seasonal Realm** isolation with automatic, non-destructive migration of all v2.1.0 saves into the Eternal Realm (`Save Schema v10`).
+- Launched complete playable **Season 1 — The Ashen Curse**: Ashen Corruption Zones, Cursed enemy variants, 5 temporary upgradable Ashen Relics, **Vaelkor, the Ashen Sovereign** (custom 3D boss rig in `Rig3D`, 3 escalating combat phases in `Enemy3D`, and real-time 3D cinematic intro), a **7-Chapter Seasonal Journey**, Daily/Weekly/Seasonal Objectives, and a **100-Tier Free Cosmetic Reward Track** (zero pay-to-win).
+- Configured **Seasons 2–10** as non-playable upcoming roadmap resources (`Blood Moon` through `The Apocalypse`), plus idempotent backed-up **End-of-Season Rollover** and a **Safe Overflow Hero Archive Vault**.
+
+### AAA Game Hub (`[G]`), Quest Journal, 12 Dynamic World Events, Adventure Mode & 3D Cinematics
+- Built `UITheme` (`scripts/ui_theme.gd`) and `HubUI` (`scripts/hub_ui.gd`) connecting live game state across **RPG** (live 3D rotating hero with visible equipment rarity visuals, stats, build swap, regional crafting, mounts/pets/titles, endgame), **Adventures** (World Events with live Featured *Ashen Invasion*, Nightmare/Corrupted/Abyss/Ascension Dungeons, Bounties, Elite Hunts, 4 Titans + Vaelkor, 22-Biome Browser), **Main Quest & Quest Journal** (`scripts/quest_mgr.gd`), **14-Act Story Timeline & Codex** (`scripts/cinematic_mgr.gd`), and **Season Dashboard**.
+- Upgraded `CreatorUI` (Eternal/Seasonal realm picker + unlocked Campaign Skip), `RosterUI` (realm badges), `WorldMapUI` (22-biome filterable Atlas + live event countdowns), `Hud` (Hub button + weather/time bar + active event tracker), `NetCoop` (realm/season handshake validation, cross-realm trade isolation, weather/event/quest RPC sync), and `Rankings` + Cloudflare Worker relay + GitHub Actions workflow (separated Eternal vs. Season 1 leaderboards with verification tags).
+
+### Validation & Testing
+- Verified via Godot 4.7.2 headless automated suite (`tools/test_expansion.gd`): **41/41 assertions passed** covering v2.1.0 save migration, all 22 biomes, 12 classes / 24 builds, strict 1.0% Legendary loot rate, 9 weathers, Vaelkor 3-phase combat, 100-tier track anti-duplicate claims, 12 world events, crafting, rankings isolation, and idempotent season rollover.
+
+---
+
 ## v2.1.0 — Colossal World Boss Raids, 4 New Story Acts (14 Realms), 7 Dungeon Layouts, Fair Rebalance & Deep FPS Optimization (2026-12-05)
 ### Fair Progression & Combat Rebalance (Owned Mounts & Hero Saves 100% Preserved!)
 - **Tamed Overpowered Mounts & Pets + Raised Shop Prices**:

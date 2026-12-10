@@ -19,7 +19,11 @@ var area_level: int = 1
 var is_prop: bool = false
 var is_boss: bool = false
 var is_world_boss: bool = false
+var is_vaelkor: bool = false
+var is_cursed: bool = false
+var vaelkor_phase: int = 1
 var world_boss_def: Dictionary = {}
+var regional_boss_def: Dictionary = {}
 var wb_special_cd: float = 4.5
 var _prop_cull_t: float = 0.0
 var is_elite: bool = false
@@ -151,6 +155,85 @@ func setup_world_boss(g, wb_def: Dictionary, al: int) -> void:
 	_build_visual()
 
 
+func setup_vaelkor(g, al: int) -> void:
+	## Spawns Season 1 Original 3-Phase Pinnacle Boss: Vaelkor, the Ashen Sovereign!
+	game = g
+	kind = "vaelkor"
+	def = Data.ENEMIES["boss"]
+	area_level = al
+	is_prop = false
+	is_boss = true
+	is_world_boss = true
+	is_vaelkor = true
+	is_cursed = true
+	vaelkor_phase = 1
+	world_boss_def = SeasonMgr.VAELKOR_BOSS
+	display_name = String(world_boss_def["name"])
+	radius = 1.75
+	theme = Data.THEMES[mini(17, Data.THEMES.size() - 1)]
+	var hs: float = 1.0 + 0.34 * (al - 1)
+	var ds: float = 1.0 + 0.24 * (al - 1)
+	var diff_id: String = game.story_difficulty if game != null else "normal"
+	var diff: Dictionary = Data.get_difficulty(diff_id)
+	var mp_hp: float = game.net.party_hp_mult() if (game != null and game.net != null and game.net.is_multiplayer()) else 1.0
+	max_hp = maxf(420.0, roundf(float(def["hp"]) * hs * float(world_boss_def["hp_mult"]) * float(diff["hp"]) * mp_hp))
+	dmg = maxf(10.0, float(def["dmg"]) * ds * float(world_boss_def["dmg_mult"]) * float(diff["dmg"]))
+	speed = float(def["speed"]) * S * 1.22 * float(diff["speed"])
+	xp_value = maxf(120.0, roundf(float(def["xp"]) * (1.0 + 0.20 * (al - 1)) * 4.0 * float(diff["xp"])))
+	cd_scale = 0.82 if diff_id in ["hell", "nightmare"] else 0.90
+	face = Vector3.LEFT
+	hp = max_hp
+	atk_cd = 0.8
+	wb_special_cd = 4.5
+	_build_visual()
+
+
+func setup_regional_boss(g, rb_def: Dictionary, al: int) -> void:
+	## Spawns an Expanded Biome Regional Boss with custom scaling & coloration.
+	game = g
+	kind = "boss"
+	def = Data.ENEMIES["boss"]
+	area_level = al
+	is_prop = false
+	is_boss = true
+	is_world_boss = false
+	regional_boss_def = rb_def
+	display_name = String(rb_def.get("name", "Regional Overlord"))
+	radius = 1.38
+	theme = game.dungeon.theme if (game != null and game.dungeon != null) else Data.THEMES[0]
+	var hs: float = 1.0 + 0.32 * (al - 1)
+	var ds: float = 1.0 + 0.22 * (al - 1)
+	var diff_id: String = game.story_difficulty if game != null else "normal"
+	var diff: Dictionary = Data.get_difficulty(diff_id)
+	var mp_hp: float = game.net.party_hp_mult() if (game != null and game.net != null and game.net.is_multiplayer()) else 1.0
+	max_hp = maxf(180.0, roundf(float(def["hp"]) * hs * float(rb_def.get("hp_mult", 1.7)) * float(diff["hp"]) * mp_hp))
+	dmg = maxf(7.0, float(def["dmg"]) * ds * float(rb_def.get("dmg_mult", 1.2)) * float(diff["dmg"]))
+	speed = float(def["speed"]) * S * 1.16 * float(diff["speed"])
+	xp_value = maxf(50.0, roundf(float(def["xp"]) * (1.0 + 0.16 * (al - 1)) * 2.1 * float(diff["xp"])))
+	cd_scale = 0.86 if diff_id in ["hell", "nightmare"] else 0.96
+	face = Vector3.LEFT
+	hp = max_hp
+	atk_cd = 0.8
+	_build_visual()
+
+
+func apply_cursed_variant() -> void:
+	## Season 1 Ashen Curse enemy modifier (ember aura, boosted toughness, cinder drops).
+	if is_prop or is_cursed:
+		return
+	is_cursed = true
+	if not display_name.begins_with("Cursed "):
+		display_name = "Cursed " + display_name
+	max_hp = roundf(max_hp * 1.28)
+	hp = max_hp
+	dmg *= 1.12
+	xp_value = roundf(xp_value * 1.35)
+	if aura == null:
+		aura = Vfx3D.Aura3D.new()
+		aura.setup(radius * 2.0, Color(1.0, 0.38, 0.12))
+		add_child(aura)
+
+
 func _build_visual() -> void:
 	if is_prop:
 		prop_node = Node3D.new()
@@ -214,9 +297,9 @@ func _build_visual() -> void:
 		return
 
 	rig = Rig3D.new()
-	var sc: float = 1.55 if is_world_boss else (1.24 if is_elite else 1.0)
-	var bcol: Color = world_boss_def.get("col", Color.WHITE) if is_world_boss else (theme.get("boss_col", Color.WHITE) if is_boss else Color.WHITE)
-	var ecol: Color = world_boss_def.get("eye", Color(1.0, 0.22, 0.14)) if is_world_boss else (theme.get("eye", Color(1.0, 0.22, 0.14)) if is_boss else Color(1.0, 0.22, 0.14))
+	var sc: float = 1.35 if is_vaelkor else (1.55 if is_world_boss else (1.24 if is_elite else 1.0))
+	var bcol: Color = world_boss_def.get("col", Color.WHITE) if is_world_boss else (regional_boss_def.get("col", theme.get("boss_col", Color.WHITE)) if is_boss else Color.WHITE)
+	var ecol: Color = world_boss_def.get("eye", Color(1.0, 0.22, 0.14)) if is_world_boss else (regional_boss_def.get("eye", theme.get("eye", Color(1.0, 0.22, 0.14))) if is_boss else Color(1.0, 0.22, 0.14))
 	# Only bosses, elites & world bosses cast dynamic shadows — saves ~85% shadow draw calls on crowded floors!
 	rig.build_enemy(kind, sc, bcol, ecol, is_boss or is_elite)
 	add_child(rig)
@@ -624,15 +707,40 @@ func _fire(tgt) -> void:
 
 func _ai_boss(delta: float, p, d: float) -> void:
 	summon_cd -= delta
+	if is_vaelkor:
+		# Vaelkor 3-Phase Escalating Combat (Phase 2 at 66%, Phase 3 at 33%)
+		if vaelkor_phase == 1 and hp < max_hp * 0.66:
+			vaelkor_phase = 2
+			game.sfx.play("roar")
+			game.vfx.ring(position, 1.0, 14.0, 0.7, Color(1.0, 0.44, 0.12))
+			game.shake(0.55)
+			if game.hud != null:
+				game.hud.show_banner("VAELKOR · PHASE II", "The Cinder Tempest — Ashen storm & cursed vanguard awakened!")
+			for si in 2:
+				var sp_v: Vector3 = game.dungeon.ray_clip(position, position + Vector3(cos(si * PI) * 4.5, 0.0, sin(si * PI) * 4.5), 0.7)
+				var sk = game.spawn_enemy("skeleton", sp_v, false, true)
+				if sk != null and sk.has_method("apply_cursed_variant"):
+					sk.apply_cursed_variant()
+		elif vaelkor_phase == 2 and hp < max_hp * 0.33:
+			vaelkor_phase = 3
+			enraged = true
+			game.sfx.play("roar")
+			game.vfx.ring(position, 1.0, 16.0, 0.85, Color(1.0, 0.22, 0.08))
+			game.shake(0.75)
+			if game.hud != null:
+				game.hud.show_banner("VAELKOR · PHASE III", "Cataclysm of Ash — Survive the Sovereign's final inferno!")
+			_bone_ring(18, 0.0)
+			_bone_ring(18, PI / 18.0)
 	if is_world_boss:
 		wb_special_cd -= delta
 		if wb_special_cd <= 0.0 and state == "chase":
-			wb_special_cd = 6.5 if enraged else 8.5
+			wb_special_cd = (5.4 if vaelkor_phase >= 3 else 6.6) if is_vaelkor else (6.5 if enraged else 8.5)
 			var acol: Color = world_boss_def.get("aura", Color(1.0, 0.35, 0.15))
 			game.sfx.play("roar", -3.0, 0.85)
 			game.vfx.ring(position, 1.0, 12.0, 0.65, acol)
-			for i in 5:
-				var a_wb: float = TAU * float(i) / 5.0 + randf() * 0.4
+			var h_cnt: int = 6 if (is_vaelkor and vaelkor_phase >= 2) else 5
+			for i in h_cnt:
+				var a_wb: float = TAU * float(i) / float(h_cnt) + randf() * 0.4
 				var hp_wb: Vector3 = game.dungeon.ray_clip(p.position, p.position + Vector3(cos(a_wb) * 5.2, 0.0, sin(a_wb) * 5.2), 0.7)
 				game.spawn_hazard(hp_wb, 3.6, 1.15 + i * 0.14, dmg * 1.25, acol)
 			_bone_ring(16, randf())

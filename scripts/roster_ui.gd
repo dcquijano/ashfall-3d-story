@@ -188,9 +188,12 @@ func _draw() -> void:
 			draw_rect(pr, GOLD_HI if is_act else GOLD_DIM, false, 1.6)
 			draw_rect(Rect2(pr.position, Vector2(24, 16)), Color(0.05, 0.04, 0.06, 0.92))
 			_t(pr.position + Vector2(0, 12), "L%d" % lvl, 10, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, 24.0, true)
-			# Hero info
+			# Hero info + Eternal / Season 1 Realm Badge
+			var r_type: String = String(d.get("realm_type", "eternal"))
+			var is_s1: bool = (r_type == "seasonal")
 			var hdr: String = "#%d  %s%s" % [i + 1, hname, "  ★" if is_act else ""]
-			_t(r.position + Vector2(84, 28), hdr, 15, GOLD_HI if is_act else Color(0.98, 0.94, 0.86), HORIZONTAL_ALIGNMENT_LEFT, 210.0, true)
+			_t(r.position + Vector2(84, 26), hdr, 14, GOLD_HI if is_act else Color(0.98, 0.94, 0.86), HORIZONTAL_ALIGNMENT_LEFT, 165.0, true)
+			UITheme.pill(self, Rect2(r.position + Vector2(246, 10), Vector2(78, 18)), "S1 ASHEN" if is_s1 else "ETERNAL", UITheme.EMBER_RED if is_s1 else GOLD_HI, 9)
 			_t(r.position + Vector2(84, 46), "%s  ·  %s" % [cls["name"], diff_d["short"]], 11, (diff_d["color"] as Color).lightened(0.18), HORIZONTAL_ALIGNMENT_LEFT, 210.0, true)
 			_t(r.position + Vector2(84, 65), "Floor %d  ·  %dG  ·  %d/14 Acts" % [fl, gld, acts_n], 11, Color(0.84, 0.82, 0.78), HORIZONTAL_ALIGNMENT_LEFT, 210.0)
 			# Play & Delete buttons

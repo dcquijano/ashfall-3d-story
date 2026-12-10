@@ -40,6 +40,12 @@ var mp_ui: Control
 var rankings_ui: Control
 var trade_ui: Control
 var chat_hud: Control
+var hub_ui: HubUI
+var weather_mgr: WeatherMgr
+var season_mgr: SeasonMgr
+var quest_mgr: QuestMgr
+var event_mgr: EventMgr
+var cinematic_mgr: CinematicMgr
 var net: Node
 var rankings: Node
 var pending_new_slot: int = -1
@@ -86,10 +92,28 @@ var shrines_done: int = 0
 var shrines_total: int = 2
 var boss_slain: bool = false
 var world_boss_mode: bool = false
+var vaelkor_mode: bool = false
+var activity_mode: String = "" # "" | nightmare_dungeon | corrupted_dungeon | endless_abyss | ascension_trial | regional_boss
 var duel_arena_mode: bool = false
 var _pre_duel_snapshot: Dictionary = {}
 var world_boss_idx: int = 0
 var world_boss_kills: int = 0
+var realm_type: String = "eternal" # eternal | seasonal
+var active_season_id: String = ""
+var campaign_skipped: bool = false
+var discovered_biomes: Array = ["crypt"]
+var biome_exploration: Dictionary = {"crypt": 10}
+var materials: Dictionary = {"iron_ore": 2}
+var adventure_state: Dictionary = {"claimed_events": [], "completed_bounties": [], "completed_hunts": [], "pois": []}
+var seasonal_data: Dictionary = {}
+var endgame_data: Dictionary = {"abyss_floor": 1, "nightmare_tier": 1, "ascension_rank": 0, "contracts_done": 0, "regional_bosses_slain": []}
+var unlocked_titles: Array = ["Survivor of Ashfall"]
+var active_title: String = "Survivor of Ashfall"
+var unlocked_cosmetics: Array = []
+var achievements: Array = []
+var codex_unlocked: Array = ["lore_black_star"]
+var pending_realm_type: String = "eternal"
+var pending_campaign_skip: bool = false
 var cur_act: Dictionary = {}
 var cur_mod: Dictionary = {}
 var cur_mod_idx: int = 0
@@ -451,6 +475,33 @@ func _ready() -> void:
 	chat_hud.game = self
 	ui_layer.add_child(chat_hud)
 
+	hub_ui = HubUI.new()
+	hub_ui.game = self
+	ui_layer.add_child(hub_ui)
+
+	Biomes.ensure_loaded()
+	weather_mgr = WeatherMgr.new()
+	weather_mgr.game = self
+	add_child(weather_mgr)
+	weather_mgr.attach_to_world(world)
+
+	season_mgr = SeasonMgr.new()
+	season_mgr.game = self
+	add_child(season_mgr)
+	seasonal_data = SeasonMgr.default_seasonal_data("eternal", "")
+
+	quest_mgr = QuestMgr.new()
+	quest_mgr.game = self
+	add_child(quest_mgr)
+
+	event_mgr = EventMgr.new()
+	event_mgr.game = self
+	add_child(event_mgr)
+
+	cinematic_mgr = CinematicMgr.new()
+	cinematic_mgr.game = self
+	add_child(cinematic_mgr)
+
 	net = NetCoopScript.new()
 	net.game = self
 	net.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -512,7 +563,18 @@ func close_dialogue() -> void:
 
 
 func modal_open() -> bool:
-	return (inv != null and inv.visible) or (settings_ui != null and settings_ui.visible) or (shop != null and shop.visible) or (creator_ui != null and creator_ui.visible) or (waypoint_ui != null and waypoint_ui.visible) or (world_map_ui != null and world_map_ui.visible) or (stats_ui != null and stats_ui.visible) or (skills_ui != null and skills_ui.visible) or (roster_ui != null and roster_ui.visible) or (mp_ui != null and mp_ui.visible) or (rankings_ui != null and rankings_ui.visible) or (trade_ui != null and trade_ui.visible)
+	return (inv != null and inv.visible) or (settings_ui != null and settings_ui.visible) or (shop != null and shop.visible) or (creator_ui != null and creator_ui.visible) or (waypoint_ui != null and waypoint_ui.visible) or (world_map_ui != null and world_map_ui.visible) or (stats_ui != null and stats_ui.visible) or (skills_ui != null and skills_ui.visible) or (roster_ui != null and roster_ui.visible) or (mp_ui != null and mp_ui.visible) or (rankings_ui != null and rankings_ui.visible) or (trade_ui != null and trade_ui.visible) or (hub_ui != null and hub_ui.visible) or (cinematic_mgr != null and cinematic_mgr.active)
+
+
+func close_all_modals(except_ui = null) -> void:
+	for ui_n in [inv, settings_ui, shop, creator_ui, waypoint_ui, world_map_ui, stats_ui, skills_ui, roster_ui, mp_ui, rankings_ui, hub_ui]:
+		if ui_n != null and ui_n != except_ui and ui_n.visible:
+			if ui_n.has_method("close"):
+				ui_n.close()
+			else:
+				ui_n.visible = false
+	if trade_ui != null and trade_ui != except_ui and trade_ui.visible:
+		trade_ui.close_cancel()
 
 
 func is_chat_typing() -> bool:
@@ -604,11 +666,104 @@ func warp_to_floor(target_floor: int, b_idx: int = -1) -> void:
 		teleport_player_to(town_waypoint_pos() + Vector3(0, 0, -1.6), "Ashfall Town")
 		return
 	world_boss_mode = false
+	vaelkor_mode = false
+	activity_mode = ""
 	duel_arena_mode = false
 	floor_n = maxi(1, target_floor)
 	biome_override = want_b
 	sfx.play("portal")
 	build_floor(false, -1, -1, false, false)
+
+
+func warp_to_biome(biome_id: String, target_floor: int = -1, force_weather: String = "", act_mode: String = "") -> void:
+	var b: BiomeDef = Biomes.get_by_id(biome_id)
+	if b == null:
+		return
+	world_boss_mode = false
+	vaelkor_mode = false
+	duel_arena_mode = false
+	activity_mode = act_mode
+	floor_n = maxi(1, target_floor) if target_floor > 0 else maxi(1, floor_n)
+	biome_override = b.theme_idx
+	sfx.play("portal")
+	build_floor(false, -1, -1, false, false)
+	if weather_mgr != null and force_weather != "":
+		weather_mgr.set_weather(force_weather, 140.0, 1.0, true)
+
+
+func enter_vaelkor_arena() -> void:
+	if player == null or state != "playing":
+		return
+	vaelkor_mode = true
+	activity_mode = "vaelkor"
+	biome_override = 17 # Ashen Badlands
+	sfx.play("roar", -2.0, 0.80)
+	build_floor(false, -1, -1, true, false)
+	if weather_mgr != null:
+		weather_mgr.set_weather("ashfall_storm", 180.0, 1.15, true)
+	var arena_c: Vector3 = dungeon.room_center_3d(dungeon.boss_room)
+	var entry_p: Vector3 = dungeon.ray_clip(arena_c, arena_c + Vector3(-4.4, 0.0, 1.4), 0.7)
+	teleport_player_to(entry_p, "Caldera of the Ashen Sovereign")
+	if cinematic_mgr != null and not Settings.test_mode:
+		cinematic_mgr.play_vaelkor_intro(arena_c, false)
+	else:
+		hud.show_banner("VAELKOR, THE ASHEN SOVEREIGN", "Season 1 Pinnacle Boss · 3 Escalating Phases!", true)
+
+
+func craft_recipe(recipe_id: String) -> Dictionary:
+	if player == null:
+		return {"ok": false, "msg": "No active hero."}
+	var rec: Dictionary = {}
+	for r in Biomes.CRAFT_RECIPES:
+		if String(r["id"]) == recipe_id:
+			rec = r
+			break
+	if rec.is_empty():
+		return {"ok": false, "msg": "Unknown recipe."}
+	var g_cost: int = int(rec["gold"])
+	if player.gold < g_cost:
+		return {"ok": false, "msg": "Need %d Gold." % g_cost}
+	var mats_req: Dictionary = rec.get("mats", {})
+	for mk in mats_req.keys():
+		if int(materials.get(mk, 0)) < int(mats_req[mk]):
+			return {"ok": false, "msg": "Missing %s." % Biomes.material_name(String(mk))}
+	# Deduct costs cleanly
+	player.gold -= g_cost
+	for mk in mats_req.keys():
+		materials[mk] = maxi(0, int(materials.get(mk, 0)) - int(mats_req[mk]))
+	var out_msg: String = "Crafted %s!" % rec["name"]
+	match recipe_id:
+		"temper_weapon_mat":
+			var wp = player.equipment.get("weapon", null)
+			if wp is Dictionary:
+				wp["dmin"] = int(round(float(wp["dmin"]) * 1.10))
+				wp["dmax"] = int(round(float(wp["dmax"]) * 1.10))
+				player.recalc()
+				out_msg = "Tempered %s (+10%% Damage)!" % wp["name"]
+		"reinforce_armor_mat":
+			var ch = player.equipment.get("chest", null)
+			if ch is Dictionary:
+				ch["armor"] = int(ch.get("armor", 0)) + 18
+				player.recalc()
+				out_msg = "Reinforced %s (+18 Armor)!" % ch["name"]
+		"forge_regional_cache":
+			# Preserves strict 1.0% Legendary loot policy!
+			var it: Dictionary = Items.generate(area_level + 1, 0.9)
+			player.add_item(it)
+			out_msg = "Forged %s (iLv %d)!" % [it["name"], int(it["ilvl"])]
+		"void_transmute_crystal":
+			player.crystals += 1
+			out_msg = "Transmuted +1 Arcane Crystal!"
+		"brew_ashen_ward":
+			player.buffs["ashen_ward"] = 600.0
+			player.recalc()
+			out_msg = "Activated Ward of the Badlands (+15% Dmg, +20 Armor for 10m)!"
+	if season_mgr != null:
+		season_mgr.record_metric("crafts_done", 1)
+	if quest_mgr != null:
+		quest_mgr.on_item_crafted()
+	save_all(false)
+	return {"ok": true, "msg": out_msg}
 
 
 func enter_duel_arena(fixed_seed: int = 777001, save_return: bool = true) -> Vector3:
@@ -848,6 +1003,10 @@ func handle_hud_click(pos: Vector2) -> bool:
 		stop_player_move()
 		rankings_ui.toggle()
 		return true
+	if hud.has_method("hud_hub_rect") and hud.hud_hub_rect().has_point(pos):
+		stop_player_move()
+		hub_ui.toggle(0)
+		return true
 	if hud.hud_wb_rect().has_point(pos):
 		stop_player_move()
 		enter_world_boss_raid()
@@ -944,6 +1103,8 @@ func interact_npc(npc) -> void:
 	if npc == null:
 		return
 	npc.talked = true
+	if quest_mgr != null:
+		quest_mgr.on_npc_talked(npc.role)
 	if npc.role == "rowan":
 		open_dialogue(cur_act["intro_speaker"], "%s — %s" % [cur_act["act"], cur_act["title"]], cur_act["intro_text"], player.cls_id)
 	else:
@@ -956,6 +1117,13 @@ func on_shrine_activated(sh, from_net: bool = false) -> void:
 		var sh_i: int = shrines.find(sh)
 		if sh_i >= 0:
 			net.broadcast_shrine_activated(sh_i)
+	var cur_bid: String = String(dungeon.theme.get("id", "crypt")) if dungeon != null else "crypt"
+	if quest_mgr != null:
+		quest_mgr.on_shrine_activated(cur_bid)
+	if season_mgr != null:
+		season_mgr.record_metric("shrines", 1)
+	if event_mgr != null:
+		event_mgr.on_gameplay_progress("shrines", 1)
 	sfx.play("levelup", -3.0)
 	vfx.ring(sh.position, 0.5, 6.5, 0.65, sh.color)
 	vfx.burst(sh.position, sh.color, 26, 9.0, 1.1, 0.75)
@@ -1005,6 +1173,10 @@ func _start_title() -> void:
 		trade_ui.visible = false
 	if chat_hud != null:
 		chat_hud.visible = false
+	if hub_ui != null:
+		hub_ui.close()
+	if cinematic_mgr != null:
+		cinematic_mgr.stop_cinematic()
 	pending_new_slot = -1
 	dialogue.clear()
 	for e in enemies.duplicate():
@@ -1079,9 +1251,46 @@ func start_game(cls_id: String, build_idx: int = 0, app_override: Dictionary = {
 	shrines_done = 0
 	boss_slain = false
 	world_boss_mode = false
+	vaelkor_mode = false
+	activity_mode = ""
 	world_boss_kills = 0
 	world_boss_idx = 0
 	biome_override = -1
+	realm_type = pending_realm_type if pending_realm_type in ["eternal", "seasonal"] else "eternal"
+	active_season_id = SeasonMgr.ACTIVE_SEASON_ID if realm_type == "seasonal" else ""
+	campaign_skipped = pending_campaign_skip and SeasonMgr.is_campaign_skip_unlocked()
+	pending_realm_type = "eternal"
+	pending_campaign_skip = false
+	discovered_biomes = ["crypt"]
+	biome_exploration = {"crypt": 10}
+	materials = {"iron_ore": 2}
+	adventure_state = {"claimed_events": [], "completed_bounties": [], "completed_hunts": [], "pois": []}
+	seasonal_data = SeasonMgr.default_seasonal_data(realm_type, active_season_id)
+	endgame_data = {"abyss_floor": 1, "nightmare_tier": 1, "ascension_rank": 0, "contracts_done": 0, "regional_bosses_slain": []}
+	unlocked_titles = ["Survivor of Ashfall"]
+	active_title = "Survivor of Ashfall"
+	unlocked_cosmetics = []
+	achievements = []
+	codex_unlocked = ["lore_black_star"]
+	if campaign_skipped:
+		for ai_skip in range(1, Story.ACTS.size() + 1):
+			completed_acts.append(ai_skip)
+	# Merge account-wide permanent cosmetics/titles/mounts/pets onto new seasonal/eternal hero
+	var acc_m: Dictionary = SeasonMgr.load_account_meta()
+	for t_a in acc_m.get("titles", []):
+		if not unlocked_titles.has(String(t_a)):
+			unlocked_titles.append(String(t_a))
+	for c_a in acc_m.get("cosmetics", []):
+		if not unlocked_cosmetics.has(String(c_a)):
+			unlocked_cosmetics.append(String(c_a))
+	for m_a in acc_m.get("mounts", []):
+		if Data.MOUNTS.has(String(m_a)) and not player.owned_mounts.has(String(m_a)):
+			player.owned_mounts.append(String(m_a))
+	for p_a in acc_m.get("pets", []):
+		if Data.PETS.has(String(p_a)) and not player.owned_pets.has(String(p_a)):
+			player.owned_pets.append(String(p_a))
+	if quest_mgr != null:
+		quest_mgr.reset_for_new_hero(realm_type, active_season_id, completed_acts, cls_id)
 	state = "playing"
 	hud.help_t = 30.0
 	if not skip_build:
@@ -1139,6 +1348,14 @@ func apply_network_realm(payload: Dictionary) -> void:
 	if payload.has("world_boss_idx"):
 		world_boss_idx = posmod(int(payload["world_boss_idx"]), Data.WORLD_BOSSES.size())
 	build_floor(true, f_seed, f_mod, wb_m, da_m)
+	if weather_mgr != null and payload.has("weather_id"):
+		weather_mgr.apply_network_weather(
+			String(payload.get("weather_id", "cloudy")),
+			float(payload.get("weather_intensity", 1.0)),
+			float(payload.get("weather_timer", 120.0)),
+			float(payload.get("time_of_day", 15.0)),
+			String(payload.get("env_season", "autumn"))
+		)
 	close_dialogue()
 
 
@@ -1209,6 +1426,31 @@ func build_floor(restoring_save: bool = false, fixed_seed: int = -1, fixed_mod_i
 		dir_light.light_color = th.get("dir_col", Color(0.68, 0.74, 0.92))
 		dir_light.light_energy = float(th.get("dir_e", 0.45))
 
+	# Dynamic Biome discovery, exploration progress, weather & Quest/Season notifications (never in PvP Duel Arena!)
+	var bdef: BiomeDef = Biomes.get_by_theme_idx(dungeon.theme_idx)
+	if bdef != null and not duel_arena_mode:
+		if not discovered_biomes.has(bdef.id):
+			discovered_biomes.append(bdef.id)
+			var er: Dictionary = bdef.exploration_rewards
+			if player != null and int(er.get("xp", 0)) > 0:
+				player.add_xp(float(er["xp"]))
+				player.gold += int(er.get("gold", 0))
+				var rmat: String = String(er.get("material", ""))
+				if rmat != "":
+					materials[rmat] = int(materials.get(rmat, 0)) + int(er.get("mat_amt", 3))
+				var rtit: String = String(er.get("title", ""))
+				if rtit != "" and not unlocked_titles.has(rtit):
+					unlocked_titles.append(rtit)
+				if hud != null:
+					hud.log_msg("DISCOVERED %s! (+%d XP, +%dg)" % [bdef.name.to_upper(), int(er["xp"]), int(er.get("gold", 0))], bdef.map_color)
+		biome_exploration[bdef.id] = mini(100, int(biome_exploration.get(bdef.id, 0)) + 15)
+		if bdef.id == "ashen_badlands" and season_mgr != null:
+			season_mgr.record_metric("visited_badlands", 1)
+		if quest_mgr != null:
+			quest_mgr.on_biome_entered(bdef.id)
+		if weather_mgr != null:
+			weather_mgr.on_biome_loaded(bdef)
+
 	player.position = dungeon.room_center_3d(dungeon.start_room) + Vector3(0.0, 0.0, 0.6)
 	player.path.clear()
 	player.target = null
@@ -1216,6 +1458,7 @@ func build_floor(restoring_save: bool = false, fixed_seed: int = -1, fixed_mod_i
 	player.reset_reveal_cache()
 	if player.rig != null:
 		player.rig.set_mount(player.equipped_mount if (player.mounted and player.equipped_mount != "") else "")
+		player.rig.apply_equipment_visuals(player.equipment)
 	sync_pet_companion()
 	mayor_grant_claimed = saved_grant
 	for m in minions:
@@ -1352,25 +1595,42 @@ func _populate() -> void:
 	if duel_arena_mode:
 		return
 	if world_boss_mode:
-		var wb: Dictionary = active_world_boss()
 		var ac: Vector3 = dungeon.room_center_3d(dungeon.boss_room)
-		boss = spawn_world_boss(wb, ac)
-		# Place 2 Power Shrines in the North & South alcoves + 2 Elite Honor Guards flanking the arena
-		for si in dungeon.shrine_rooms.size():
-			var ri_s: int = dungeon.shrine_rooms[si]
-			var sh := WorldObjs3D.Shrine3D.new()
-			sh.setup(self, dungeon.room_center_3d(ri_s), si, "Titan Power Shrine", wb.get("aura", Color(1.0, 0.5, 0.2)))
-			entities.add_child(sh)
-			shrines.append(sh)
-			spawn_enemy(_pick_kind(), dungeon.random_pos_in_room(ri_s, 1, 0.9), true)
+		if vaelkor_mode:
+			boss = spawn_vaelkor(ac)
+			for si in dungeon.shrine_rooms.size():
+				var ri_s: int = dungeon.shrine_rooms[si]
+				var sh := WorldObjs3D.Shrine3D.new()
+				sh.setup(self, dungeon.room_center_3d(ri_s), si, "Awakened Ashen Shrine", Color(1.0, 0.40, 0.12))
+				entities.add_child(sh)
+				shrines.append(sh)
+				var eg = spawn_enemy(_pick_kind(), dungeon.random_pos_in_room(ri_s, 1, 0.9), true)
+				if eg != null:
+					eg.apply_cursed_variant()
+		else:
+			var wb: Dictionary = active_world_boss()
+			boss = spawn_world_boss(wb, ac)
+			# Place 2 Power Shrines in the North & South alcoves + 2 Elite Honor Guards flanking the arena
+			for si in dungeon.shrine_rooms.size():
+				var ri_s: int = dungeon.shrine_rooms[si]
+				var sh := WorldObjs3D.Shrine3D.new()
+				sh.setup(self, dungeon.room_center_3d(ri_s), si, "Titan Power Shrine", wb.get("aura", Color(1.0, 0.5, 0.2)))
+				entities.add_child(sh)
+				shrines.append(sh)
+				spawn_enemy(_pick_kind(), dungeon.random_pos_in_room(ri_s, 1, 0.9), true)
 		for _k in 4:
 			spawn_enemy("barrel", dungeon.random_pos_in_room(dungeon.boss_room, 2, 0.7), false)
 		return
+	var cur_bdef: BiomeDef = Biomes.get_by_theme_idx(dungeon.theme_idx)
+	var is_corr_zone: bool = (activity_mode == "corrupted_dungeon") or (season_mgr != null and cur_bdef != null and season_mgr.is_biome_corrupted(cur_bdef.id))
 	for i in dungeon.rooms.size():
 		if i == dungeon.start_room:
 			continue
 		if i == dungeon.boss_room:
-			boss = spawn_enemy("boss", dungeon.room_center_3d(i), false)
+			if cur_bdef != null and cur_bdef.is_expanded and not cur_bdef.regional_boss.is_empty():
+				boss = spawn_regional_boss(cur_bdef.regional_boss, dungeon.room_center_3d(i))
+			else:
+				boss = spawn_enemy("boss", dungeon.room_center_3d(i), false)
 			for _k in 3:
 				spawn_enemy("barrel", dungeon.random_pos_in_room(i, 1, 0.7), false)
 			continue
@@ -1392,12 +1652,17 @@ func _populate() -> void:
 		var floor_add: int = mini(int(floor_n / 2.0), 4)
 		var n: int = clampi(randi_range(3, 5) + floor_add + extra_m, 2, 9)
 		for _k in n:
-			spawn_enemy(_pick_kind(), dungeon.random_pos_in_room(i, 1, 0.75), false)
+			var kind_m: String = Biomes.pick_enemy_for(cur_bdef, floor_n)
+			var em = spawn_enemy(kind_m, dungeon.random_pos_in_room(i, 1, 0.75), false)
+			if is_corr_zone and em != null and randf() < 0.38:
+				em.apply_cursed_variant()
 		var elite_ch: float = clampf(0.5 + 0.05 * floor_n + float(diff.get("elite_bonus", 0.0)), 0.22, 0.95)
 		if randf() < elite_ch:
-			var kind: String = _pick_kind()
+			var kind: String = Biomes.pick_enemy_for(cur_bdef, floor_n)
 			var base: Vector3 = dungeon.random_pos_in_room(i, 2, 0.9)
-			spawn_enemy(kind, base, true)
+			var eel = spawn_enemy(kind, base, true)
+			if is_corr_zone and eel != null and randf() < 0.55:
+				eel.apply_cursed_variant()
 			for _k in 2:
 				var a: float = randf() * TAU
 				spawn_enemy(kind, dungeon.ray_clip(base, base + Vector3(cos(a) * 3.0, 0.0, sin(a) * 3.0), 0.7), false)
@@ -1417,6 +1682,30 @@ func _populate() -> void:
 func spawn_world_boss(wb_def: Dictionary, pos: Vector3) -> Enemy3D:
 	var e := Enemy3D.new()
 	e.setup_world_boss(self, wb_def, area_level)
+	e.net_id = _next_enemy_net_id
+	_next_enemy_net_id += 1
+	enemies_by_net_id[e.net_id] = e
+	e.position = Vector3(pos.x, 0.0, pos.z)
+	entities.add_child(e)
+	enemies.append(e)
+	return e
+
+
+func spawn_vaelkor(pos: Vector3) -> Enemy3D:
+	var e := Enemy3D.new()
+	e.setup_vaelkor(self, maxi(area_level, 10))
+	e.net_id = _next_enemy_net_id
+	_next_enemy_net_id += 1
+	enemies_by_net_id[e.net_id] = e
+	e.position = Vector3(pos.x, 0.0, pos.z)
+	entities.add_child(e)
+	enemies.append(e)
+	return e
+
+
+func spawn_regional_boss(rb_def: Dictionary, pos: Vector3) -> Enemy3D:
+	var e := Enemy3D.new()
+	e.setup_regional_boss(self, rb_def, area_level)
 	e.net_id = _next_enemy_net_id
 	_next_enemy_net_id += 1
 	enemies_by_net_id[e.net_id] = e
@@ -1652,7 +1941,52 @@ func on_enemy_killed(e) -> void:
 					hit_enemy(o, r[0], r[1], e.position, 4.5)
 			_guard = false
 	_drop_loot(e)
-	if e.is_world_boss:
+	# Global live gameplay hooks: Quests, Seasonal Journey/Track, World Events, Regional Materials & Endgame!
+	var cur_bid_k: String = String(dungeon.theme.get("id", "crypt")) if dungeon != null else "crypt"
+	if not e.is_prop and player != null:
+		if quest_mgr != null:
+			quest_mgr.on_enemy_killed(e, cur_bid_k)
+		if season_mgr != null:
+			season_mgr.record_metric("kills", 1)
+			if e.is_elite:
+				season_mgr.record_metric("elite_kills", 1)
+			if e.is_cursed:
+				season_mgr.record_metric("cursed_kills", 1)
+				season_mgr.add_seasonal_currency("ashen_cinders", randi_range(3, 7))
+				if randf() < 0.35:
+					season_mgr.add_seasonal_currency("scorched_shards", 1)
+		if event_mgr != null:
+			event_mgr.on_gameplay_progress("kills", 1)
+			if e.is_elite:
+				event_mgr.on_gameplay_progress("elites", 1)
+			if e.is_world_boss:
+				event_mgr.on_gameplay_progress("world_boss", 1)
+			elif e.is_boss:
+				event_mgr.on_gameplay_progress("boss", 1)
+		# Regional crafting material drops (biome-authentic)
+		var b_cur: BiomeDef = Biomes.get_by_id(cur_bid_k)
+		if b_cur != null and not b_cur.resources.is_empty():
+			var drop_ch: float = 1.0 if (e.is_boss or e.is_elite) else 0.16
+			if randf() < drop_ch:
+				var m_id: String = String(b_cur.resources[randi() % b_cur.resources.size()])
+				materials[m_id] = int(materials.get(m_id, 0)) + (2 if e.is_boss else 1)
+		biome_exploration[cur_bid_k] = mini(100, int(biome_exploration.get(cur_bid_k, 0)) + (12 if e.is_boss else 2))
+	if e.is_vaelkor:
+		boss_slain = true
+		vaelkor_mode = false
+		if season_mgr != null:
+			season_mgr.record_metric("vaelkor_kills", 1)
+			season_mgr.add_seasonal_currency("ashen_cinders", 95)
+			season_mgr.add_seasonal_currency("scorched_shards", 6)
+			season_mgr.add_seasonal_currency("sovereign_embers", 2)
+		hud.show_banner("VAELKOR VANQUISHED!", "The Ashen Sovereign falls! +95 Cinders, +6 Shards & Sovereign's Embers!", true)
+		shake(0.85)
+		sfx.play("legendary", -1.0)
+		portal = WorldObjs3D.Portal3D.new()
+		portal.setup(self, e.position)
+		entities.add_child(portal)
+		save_all(false)
+	elif e.is_world_boss:
 		boss_slain = true
 		world_boss_kills += 1
 		world_boss_idx = (world_boss_idx + 1) % Data.WORLD_BOSSES.size()
@@ -1669,12 +2003,28 @@ func on_enemy_killed(e) -> void:
 		save_all(false)
 	elif e.is_boss:
 		boss_slain = true
-		var cleared_act: int = (dungeon.theme_idx + 1) if (dungeon != null and dungeon.theme_idx >= 0 and dungeon.theme_idx < Story.ACTS.size()) else floor_n
-		if not completed_acts.has(cleared_act):
+		if season_mgr != null:
+			season_mgr.record_metric("bosses_slain", 1)
+		if not e.regional_boss_def.is_empty():
+			var rbid: String = String(e.regional_boss_def.get("id", ""))
+			var rblist: Array = endgame_data.get("regional_bosses_slain", [])
+			if rbid != "" and not rblist.has(rbid):
+				rblist.append(rbid)
+				endgame_data["regional_bosses_slain"] = rblist
+		if activity_mode == "nightmare_dungeon":
+			endgame_data["nightmare_tier"] = int(endgame_data.get("nightmare_tier", 1)) + 1
+		elif activity_mode == "endless_abyss":
+			endgame_data["abyss_floor"] = maxi(int(endgame_data.get("abyss_floor", 1)) + 1, floor_n - 13)
+		elif activity_mode == "ascension_trial":
+			endgame_data["ascension_rank"] = int(endgame_data.get("ascension_rank", 0)) + 1
+		var cleared_act: int = (dungeon.theme_idx + 1) if (dungeon != null and dungeon.theme_idx >= 0 and dungeon.theme_idx < Story.ACTS.size()) else -1
+		if cleared_act > 0 and not completed_acts.has(cleared_act):
 			completed_acts.append(cleared_act)
-		if floor_n <= Story.ACTS.size() and not completed_acts.has(floor_n):
+		if dungeon != null and dungeon.theme_idx < Story.ACTS.size() and floor_n <= Story.ACTS.size() and not completed_acts.has(floor_n):
 			completed_acts.append(floor_n)
-		hud.show_banner("%s Has Fallen!" % e.display_name, "Act Complete! Portal to the next Realm is open", true)
+		if completed_acts.size() >= Story.ACTS.size():
+			SeasonMgr.mark_campaign_completed()
+		hud.show_banner("%s Has Fallen!" % e.display_name, "Boss Defeated! Portal to the next Realm is open", true)
 		shake(0.55)
 		sfx.play("boom")
 		portal = WorldObjs3D.Portal3D.new()
@@ -1899,6 +2249,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		if (event is InputEventKey and event.pressed and (event.keycode == KEY_ESCAPE or event.keycode == KEY_SPACE or event.keycode == KEY_ENTER)) or (event is InputEventMouseButton and event.pressed):
 			credits_open = false
 			sfx.play("click")
+		return
+	if cinematic_mgr != null and cinematic_mgr.active:
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode == KEY_ESCAPE:
+				cinematic_mgr.stop_cinematic()
+			elif event.keycode == KEY_SPACE or event.keycode == KEY_ENTER:
+				cinematic_mgr.advance_shot()
+		return
+	if hub_ui != null and hub_ui.visible:
+		if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_ESCAPE or event.keycode == KEY_G):
+			hub_ui.close()
 		return
 	if creator_ui != null and creator_ui.visible:
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
@@ -2128,6 +2489,19 @@ func _unhandled_input(event: InputEvent) -> void:
 					player.swap_build()
 					return
 			match event.keycode:
+				KEY_G:
+					stop_player_move()
+					hub_ui.toggle(0)
+				KEY_F2:
+					stop_player_move()
+					hub_ui.toggle(4)
+				KEY_F3:
+					stop_player_move()
+					hub_ui.toggle(2)
+				KEY_F4:
+					if weather_mgr != null:
+						weather_mgr.cycle_weather()
+						hud.log_msg("Weather shifted: %s" % weather_mgr.get_weather_def()["name"], weather_mgr.get_weather_def()["col"])
 				KEY_M:
 					stop_player_move()
 					world_map_ui.toggle()
@@ -2466,15 +2840,17 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 		on_enemy_killed(wb_ref)
 		wb_ref.queue_free()
 	var wb_kill_ok: bool = (world_boss_kills == 1 and player.buffs.has("world_slayer") and world_boss_idx == 2)
-	# Verify Fair Balance Caps + Raised Prices + 14 Realms/Story Acts + Owned Mount Preservation!
+	# Verify Fair Balance Caps + Raised Prices + 22 Biomes (14 Story Acts + 8 Expanded) + Owned Mount Preservation!
 	var balance_ok: bool = (
-		Data.THEMES.size() == 14 and Story.ACTS.size() == 14 and Data.WORLD_BOSSES.size() == 4
+		Data.THEMES.size() == 22 and Data.CAMPAIGN_THEME_COUNT == 14 and Story.ACTS.size() == 14 and Data.WORLD_BOSSES.size() == 4
 		and int(Data.MOUNTS["celestial_pegasus"]["gold"]) >= 25000
 		and int(Data.PETS["mini_dragon"]["gold"]) >= 20000
 		and player.owned_mounts.has("frost_wolf") and player.equipped_mount == "frost_wolf"
 		and player.crit_chance() <= 60.01 and player.crit_mult() <= 2.51 and player.dmg_mult() <= 4.21
 	)
 	# Verify Portable Save Export / Import Round-Trip + SHA-256 Tamper Rejection + Auto-Rankings UI!
+	Settings.save_hero(self)
+	var pre_exp_gold: int = int(Settings.peek_slot(0).get("gold", 0))
 	var exp_path: String = ProjectSettings.globalize_path("user://autotest_export_bundle.ashfall.json")
 	var exp_res: Dictionary = Settings.export_save_bundle(exp_path, self)
 	var export_ok: bool = (bool(exp_res.get("ok", false)) and int(exp_res.get("heroes", 0)) >= 3)
@@ -2483,7 +2859,7 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	var tamper_path: String = ProjectSettings.globalize_path("user://autotest_tampered.ashfall.json")
 	var tf_w := FileAccess.open(tamper_path, FileAccess.WRITE)
 	if tf_w != null:
-		tf_w.store_string(orig_bundle_txt.replace("777", "999999"))
+		tf_w.store_string(orig_bundle_txt.replace(str(pre_exp_gold), "999999"))
 		tf_w.close()
 	var tamper_res: Dictionary = Settings.import_save_bundle(tamper_path)
 	var tamper_rejected_ok: bool = (not bool(tamper_res.get("ok", true)))
@@ -2493,7 +2869,7 @@ func _autotest(cls_id: String, b_idx: int) -> void:
 	Settings.delete_slot(0)
 	Settings.delete_slot(1)
 	var imp_res: Dictionary = Settings.import_save_bundle(exp_path)
-	var import_ok: bool = (bool(imp_res.get("ok", false)) and int(imp_res.get("imported", 0)) >= 3 and int(Settings.peek_slot(0).get("gold", 0)) == 777)
+	var import_ok: bool = (bool(imp_res.get("ok", false)) and int(imp_res.get("imported", 0)) >= 3 and int(Settings.peek_slot(0).get("gold", 0)) == pre_exp_gold)
 	# Clean temporary pre-import backup
 	var pre_bak: String = String(imp_res.get("backup_path", ""))
 	if pre_bak != "" and FileAccess.file_exists(pre_bak):

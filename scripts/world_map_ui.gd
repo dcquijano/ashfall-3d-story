@@ -6,7 +6,8 @@ extends Control
 ## Tab 1: 6-Realm Story Atlas — dark-fantasy illustrated continental map of all 6 Biomes & Mountain Regions.
 
 var game
-var tab: int = 0 # 0 = Full Floor Map, 1 = 6-Realm Story Atlas
+var tab: int = 0 # 0 = Full Floor Map, 1 = 22-Biome Story & Expanded World Atlas
+var atlas_filter: int = 0 # 0 All, 1 Campaign (14), 2 Expanded (8), 3 Active Events, 4 Corrupted
 var hover_pin: int = -1
 var hover_realm: int = -1
 var _pins: Array = []
@@ -207,12 +208,29 @@ func _gui_input(event: InputEvent) -> void:
 					accept_event()
 					return
 		else:
-			for i in REALM_NODES.size():
-				var rn: Dictionary = REALM_NODES[i]
-				var rp := Vector2(mr.position.x + mr.size.x * float(rn["nx"]), mr.position.y + mr.size.y * float(rn["ny"]))
-				if event.position.distance_to(rp) <= 28.0:
+			# Biome Filter Pills along top of Atlas
+			for fi in 5:
+				var fr := Rect2(mr.position.x + 12.0 + fi * 124.0, mr.position.y + 8.0, 118.0, 22.0)
+				if fr.has_point(event.position):
+					atlas_filter = fi
+					game.sfx.play("click")
+					queue_redraw()
+					accept_event()
+					return
+			var b_list: Array = _filtered_atlas_biomes()
+			for i in b_list.size():
+				var b: BiomeDef = b_list[i]
+				var rp := Vector2(mr.position.x + mr.size.x * b.map_pos.x, mr.position.y + 34.0 + (mr.size.y - 44.0) * b.map_pos.y)
+				if event.position.distance_to(rp) <= 26.0:
+					if not Biomes.is_unlocked(b, game.completed_acts, game.campaign_skipped, game.player.level if game.player != null else 1):
+						game.hud.log_msg("Locked: %s" % b.discovery_req, Color(1.0, 0.42, 0.30))
+						accept_event()
+						return
 					close()
-					game.warp_to_floor(int(rn["act"]), int(rn["b"]))
+					if b.is_expanded:
+						game.warp_to_biome(b.id, maxi(game.floor_n, b.min_level / 2 + 1))
+					else:
+						game.warp_to_floor(b.theme_idx + 1, b.theme_idx)
 					accept_event()
 					return
 
@@ -366,49 +384,66 @@ func _draw_full_floor_map(mr: Rect2, th: Dictionary) -> void:
 		_t(hp + Vector2(-60, 18), "YOU (%s)" % game.player.hero_name, 10, Color(1.0, 0.95, 0.72), HORIZONTAL_ALIGNMENT_CENTER, 120.0, true)
 
 
+func _filtered_atlas_biomes() -> Array:
+	var all_b: Array = Biomes.all()
+	var out: Array = []
+	for b in all_b:
+		match atlas_filter:
+			1:
+				if not b.is_expanded: out.append(b)
+			2:
+				if b.is_expanded: out.append(b)
+			3:
+				if game.event_mgr != null and not game.event_mgr.get_events_for_biome(b.id).is_empty(): out.append(b)
+			4:
+				if game.season_mgr != null and game.season_mgr.is_biome_corrupted(b.id): out.append(b)
+			_:
+				out.append(b)
+	return out
+
+
 func _draw_world_atlas(mr: Rect2) -> void:
-	# Illustrated dark-fantasy parchment backdrop + painted mountain chains + connected Story Road!
+	# Illustrated dark-fantasy parchment backdrop + 22 Interactive Biomes (14 Campaign + 8 Expanded Regions) + Live Events!
 	draw_rect(mr.grow(-6.0), Color(0.068, 0.056, 0.048, 0.98))
 	draw_rect(mr.grow(-10.0), Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, 0.45), false, 1.2)
-	# Painted mountain chains across the continent
+	var flabels: Array = ["All (22)", "Campaign (14)", "Expanded (8)", "Active Events", "Corrupted"]
+	for fi in flabels.size():
+		var fr := Rect2(mr.position.x + 12.0 + fi * 124.0, mr.position.y + 8.0, 118.0, 22.0)
+		UITheme.button(self, fr, flabels[fi], atlas_filter == fi, false, UITheme.EMBER_RED if fi >= 3 else GOLD_HI, false, 10)
 	for m in [
-		[0.18, 0.22, 1.2, Color(0.52, 0.56, 0.68)], [0.28, 0.24, 1.0, Color(0.46, 0.50, 0.62)],
-		[0.64, 0.18, 1.5, Color(0.58, 0.86, 1.0)], [0.78, 0.17, 1.4, Color(0.64, 0.90, 1.0)], [0.88, 0.24, 1.15, Color(0.55, 0.84, 1.0)],
-		[0.24, 0.56, 1.1, Color(0.32, 0.68, 0.38)], [0.42, 0.58, 1.0, Color(0.42, 0.72, 0.38)],
-		[0.62, 0.54, 1.15, Color(0.86, 0.64, 0.34)], [0.76, 0.76, 1.25, Color(0.92, 0.36, 0.20)],
+		[0.18, 0.26, 1.2, Color(0.52, 0.56, 0.68)], [0.46, 0.22, 1.4, Color(0.58, 0.86, 1.0)],
+		[0.24, 0.56, 1.1, Color(0.32, 0.68, 0.38)], [0.62, 0.54, 1.15, Color(0.86, 0.64, 0.34)],
+		[0.76, 0.74, 1.25, Color(0.92, 0.36, 0.20)],
 	]:
-		_draw_mountain_glyph(Vector2(mr.position.x + mr.size.x * float(m[0]), mr.position.y + mr.size.y * float(m[1])), float(m[2]), m[3])
+		_draw_mountain_glyph(Vector2(mr.position.x + mr.size.x * float(m[0]), mr.position.y + 34.0 + (mr.size.y - 44.0) * float(m[1])), float(m[2]), m[3])
 
-	# Golden dashed story progression road linking Act I -> Act VI
-	for i in range(REALM_NODES.size() - 1):
-		var a: Dictionary = REALM_NODES[i]
-		var b: Dictionary = REALM_NODES[i + 1]
-		var pa := Vector2(mr.position.x + mr.size.x * float(a["nx"]), mr.position.y + mr.size.y * float(a["ny"]))
-		var pb := Vector2(mr.position.x + mr.size.x * float(b["nx"]), mr.position.y + mr.size.y * float(b["ny"]))
-		draw_line(pa, pb, Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, 0.75), 2.5)
-		for step in range(1, 5):
-			var dp: Vector2 = pa.lerp(pb, float(step) / 5.0)
-			draw_circle(dp, 2.2, GOLD_HI)
+	var b_list: Array = _filtered_atlas_biomes()
+	var camp_b: Array = Biomes.campaign_only()
+	if atlas_filter in [0, 1]:
+		for i in range(camp_b.size() - 1):
+			var ba: BiomeDef = camp_b[i]
+			var bb: BiomeDef = camp_b[i + 1]
+			var pa := Vector2(mr.position.x + mr.size.x * ba.map_pos.x, mr.position.y + 34.0 + (mr.size.y - 44.0) * ba.map_pos.y)
+			var pb := Vector2(mr.position.x + mr.size.x * bb.map_pos.x, mr.position.y + 34.0 + (mr.size.y - 44.0) * bb.map_pos.y)
+			draw_line(pa, pb, Color(GOLD_DIM.r, GOLD_DIM.g, GOLD_DIM.b, 0.55), 1.8)
 
-	# 10 Interactive Realm Nodes
-	for i in REALM_NODES.size():
-		var rn: Dictionary = REALM_NODES[i]
-		var rp := Vector2(mr.position.x + mr.size.x * float(rn["nx"]), mr.position.y + mr.size.y * float(rn["ny"]))
-		var col: Color = rn["col"]
-		var act_i: int = int(rn["act"])
-		var is_cur: bool = (game.dungeon != null and game.dungeon.theme_idx == int(rn["b"]))
-		var is_done: bool = game.completed_acts.has(act_i) or (is_cur and game.boss_slain)
-		var node_col: Color = Color(0.32, 1.0, 0.56) if is_done else col
-		var hov: bool = hover_realm == i
-		draw_circle(rp, 20.0 if (hov or is_cur) else 15.0, Color(node_col.r, node_col.g, node_col.b, 0.30 if (hov or is_cur) else 0.14))
-		draw_circle(rp, 12.0, Color(0.06, 0.05, 0.07, 0.96))
-		draw_arc(rp, 13.0, 0, TAU, 24, Color.WHITE if hov else node_col, 2.4 if (hov or is_cur) else 1.7)
-		_t(rp + Vector2(-12, 4), "✓" if is_done else ("%d" % act_i), 11, Color(0.38, 1.0, 0.6) if is_done else (GOLD_HI if is_cur else col), HORIZONTAL_ALIGNMENT_CENTER, 24.0, true)
-		_t(rp + Vector2(-80, -18), rn["name"], 11, Color.WHITE if (hov or is_cur) else node_col.lightened(0.2), HORIZONTAL_ALIGNMENT_CENTER, 160.0, true)
-		_t(rp + Vector2(-80, 24), "%s · %s" % [rn["sub"], rn["boss"]], 9, Color(0.92, 0.84, 0.72), HORIZONTAL_ALIGNMENT_CENTER, 160.0)
-		if is_cur and is_done:
-			_t(rp + Vector2(-64, -32), "★ HERE · ✓ DONE", 9, Color(0.42, 1.0, 0.62), HORIZONTAL_ALIGNMENT_CENTER, 128.0, true)
-		elif is_done:
-			_t(rp + Vector2(-56, -32), "✓ DONE", 9, Color(0.42, 1.0, 0.62), HORIZONTAL_ALIGNMENT_CENTER, 112.0, true)
-		elif is_cur:
-			_t(rp + Vector2(-56, -32), "★ HERE", 9, GOLD_HI, HORIZONTAL_ALIGNMENT_CENTER, 112.0, true)
+	for i in b_list.size():
+		var b: BiomeDef = b_list[i]
+		var rp := Vector2(mr.position.x + mr.size.x * b.map_pos.x, mr.position.y + 34.0 + (mr.size.y - 44.0) * b.map_pos.y)
+		var is_cur: bool = (game.dungeon != null and game.dungeon.theme_idx == b.theme_idx)
+		var is_done: bool = (not b.is_expanded) and game.completed_acts.has(b.theme_idx + 1)
+		var unl: bool = Biomes.is_unlocked(b, game.completed_acts, game.campaign_skipped, game.player.level if game.player != null else 1)
+		var corr: bool = game.season_mgr != null and game.season_mgr.is_biome_corrupted(b.id)
+		var evs: Array = game.event_mgr.get_events_for_biome(b.id) if game.event_mgr != null else []
+		var node_col: Color = Color(0.32, 1.0, 0.56) if is_done else (UITheme.EMBER_RED if corr else (b.map_color if unl else Color(0.42, 0.40, 0.44)))
+		draw_circle(rp, 16.0 if (is_cur or not evs.is_empty()) else 12.0, Color(node_col.r, node_col.g, node_col.b, 0.28 if (is_cur or not evs.is_empty()) else 0.14))
+		draw_circle(rp, 9.5, Color(0.06, 0.05, 0.07, 0.96))
+		draw_arc(rp, 10.5, 0, TAU, 20, GOLD_HI if is_cur else node_col, 2.2 if is_cur else 1.5)
+		var glyph: String = "✓" if is_done else ("★" if b.is_expanded else ("%d" % (b.theme_idx + 1)))
+		_t(rp + Vector2(-10, 4), glyph, 10, node_col, HORIZONTAL_ALIGNMENT_CENTER, 20.0, true)
+		_t(rp + Vector2(-72, -15), b.name, 10, Color.WHITE if is_cur else node_col.lightened(0.22), HORIZONTAL_ALIGNMENT_CENTER, 144.0, true)
+		if not evs.is_empty():
+			var ev0: Dictionary = evs[0]
+			_t(rp + Vector2(-72, 20), "EVENT: %s (%s)" % [ev0["name"], game.event_mgr.format_countdown(ev0)], 9, ev0["col"], HORIZONTAL_ALIGNMENT_CENTER, 144.0, true)
+		elif corr:
+			_t(rp + Vector2(-72, 20), "ASHEN CORRUPTION", 8, UITheme.EMBER_RED, HORIZONTAL_ALIGNMENT_CENTER, 144.0, true)

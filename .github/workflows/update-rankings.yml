@@ -95,11 +95,21 @@ jobs:
               ds = clamp(raw.get("duel_streak", 0), 0, 999)
               dbs = max(ds, clamp(raw.get("duel_best_streak", 0), 0, 999))
               elo = clamp(raw.get("elo", 1000), 100, 4000)
+              rtype = str(raw.get("realm_type", "eternal")).strip().lower()
+              if rtype != "seasonal":
+                  rtype = "eternal"
+              sid = re.sub(r"[^A-Za-z0-9_-]", "", str(raw.get("season_id", "")))[:24] if rtype == "seasonal" else ""
+              vstat = str(raw.get("verified_status", "unverified")).strip().lower()
+              if vstat not in ("offline", "unverified", "verified"):
+                  vstat = "unverified"
               now_dt = datetime.datetime.now(datetime.timezone.utc)
               e = {
                   "hero_id": hid,
                   "hero_name": name,
                   "cls_id": cls_id,
+                  "realm_type": rtype,
+                  "season_id": sid,
+                  "verified_status": vstat,
                   "level": clamp(raw.get("level", 1), 1, 200),
                   "highest_floor": clamp(raw.get("highest_floor", 1), 1, 999),
                   "acts_cleared": clamp(raw.get("acts_cleared", 0), 0, 50),

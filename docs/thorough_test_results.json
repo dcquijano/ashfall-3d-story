@@ -1,0 +1,385 @@
+{
+	"metrics": {
+		"avg_biome_gen_ms": 205,
+		"avg_frame_ms": 16.47,
+		"biome_timings": [
+			{
+				"group": "campaign",
+				"id": "crypt",
+				"ms": 1,
+				"name": "The Sunken Crypt"
+			},
+			{
+				"group": "campaign",
+				"id": "jungle",
+				"ms": 163,
+				"name": "Emerald Ruin Jungle"
+			},
+			{
+				"group": "campaign",
+				"id": "desert",
+				"ms": 201,
+				"name": "Sunscorch Desert Oasis"
+			},
+			{
+				"group": "campaign",
+				"id": "catacombs",
+				"ms": 155,
+				"name": "Bonewood Catacombs"
+			},
+			{
+				"group": "campaign",
+				"id": "frost",
+				"ms": 229,
+				"name": "Frostpeak Citadel"
+			},
+			{
+				"group": "campaign",
+				"id": "hell",
+				"ms": 261,
+				"name": "Hellfire Depths"
+			},
+			{
+				"group": "campaign",
+				"id": "reef",
+				"ms": 254,
+				"name": "Sunken Abyssal Reef"
+			},
+			{
+				"group": "campaign",
+				"id": "void",
+				"ms": 252,
+				"name": "Astral Void Spire"
+			},
+			{
+				"group": "campaign",
+				"id": "crimson",
+				"ms": 287,
+				"name": "Crimson Blood Citadel"
+			},
+			{
+				"group": "campaign",
+				"id": "celestial",
+				"ms": 212,
+				"name": "Golden Sky Sanctum"
+			},
+			{
+				"group": "campaign",
+				"id": "obsidian",
+				"ms": 211,
+				"name": "Obsidian Ash Wastes"
+			},
+			{
+				"group": "campaign",
+				"id": "witchwood",
+				"ms": 164,
+				"name": "Emerald Witchwood Bog"
+			},
+			{
+				"group": "campaign",
+				"id": "clockwork",
+				"ms": 271,
+				"name": "Clockwork Brass Bastion"
+			},
+			{
+				"group": "campaign",
+				"id": "eclipse",
+				"ms": 238,
+				"name": "Eclipse Throne of Eternity"
+			},
+			{
+				"group": "expanded",
+				"id": "forsaken_forest",
+				"ms": 188,
+				"name": "Forsaken Forest"
+			},
+			{
+				"group": "expanded",
+				"id": "frozen_highlands",
+				"ms": 189,
+				"name": "Frozen Highlands"
+			},
+			{
+				"group": "expanded",
+				"id": "forgotten_sands",
+				"ms": 153,
+				"name": "Forgotten Sands"
+			},
+			{
+				"group": "expanded",
+				"id": "ashen_badlands",
+				"ms": 224,
+				"name": "Ashen Badlands"
+			},
+			{
+				"group": "expanded",
+				"id": "rotting_marshlands",
+				"ms": 160,
+				"name": "Rotting Marshlands"
+			},
+			{
+				"group": "expanded",
+				"id": "crimson_kingdom",
+				"ms": 172,
+				"name": "Crimson Kingdom"
+			},
+			{
+				"group": "expanded",
+				"id": "shattered_void",
+				"ms": 212,
+				"name": "Shattered Void"
+			},
+			{
+				"group": "expanded",
+				"id": "drowned_coast",
+				"ms": 208,
+				"name": "Drowned Coast"
+			}
+		],
+		"cpu_cores": 12,
+		"failed": 0,
+		"game_version": "3.0.0",
+		"godot_version": "4.7.2-stable (official)",
+		"legendary_rate_pct": 1.18,
+		"os_name": "Windows",
+		"passed": 33,
+		"save_schema": 10,
+		"sim_120_frames_ms": 1976.78,
+		"timestamp_utc": "2026-12-10T06:24:12Z",
+		"total": 33,
+		"total_suite_ms": 12630
+	},
+	"results": [
+		{
+			"category": "Boot",
+			"detail": "res://main.tscn",
+			"ms": 1179,
+			"name": "Load main.tscn scene",
+			"passed": true
+		},
+		{
+			"category": "Boot",
+			"detail": "Weather, Season, Quest, Event, Cinematic, HubUI, NetCoop, Rankings, Sfx",
+			"ms": 0,
+			"name": "All core & v3.0.0 managers instantiated",
+			"passed": true
+		},
+		{
+			"category": "Classes & Builds",
+			"detail": "12 / 12 classes initialized cleanly",
+			"ms": 83,
+			"name": "Instantiate all 12 playable classes",
+			"passed": true
+		},
+		{
+			"category": "Classes & Builds",
+			"detail": "24 / 24 builds verified",
+			"ms": 0,
+			"name": "Apply all 24 meta builds & 4-slot skill bars",
+			"passed": true
+		},
+		{
+			"category": "RPG Systems",
+			"detail": "All attribute & skill trees operational",
+			"ms": 0,
+			"name": "Stats spend/respec & skill auto-spend/respec",
+			"passed": true
+		},
+		{
+			"category": "RPG Systems",
+			"detail": "EquipWeaponGlow node active + iron_ore salvage + Warhorse + Ember Fox",
+			"ms": 0,
+			"name": "Visible 3D equipment glow, salvage materials, mount, pet & crystal roll",
+			"passed": true
+		},
+		{
+			"category": "Combat & Loot",
+			"detail": "HP Easy=53 < Norm=82 < Hard=127 < Hell=193 < NM=279",
+			"ms": 0,
+			"name": "All 5 difficulties strictly scale enemy stats",
+			"passed": true
+		},
+		{
+			"category": "Combat & Loot",
+			"detail": "Legendary=59 (1.18%), Rare=1495, Uncommon=3446, Common=0",
+			"ms": 0,
+			"name": "Strict 1.0% Legendary loot policy (5,000 drops)",
+			"passed": true
+		},
+		{
+			"category": "22 Biomes",
+			"detail": "22 / 22 diffuse+normal pairs verified on disk",
+			"ms": 0,
+			"name": "All 22 biomes have PBR diffuse + normal textures",
+			"passed": true
+		},
+		{
+			"category": "22 Biomes",
+			"detail": "22 / 22 connected (avg 205 ms/biome, 4520 ms total)",
+			"ms": 4520,
+			"name": "All 22 3D biomes generate with A* navigation & collision",
+			"passed": true
+		},
+		{
+			"category": "22 Biomes",
+			"detail": "22 / 22 bosses spawned cleanly",
+			"ms": 0,
+			"name": "All 22 biomes spawn Act Bosses or Regional Bosses",
+			"passed": true
+		},
+		{
+			"category": "Weather & Seasons",
+			"detail": "9/9 weathers active, peak fog_density=0.0145",
+			"ms": 1,
+			"name": "All 9 weather types + readable fog cap (<= 0.015)",
+			"passed": true
+		},
+		{
+			"category": "Weather & Seasons",
+			"detail": "Time advanced 15.54h -> 17.14h; Spring/Summer/Autumn/Winter verified",
+			"ms": 0,
+			"name": "Day/Night cycle progression & 4 environmental seasons",
+			"passed": true
+		},
+		{
+			"category": "Saves & Migration",
+			"detail": "Lv 22, 6850g, 9 crystals, 6/14 acts, 1310 Elo, mounts/pets intact",
+			"ms": 1292,
+			"name": "v2.1.0 Schema v9 -> v10 Eternal migration preserves 100% progress",
+			"passed": true
+		},
+		{
+			"category": "Saves & Migration",
+			"detail": "Checksum verified & non-destructive import succeeded",
+			"ms": 0,
+			"name": "Portable SHA-256 verified export & import bundle",
+			"passed": true
+		},
+		{
+			"category": "Quests & Story",
+			"detail": "Main quests progress from live events, block double-claims & prevent abandon softlock",
+			"ms": 0,
+			"name": "Act I live shrine/boss progression -> claim once -> unlock Act II",
+			"passed": true
+		},
+		{
+			"category": "Quests & Story",
+			"detail": "8 NPC bios, 4 chronicles, 4 Season 1 narrative chapters",
+			"ms": 0,
+			"name": "14-Act completion unlocks Campaign Skip + Story Codex populated",
+			"passed": true
+		},
+		{
+			"category": "Season 1",
+			"detail": "Fresh Lv 1 Seasonal hero with campaign skipped & Season 1 quest active",
+			"ms": 0,
+			"name": "Seasonal Hero creation with unlocked Campaign Skip",
+			"passed": true
+		},
+		{
+			"category": "Season 1",
+			"detail": "10 seasons configured; only Season 1 active",
+			"ms": 0,
+			"name": "Seasons 2-10 configurable roadmap strictly non-playable",
+			"passed": true
+		},
+		{
+			"category": "Season 1",
+			"detail": "5/5 Ashen Relics upgraded cleanly",
+			"ms": 0,
+			"name": "All 5 temporary Ashen Relics upgrade, equip & scale hero power",
+			"passed": true
+		},
+		{
+			"category": "Season 1",
+			"detail": "All 3 phases & Sovereign Ember/Cinder drops verified",
+			"ms": 329,
+			"name": "Vaelkor 3-Phase Boss encounter (Phase I -> II -> III -> Defeat)",
+			"passed": true
+		},
+		{
+			"category": "Season 1",
+			"detail": "7/7 chapters claimed, titles granted, duplicate claim rejected",
+			"ms": 0,
+			"name": "All 7 Seasonal Journey Chapters claimable once",
+			"passed": true
+		},
+		{
+			"category": "Season 1",
+			"detail": "100/100 free tiers; Tiers 1/25/45/75/100 claimed cleanly",
+			"ms": 0,
+			"name": "100-Tier Free Cosmetic Track (zero P2W, milestone claims & dedupe)",
+			"passed": true
+		},
+		{
+			"category": "Events & Endgame",
+			"detail": "Live countdown, gameplay completion, idempotent reward ledger verified",
+			"ms": 0,
+			"name": "12 World Event types + Featured Ashen Invasion + anti-double-claim",
+			"passed": true
+		},
+		{
+			"category": "Events & Endgame",
+			"detail": "Ashava, Valkorath, Avarice & Malakor verified",
+			"ms": 0,
+			"name": "All 4 Colossal World Boss Titans spawn in Raid Arena",
+			"passed": true
+		},
+		{
+			"category": "Events & Endgame",
+			"detail": "Weapon temper, Armor reinforce, Gear forge, Crystal transmute, Ashen Ward",
+			"ms": 0,
+			"name": "All 5 Regional & Seasonal Crafting Workbench recipes",
+			"passed": true
+		},
+		{
+			"category": "Events & Endgame",
+			"detail": "4/4 replayable endgame dungeon modes launched cleanly",
+			"ms": 0,
+			"name": "Nightmare, Corrupted, Endless Abyss & Ascension Trial launches",
+			"passed": true
+		},
+		{
+			"category": "UI & Cinematics",
+			"detail": "Zero draw/input/lifecycle errors across all UI modals",
+			"ms": 631,
+			"name": "HubUI (5 tabs), WorldMapUI (5 filters), Waypoint, Roster & Rankings UIs",
+			"passed": true
+		},
+		{
+			"category": "Multiplayer & Rankings",
+			"detail": "Eternal/Seasonal isolation + Co-Op sync RPCs present & typed",
+			"ms": 0,
+			"name": "NetCoop realm/season/version handshake & weather/event/quest RPCs",
+			"passed": true
+		},
+		{
+			"category": "Multiplayer & Rankings",
+			"detail": "Eternal=4 entries, Season 1=1 entries (verified_status tagged)",
+			"ms": 0,
+			"name": "Eternal & Season 1 leaderboards strictly separated",
+			"passed": true
+		},
+		{
+			"category": "Rollover & Safety",
+			"detail": "Transferred 1 Seasonal hero -> Eternal, stripped temporary relics, retry idempotent",
+			"ms": 0,
+			"name": "Idempotent Season Rollover with backup, history & Eternal protection",
+			"passed": true
+		},
+		{
+			"category": "Rollover & Safety",
+			"detail": "Zero-deletion overflow recovery verified",
+			"ms": 0,
+			"name": "Safe Overflow Hero Archive Vault archive & restore",
+			"passed": true
+		},
+		{
+			"category": "Performance",
+			"detail": "120 frames in 1976.8 ms (avg 16.47 ms/frame)",
+			"ms": 1976,
+			"name": "120-frame headless simulation stability check",
+			"passed": true
+		}
+	]
+}
